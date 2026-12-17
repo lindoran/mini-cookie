@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>1802 8K ROM / 32K RAM Emulator</title>
+<meta name="claude:search" content="Browser emulator of an RCA CDP1802 board with 8K ROM at 0000 and 32K RAM at 4000 running the MON8K serial ROM monitor: dump, examine, deposit, go, Intel HEX load. Bit-banged Q/EF3 serial on an ANSI terminal. Also called a COSMAC 1802 emulator.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f4f2;--fg:#1d1d1b;--bd:#c9c9c4;--btn:#fff;--ac:#0b6b3a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141414;--fg:#e8e8e4;--bd:#3a3a38;--btn:#222;--ac:#5fd08c}}
+:root[data-theme="dark"]{--bg:#141414;--fg:#e8e8e4;--bd:#3a3a38;--btn:#222;--ac:#5fd08c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;padding:10px}
+h1{font-size:16px;margin:0 0 8px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;align-items:center}
+button,select{font:inherit;color:var(--fg);background:var(--btn);border:1px solid var(--bd);border-radius:6px;padding:6px 10px}
+button.on{border-color:var(--ac);color:var(--ac)}
+#wrap{overflow:auto;max-width:100%;border:1px solid var(--bd);border-radius:6px;background:#000}
+canvas{display:block}
+#kb{position:fixed;left:-100px;top:0;width:10px;height:10px;opacity:0}
+small{display:block;margin-top:8px;opacity:.75}
+#asm{position:fixed;inset:0;z-index:9;display:flex;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px);background:rgba(0,0,0,.55)}
+#asm[hidden]{display:none}
+.pn{margin:auto;width:min(760px,100%);max-height:100%;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px}
+.pn textarea{width:100%;box-sizing:border-box;height:240px;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;color:var(--fg);background:var(--btn);border:1px solid var(--bd);border-radius:6px;padding:6px;white-space:pre;overflow:auto}
+#aOut{margin:6px 0 0;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;max-height:200px}
+#aOut.err{color:#d33}
+.led{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--bd);margin:0 4px 0 8px;vertical-align:middle}
+#ltx.on{background:#f5a524;box-shadow:0 0 6px #f5a524}#lrx.on{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
+</style></head><body>
+<h1>1802: 8K ROM at 0000, 32K RAM at 4000 — MON8K</h1>
+<div class="bar">
+<button id="bReset">Reset</button><button id="bBrk">Break</button>
+<button id="bCaps" class="on">Caps</button><button id="bTurbo">Turbo</button>
+<select id="sBaud"><option>300</option><option>600</option><option>1200</option><option>2400</option><option selected>4800</option><option>9600</option></select>
+<button id="bHex">Load HEX</button><button id="bPaste">Paste</button><button id="bAsm">Assembler</button><span><span class="led" id="ltx"></span>TX<span class="led" id="lrx"></span>RX</span><input type="file" id="fHex" accept=".hex,.ihx,.h86,.txt,text/plain" hidden>
+</div>
+<div id="st" role="status" style="margin:0 0 8px;min-height:1.4em"></div>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<div class="bar" style="margin-top:8px"><button data-k="13">Enter</button><button data-k="27">Esc</button><button data-k="3">Ctrl-C</button><button data-k="8">Bksp</button><button id="bKey">Keyboard</button></div>
+<small>Click the terminal and press Enter to start. 4 MHz clock assumed. Reset keeps RAM, as the card’s DTR reset does. At 4 MHz, 300 baud gives garbage (the ROM does too in the C emulator).</small>
+<div id="asm" hidden><div class="pn">
+<div class="bar"><b>1802 assembler</b><button id="aNew">New</button><button id="aOpen">Load</button><button id="aSave">Save</button><input type="file" id="aFile" accept=".asm,.s,.a18,.txt,text/plain" hidden><button id="aGo">Assemble</button><button id="aLoad" disabled>To RAM</button><button id="aCopy" disabled>Copy HEX</button><button id="aX">Close</button></div>
+<textarea id="aSrc" spellcheck="false" autocapitalize="off" autocorrect="off">        ORG 4000h
+; Demo for the MON8K monitor: print a string through the monitor's PUTS
+; service (SCRT call to vector 0019h, string follows the DW) and return.
+; Assemble, Load into RAM, then type  G 4000  at the monitor prompt.
+        SEP R4
+        DW  0019h
+        DB  "HELLO FROM RAM AT 4000",13,10,0
+        SEP R5
+</textarea>
+<pre id="aOut">Assemble to see the listing. Origin defaults to 4000h. Directives: ORG, DB, DW, DS, EQU. Numbers: 12, 0Ch, $0C, 0x0C, 'A'. HIGH(x), LOW(x). Registers R0-RF.</pre>
+</div></div>
+<input id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+<script>
+// opts.map: omitted = MemberCHIP card map (ROM 0000-7FFF, RAM 8000-FFFF, INP pages the ROM)
+//           'rom8k'  = 8K ROM at 0000-1FFF, 32K RAM at 4000-BFFF, all else open bus (FF), no I/O ports
+function MC(rom, out, opts) {
+  opts = opts || {};
+  const k8 = opts.map === 'rom8k';
+  const rm = new Uint8Array(65536); rm.set(rom);
+  if (!k8 && rom.length === 32768) rm.set(rom, 32768);
+  const ram = new Uint8Array(32768);
+  const c = { r: new Uint16Array(16), d: 0, df: 0, p: 0, x: 0, t: 0, ie: 1, q: 0, idle: 0, ef: [0, 0, 0, 0], cycles: 0, ef3: 0 };
+  const ramBase = k8 ? 0x4000 : 0x8000, ramEnd = k8 ? 0xBFFF : 0xFFFF;
+  const rd = k8 ? (a => a < 0x2000 ? rm[a] : (a >= 0x4000 && a < 0xC000) ? ram[a - 0x4000] : 0xFF)
+                : (a => a < 0x8000 ? rm[a] : ram[a - 0x8000]);
+  const wr = k8 ? ((a, v) => { if (a >= 0x4000 && a < 0xC000) ram[a - 0x4000] = v; })
+                : ((a, v) => { if (a >= 0x8000) ram[a - 0x8000] = v; });
+  const inp = k8 ? (a => 0xFF) : (a => a < 0x8000 ? rm[0x8000 + a] : 0xFF);
+  const imm = () => { const a = c.r[c.p]; c.r[c.p] = a + 1; return rd(a); };
+  const add = (a, b, k) => { const s = a + b + k; c.d = s & 255; c.df = s >> 8; };
+  const nt = v => (~v) & 255;
+  function cond(n) {
+    let t;
+    switch (n & 7) {
+      case 0: t = 1; break; case 1: t = c.q; break; case 2: t = c.d === 0 ? 1 : 0; break;
+      case 3: t = c.df; break; case 6: c.ef3++; t = c.ef[2]; break; default: t = c.ef[(n & 7) - 4];
+    }
+    return (n & 8) ? !t : !!t;
+  }
+  function longOp(n) {
+    let take = 0;
+    switch (n) {
+      case 0: case 8: take = 1; break;
+      case 1: case 9: case 5: case 0xD: take = c.q; break;
+      case 2: case 0xA: case 6: case 0xE: take = c.d === 0 ? 1 : 0; break;
+      case 3: case 0xB: case 7: case 0xF: take = c.df; break;
+      case 0xC: take = c.ie; break;
+      case 4: return;
+    }
+    const pc = c.p;
+    if (n <= 3 || (n >= 9 && n <= 0xB)) {
+      if (n >= 9) take = take ? 0 : 1;
+      if (take) { const hi = rd(c.r[pc]), lo = rd((c.r[pc] + 1) & 0xFFFF); c.r[pc] = hi << 8 | lo; }
+      else c.r[pc] += 2;
+      return;
+    }
+    if (n >= 5 && n <= 7) take = take ? 0 : 1;
+    if (take) c.r[pc] += 2;
+  }
+  function step() {
+    if (c.idle) { c.cycles++; return; }
+    const op = imm(), n = op & 15, r = c.r; let m, b;
+    c.cycles += 2;
+    switch (op >> 4) {
+      case 0: if (n) c.d = rd(r[n]); else c.idle = 1; break;
+      case 1: r[n]++; break;
+      case 2: r[n]--; break;
+      case 3: { const pc = c.p; if (cond(n)) r[pc] = (r[pc] & 0xFF00) | rd(r[pc]); else r[pc]++; break; }
+      case 4: { const a = r[n]++; c.d = rd(a); break; }
+      case 5: wr(r[n], c.d); break;
+      case 6:
+        if (n === 0) r[c.x]++;
+        else if (n < 8) { const a = r[c.x]++; rd(a); /* OUT ignored */ }
+        else { m = inp(r[c.x]); wr(r[c.x], m); c.d = m; }
+        break;
+      case 7:
+        switch (n) {
+          case 0: case 1: { m = rd(r[c.x]++ ); c.x = m >> 4; c.p = m & 15; c.ie = n === 0 ? 1 : 0; break; }
+          case 2: { const a = r[c.x]++; c.d = rd(a); break; }
+          case 3: { const a = r[c.x]--; wr(a, c.d); break; }
+          case 4: add(rd(r[c.x]), c.d, c.df); break;
+          case 5: add(rd(r[c.x]), nt(c.d), c.df); break;
+          case 6: b = c.d & 1; c.d = (c.d >> 1 | c.df << 7) & 255; c.df = b; break;
+          case 7: add(c.d, nt(rd(r[c.x])), c.df); break;
+          case 8: wr(r[c.x], c.t); break;
+          case 9: c.t = (c.x << 4 | c.p) & 255; wr(r[2], c.t); c.x = c.p; r[2]--; break;
+          case 0xA: c.q = 0; break;
+          case 0xB: c.q = 1; break;
+          case 0xC: m = imm(); add(m, c.d, c.df); break;
+          case 0xD: m = imm(); add(m, nt(c.d), c.df); break;
+          case 0xE: b = c.d >> 7; c.d = (c.d << 1 | c.df) & 255; c.df = b; break;
+          case 0xF: m = imm(); add(c.d, nt(m), c.df); break;
+        }
+        break;
+      case 8: c.d = r[n] & 255; break;
+      case 9: c.d = r[n] >> 8; break;
+      case 0xA: r[n] = (r[n] & 0xFF00) | c.d; break;
+      case 0xB: r[n] = (r[n] & 0x00FF) | c.d << 8; break;
+      case 0xC: c.cycles++; longOp(n); break;
+      case 0xD: c.p = n; break;
+      case 0xE: c.x = n; break;
+      case 0xF:
+        if (n === 6) { c.df = c.d & 1; c.d >>= 1; break; }
+        if (n === 0xE) { c.df = c.d >> 7; c.d = (c.d << 1) & 255; break; }
+        m = n < 8 ? rd(r[c.x]) : imm();
+        switch (n & 7) {
+          case 0: c.d = m; break; case 1: c.d |= m; break; case 2: c.d &= m; break; case 3: c.d ^= m; break;
+          case 4: add(m, c.d, 0); break; case 5: add(m, nt(c.d), 1); break; case 7: add(c.d, nt(m), 1); break;
+        }
+    }
+  }
+  // ---- serial peer (Q = TXD, /EF3 = RXD) ----
+  let forceSec = 1, clockHz = 4e6, baud = 4800, bitCyc = clockHz / 8 / baud, upper = true;
+  let inq = [], tx = { busy: 0, bit: 0, sh: 0, next: 0, lastq: 0 };
+  let rx = { busy: 0, armed: 0, seen: 0, ch: 0, start: 0, freeAt: 0 };
+  let act = { tx: 0, rx: 0 }, pe = 0;
+  let pollRun = 0, pollLast = 0, waitingSince = 0, breakUntil = 0, seen = 0;
+  function fromCard() {
+    const now = c.cycles;
+    if (!tx.busy) {
+      if (tx.lastq && !c.q) { tx.busy = 1; tx.bit = 0; tx.sh = 0; tx.next = now + 1.5 * bitCyc; }
+    } else if (now >= tx.next) {
+      if (tx.bit < 8) { tx.sh |= c.q << tx.bit; tx.bit++; tx.next += bitCyc; }
+      else { if (c.q) out(tx.sh); tx.busy = 0; }
+    }
+    if (c.q !== tx.lastq) act.tx++;
+    tx.lastq = c.q;
+  }
+  let rawFn = null;
+  function toCard() {
+    const now = c.cycles;
+    if (rawFn) { c.ef[2] = rawFn(now) ? 1 : 0; return; }
+    if (c.ef3 !== seen) { seen = c.ef3; pollRun = (now - pollLast < 16) ? pollRun + 1 : 1; /* real wait loops read /EF3 every few cycles; PUTC's once-per-bit RX poll must not count as listening */ pollLast = now; }
+    if (now < breakUntil) { c.ef[2] = 1; return; }
+    if (rx.busy && rx.armed) {
+      c.ef[2] = 1;
+      if (c.ef3 !== rx.seen || now - rx.start > clockHz / 8) { rx.armed = 0; rx.start = now; }
+      return;
+    }
+    if (rx.busy) {
+      const slot = Math.floor((now - rx.start) / bitCyc);
+      const level = slot === 0 ? 0 : slot <= 8 ? (rx.ch >> (slot - 1)) & 1 : 1;
+      c.ef[2] = level ? 0 : 1;
+      if (slot >= 10) { rx.busy = 0; rx.freeAt = now + 2 * bitCyc; waitingSince = 0; }
+      return;
+    }
+    c.ef[2] = 0;
+    if (!inq.length || now < rx.freeAt) return;
+    const ch = inq[0];
+    if (tx.busy && ch !== 0x1B) return;
+    if (!waitingSince) waitingSince = now;
+    const polling = pollRun >= 8 && now - pollLast < 64;
+    if (ch === 0x1B || polling || now - waitingSince > clockHz / 8 * forceSec) {
+      inq.shift();
+      rx.busy = 1; rx.ch = ch; rx.start = now; rx.armed = ch === 0x1B && !polling ? 1 : 0; rx.seen = c.ef3; pollRun = 0;
+    }
+  }
+  const api = {
+    c, ram, act, ramBase, ramEnd,
+    poke(a, v) { if (a < ramBase || a > ramEnd) return false; ram[a - ramBase] = v; return true; },
+    peek(a) { return rd(a & 0xFFFF); },
+    run(n) { const end = c.cycles + n; while (c.cycles < end) { toCard(); if (c.ef[2] !== pe) { pe = c.ef[2]; act.rx++; } step(); fromCard(); } },
+    key(ch) { if (upper && ch >= 97 && ch <= 122) ch -= 32; if (inq.length < 60000) inq.push(ch); },
+    waiting() { return !inq.length && !rx.busy && !tx.busy && (c.idle || (pollRun >= 8 && c.cycles - pollLast < 64)); },
+    reset() {
+      c.p = c.x = 0; c.r[0] = 0; c.q = 0; c.ie = 1; c.idle = 0; inq = [];
+      breakUntil = 0; tx = { busy: 0, bit: 0, sh: 0, next: 0, lastq: 0 };
+      rx = { busy: 0, armed: 0, seen: 0, ch: 0, start: 0, freeAt: 0 }; pollRun = 0; waitingSince = 0;
+    },
+    brk() { inq = []; rx.busy = 0; breakUntil = c.cycles + clockHz / 8 / 4; rx.freeAt = breakUntil + 2 * bitCyc; },
+    setBaud(b) { baud = b; bitCyc = clockHz / 8 / baud; },
+    setUpper(u) { upper = u; },
+    setRaw(fn) { rawFn = fn; },   // test hook: fn(cycles) -> 1 while the RXD line is at space; bypasses the polite serial peer
+    setForce(s) { forceSec = s; },
+    pending() { return inq.length; },
+    get hz() { return clockHz; },
+  };
+  return api;
+}
+function parseHex(text) {
+  const data = new Map(), errors = []; let base = 0, eof = false;
+  text.split(/\r?\n/).forEach((ln, i) => {
+    ln = ln.trim(); if (!ln || eof) return;
+    if (!/^:([0-9a-fA-F]{2})+$/.test(ln)) { errors.push('line ' + (i + 1) + ': not an Intel HEX record'); return; }
+    const b = ln.slice(1).match(/../g).map(h => parseInt(h, 16));
+    if (b.length !== b[0] + 5) { errors.push('line ' + (i + 1) + ': bad length'); return; }
+    if (b.reduce((s, v) => s + v, 0) & 255) { errors.push('line ' + (i + 1) + ': checksum'); return; }
+    const a = b[1] << 8 | b[2], t = b[3];
+    if (t === 0) for (let k = 0; k < b[0]; k++) data.set(base + ((a + k) & 0xFFFF), b[4 + k]);
+    else if (t === 1) eof = true;
+    else if (t === 2) base = (b[4] << 8 | b[5]) << 4;
+    else if (t === 4) base = (b[4] << 8 | b[5]) * 65536;
+  });
+  return { data, errors };
+}
+const OPS = (() => {
+  const o = {};
+  const add = (k, list) => { for (const s of list.split(' ')) { const [n, c] = s.split('='); o[n] = [parseInt(c, 16), k]; } };
+  add(0, 'IDL=00 IRX=60 RET=70 DIS=71 LDXA=72 STXD=73 ADC=74 SDB=75 SHRC=76 RSHR=76 SMB=77 SAV=78 MARK=79 REQ=7A SEQ=7B SHLC=7E RSHL=7E NOP=C4 LSNQ=C5 LSNZ=C6 LSNF=C7 LSKP=C8 NLBR=C8 LSIE=CC LSQ=CD LSZ=CE LSDF=CF LDX=F0 OR=F1 AND=F2 XOR=F3 ADD=F4 SD=F5 SHR=F6 SM=F7 SHL=FE');
+  add('r', 'LDN=00 INC=10 DEC=20 LDA=40 STR=50 GLO=80 GHI=90 PLO=A0 PHI=B0 SEP=D0 SEX=E0');
+  add('i', 'ADCI=7C SDBI=7D SMBI=7F LDI=F8 ORI=F9 ANI=FA XRI=FB ADI=FC SDI=FD SMI=FF SKP=38 NBR=38');
+  add('s', 'BR=30 BQ=31 BZ=32 BDF=33 BPZ=33 BGE=33 B1=34 B2=35 B3=36 B4=37 BNQ=39 BNZ=3A BNF=3B BM=3B BL=3B BN1=3C BN2=3D BN3=3E BN4=3F');
+  add('l', 'LBR=C0 LBQ=C1 LBZ=C2 LBDF=C3 LBNQ=C9 LBNZ=CA LBNF=CB');
+  add('io', 'OUT=60 INP=68');
+  return o;
+})();
+const DIRS = ['ORG', 'DB', 'BYTE', 'DW', 'DS', 'END', 'EQU'];
+const RX = /0x[0-9a-f]+|\$[0-9a-f]+|[0-9][0-9a-f]*h\b|\d+|'[^']'|[a-z_.][\w.]*|[-+*\/&|()$]/gi;
+
+function evalx(s, lab, pc, last) {
+  const t = s.match(RX) || []; let i = 0;
+  const prim = () => {
+    const k = t[i++];
+    if (k === undefined) throw 'expression expected';
+    if (k === '(') { const v = ex(); if (t[i++] !== ')') throw 'missing )'; return v; }
+    if (k === '-') return -prim();
+    if (k === '$') return pc;
+    if (/^0x/i.test(k)) return parseInt(k, 16);
+    if (k[0] === '$') return parseInt(k.slice(1), 16);
+    if (/^[0-9][0-9a-f]*h$/i.test(k)) return parseInt(k, 16);
+    if (/^\d+$/.test(k)) return +k;
+    if (k[0] === "'") return k.charCodeAt(1);
+    const u = k.toUpperCase();
+    if ((u === 'HIGH' || u === 'LOW') && t[i] === '(') {
+      i++; const v = ex(); if (t[i++] !== ')') throw 'missing )';
+      return u === 'HIGH' ? (v >> 8) & 255 : v & 255;
+    }
+    if (u in lab) return lab[u];
+    if (last) throw 'undefined symbol ' + k;
+    return 0;
+  };
+  const tm = () => { let v = prim(); while (t[i] === '*' || t[i] === '/') { const o = t[i++], r = prim(); v = o === '*' ? v * r : Math.trunc(v / r); } return v; };
+  const ex = () => { let v = tm(); while (['+', '-', '&', '|'].includes(t[i])) { const o = t[i++], r = tm(); v = o === '+' ? v + r : o === '-' ? v - r : o === '&' ? v & r : v | r; } return v; };
+  const v = ex();
+  if (i < t.length) throw 'unexpected ' + t[i];
+  return v;
+}
+function stripc(s) {
+  let q = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q) { if (ch === q) q = ''; } else if (ch === '"' || ch === "'") q = ch; else if (ch === ';') return s.slice(0, i);
+  }
+  return s;
+}
+function splitArgs(s) {
+  const out = []; let cur = '', q = '';
+  for (const ch of s) {
+    if (q) { cur += ch; if (ch === q) q = ''; } else if (ch === '"' || ch === "'") { q = ch; cur += ch; }
+    else if (ch === ',') { out.push(cur.trim()); cur = ''; } else cur += ch;
+  }
+  if (cur.trim() || out.length) out.push(cur.trim());
+  return out;
+}
+function assemble(src, org) {
+  const lab = {}; let mem, list, errs;
+  for (let pass = 1; pass <= 2; pass++) {
+    const last = pass === 2; let pc = org === undefined ? 0x8000 : org; mem = new Map(); list = []; errs = [];
+    src.split(/\r?\n/).forEach((raw, n) => {
+      const start = pc, bytes = [];
+      const emit = v => { v &= 255; mem.set(pc, v); bytes.push(v); pc++; };
+      try {
+        let s = stripc(raw), m, label = null;
+        if ((m = s.match(/^\s*([A-Za-z_.][\w.]*)\s*:(.*)$/))) { label = m[1]; s = m[2]; }
+        else if ((m = s.match(/^([A-Za-z_.][\w.]*)(\s.*)?$/)) && !(m[1].toUpperCase() in OPS) && !DIRS.includes(m[1].toUpperCase())) { label = m[1]; s = m[2] || ''; }
+        s = s.trim();
+        if (label && /^EQU\b/i.test(s)) { lab[label.toUpperCase()] = evalx(s.slice(3), lab, pc, last); }
+        else {
+          if (label) lab[label.toUpperCase()] = pc;
+          if (s) {
+            m = s.match(/^(\w+)\s*(.*)$/); const op = m[1].toUpperCase(), arg = m[2].trim();
+            const ev = a => evalx(a, lab, pc, last);
+            const reg = a => { const r = /^R([0-9A-F])$/i.exec(a); const v = r ? parseInt(r[1], 16) : ev(a); if (v < 0 || v > 15) throw 'register out of range'; return v; };
+            if (op === 'ORG') pc = ev(arg);
+            else if (op === 'DB' || op === 'BYTE') splitArgs(arg).forEach(a => { if (a[0] === '"') for (const ch of a.slice(1, a.lastIndexOf('"'))) emit(ch.charCodeAt(0)); else emit(ev(a)); });
+            else if (op === 'DW') splitArgs(arg).forEach(a => { const v = ev(a); emit(v >> 8); emit(v); });
+            else if (op === 'DS') pc += ev(arg);
+            else if (op === 'END') { /* ignored */ }
+            else if (op in OPS) {
+              const [code, k] = OPS[op];
+              if (k === 0) emit(code);
+              else if (k === 'r') emit(code | reg(arg));
+              else if (k === 'i') { const v = arg ? ev(arg) : 0; if (v < -128 || v > 255) throw 'value does not fit a byte'; emit(code); emit(v); }
+              else if (k === 's') { const v = ev(arg); emit(code); if (last && (v >> 8) !== (pc >> 8)) throw 'short branch target is on another page (use ' + (op === 'BR' ? 'LBR' : 'the long form') + ')'; emit(v); }
+              else if (k === 'l') { const v = ev(arg); emit(code); emit(v >> 8); emit(v); }
+              else { const v = ev(arg); if (v < 1 || v > 7) throw 'port must be 1-7'; emit(code + v); }
+            } else throw 'unknown mnemonic ' + m[1];
+          }
+        }
+      } catch (e) { errs.push('line ' + (n + 1) + ': ' + (e.message || e)); }
+      if (last) {
+        const hx = bytes.slice(0, 4).map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ') + (bytes.length > 4 ? '..' : '');
+        list.push(bytes.length ? start.toString(16).toUpperCase().padStart(4, '0') + ' ' + hx.padEnd(11) + raw : ' '.repeat(16) + raw);
+      }
+    });
+  }
+  return { mem, errs, list, lab };
+}
+function toHex(mem) {
+  const rec = (a, d) => { const r = [d.length, a >> 8, a & 255, 0, ...d]; r.push((-r.reduce((x, y) => x + y, 0)) & 255); return ':' + r.map(x => x.toString(16).toUpperCase().padStart(2, '0')).join(''); };
+  const ad = [...mem.keys()].sort((a, b) => a - b), out = []; let run = [], st = 0;
+  const flush = () => { if (run.length) out.push(rec(st, run)); run = []; };
+  for (const a of ad) { if (run.length && (a !== st + run.length || run.length === 16)) flush(); if (!run.length) st = a; run.push(mem.get(a)); }
+  flush(); out.push(':00000001FF');
+  return out.join('\r\n') + '\r\n';
+}
+
+const ROM=Uint8Array.from(atob("cQDAAgD//////////////8ABE8ABU8ADFcADCsADAMAEUf///////////////////////////////////////9O+4oZzlnOTtoOmRrNGo54wQNO+4pazhqMScrbwpp4wUv////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////gMuTYAjv8E/wE6CJn/Abk6A9Wp+Ai5ejYcMB0R4o7/Bf8BOiGJ9qkzLXowL3viNjMwNBGO/wf/ATo3mf8BuTol4uLi4ns2SjBLEY7/Bf8BOk7VPlOO9v8B/wE6WTZhMFP4CLmO/wL/ATpnPnKJ9qkwd4n2+YCpmf8BuTKGjv8G/wE6gDBridX4vrv4AKs+jo72/wH/ATqUNpwwjvgIuY7/Av8BOqI+rYn2qTCyifb5gKmZ/wG5MsGO/wb/ATq7MKaJ+w0y6In/IDvVi/9eM46JWxswjon7GzLhifsDMuEwjvgAq/gbWxv4AFv4AKvV///////////////////////4ArP4B6PT+L+y+P+i4vgAtPhBpPgAtfhTpXv4AL6uPh8eNiEePiSe9r6Odq6eOhuO/wg7G9QBANQDCg0KMTgwMiBNT05JVE9SICA/ID0gSEVMUA0KAMAEUf//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+A3UARP4CsABE0bCAxTUARPAAwrVr/b29vbUAx6P+g//CsMDKvw6wAET/EHAARNS/2HLAz3/BsMDWPwQ1fD/MMsDWP8KywNV/wfLA1j/BsMDWPwQ1fwK1fj/1Qv7IMoDZRvAA1vV1ANb+AC8rK0L1AMvr/v/wgOS+AS9jP6snH68nf8BvcoDe49SjPGsGx3AA26N1QvCA79L1AMvr/v/wgO/C8IDv0vUAy9S+//CA7+P/v7+/vSvUoj0qI/8ANX4//wB1b/4vrv4AKvUAVOv+w3CBEOP+wrCA8uP+wjCBCGP+3/CBCGP+xvCBDyP+wPCBDyP/yDLA8uP/3/DA8uP/2HLBA3/GsMEDY//IK+L/17DA8uPWxufygPLj9QBE8ADy4vCA8srn8oDy/gI1AET+CDUARP4CNQBE8ADy/gAq/gbWxv4AFv4AKufygRQ1AMA1fi/svj/ouL4ALT4QaT4ALX4U6XUAwo+IAD4ANQDxNQDW0vCBFGv+xvCBLCP+0TCBYqP+0XCBmCP+03CBriP+0fCBtyP+0zCBv2P+z/CBL6P+0jCBL7UAwo/DQoAwARR1AMKQlJFQUsNCgDABFHUAwpEIFtzIFtlXV0gIGR1bXANCkUgW2FdICAgICAgZXhhbWluZS9kZXBvc2l0IChFbnRlcj1uZXh0ICAuPXF1aXQpDQpNIFthXSBiLi4gIGRlcG9zaXQgYnl0ZXMNCkcgW2FdICAgICAgZ28gKHJldHVybiB3aXRoIFNFUCBSNSkNCkwgICAgICAgICAgbG9hZCBJbnRlbCBIRVgNCkVTQyAgICAgICAgYWJvcnQgRSAvIEwgKGFueSBrZXkgc3RvcHMgRCkNCgDABFHUAQD4ALGh1ANmwgWonLeMp9QDZsIFqJy4jKjABbeH/H+ol3wAuMsFt/j/uKiHUoj3l1KYd8sGV4dSiPetl1KYd8oF243/D8MF2438Aa3ABd74EK2Nq5fUAxWH1AMV1AMKOiAAl7qHqvgQvY3CBgZK1AMV+CDUARMtwAYN1AMKICAgAJ3/Ab3KBfX4INQBE5e6h6qLrY3CBj1Kr/8gywY0j/9/wwY0j8AGNvgu1AETLcAGH9QDAIHKBlqRygZai1KH9KeXfAC3wwZXwAW3wARR1AEAwASw1ANmwgZqnLeMp5fUAxWH1AMV1AMKOiAAB9QDFfgg1AET+ADUA8TUA1sL+xvCBLALwgan+y7CBqvUA2bCBq6MV4xSB/PKBq4XwAZqwARR1AMKPw0KAMAEUdQDZsIGwpy3jKfUA2bCBtWMV4xSB/PKBq4XwAbCC8oGrsAEUdQDZsIG5py3jKfi+ABzc/gEtvhRpvgGuPj4qNiXs4ej09QDClNFTkQgSEVYDQoA+AC9uqrUAYgLwgcQ+xvCBLAL+zrKB8Eb+ACo1AOUwweCrdQDlMMHgrfUA5TDB4Kn1AOUwweCuI3CB2PUA5TDB4KYygdfj1ePUgfzwgddnfwBvRcaLcAHQtQDlMMHgojKB4KYwgcQ/wHCB4mY/wPCBxCY/wXCBxCd/AG9wAcQncoHq9QDCk9LIACa1AMVitQDFdQDCiBCWVRFUw0KAMAEUdQDCkVSUk9SUzogAJ3UAxXUAwDABFHUAwpBQk9SVA0KAMAEUf////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8="),c=>c.charCodeAt(0));
+const CP=[0xC7,0xFC,0xE9,0xE2,0xE4,0xE0,0xE5,0xE7,0xEA,0xEB,0xE8,0xEF,0xEE,0xEC,0xC4,0xC5,0xC9,0xE6,0xC6,0xF4,0xF6,0xF2,0xFB,0xF9,0xFF,0xD6,0xDC,0xA2,0xA3,0xA5,0x20A7,0x192,0xE1,0xED,0xF3,0xFA,0xF1,0xD1,0xAA,0xBA,0xBF,0x2310,0xAC,0xBD,0xBC,0xA1,0xAB,0xBB,0x2591,0x2592,0x2593,0x2502,0x2524,0x2561,0x2562,0x2556,0x2555,0x2563,0x2551,0x2557,0x255D,0x255C,0x255B,0x2510,0x2514,0x2534,0x252C,0x251C,0x2500,0x253C,0x255E,0x255F,0x255A,0x2554,0x2569,0x2566,0x2560,0x2550,0x256C,0x2567,0x2568,0x2564,0x2565,0x2559,0x2558,0x2552,0x2553,0x256B,0x256A,0x2518,0x250C,0x2588,0x2584,0x258C,0x2590,0x2580,0x3B1,0xDF,0x393,0x3C0,0x3A3,0x3C3,0xB5,0x3C4,0x3A6,0x398,0x3A9,0x3B4,0x221E,0x3C6,0x3B5,0x2229,0x2261,0xB1,0x2265,0x2264,0x2320,0x2321,0xF7,0x2248,0xB0,0x2219,0xB7,0x221A,0x207F,0xB2,0x25A0,0xA0];
+const COLS=80,ROWS=25,CW=9,CH=16;
+const PAL=["#000","#a00","#0a0","#a50","#00a","#a0a","#0aa","#aaa","#555","#f55","#5f5","#ff5","#55f","#f5f","#5ff","#fff"];
+const cv=document.getElementById("cv"),g=cv.getContext("2d"),dpr=Math.min(window.devicePixelRatio||1,2);
+cv.width=COLS*CW*dpr;cv.height=ROWS*CH*dpr;cv.style.width=COLS*CW+"px";cv.style.height=ROWS*CH+"px";
+const cells=[];let cx=0,cy=0,fg=7,bg=0,bold=0,blink=0,rev=0,sv=[0,0],st=0,pa="",dirty=true,saved=null;
+function blank(){return{c:32,f:7,b:0,k:0}}
+for(let i=0;i<COLS*ROWS;i++)cells.push(blank());
+function cur(){return{c:32,f:fg,b:bg,k:0}}
+function scroll(){cells.splice(0,COLS);for(let i=0;i<COLS;i++)cells.push(cur())}
+function lf(){cx=0;if(++cy>=ROWS){cy=ROWS-1;scroll()}}
+function put(u){if(cx>=COLS)lf();const e=cells[cy*COLS+cx];e.c=u;e.f=rev?bg:(bold&&fg<8?fg+8:fg);e.b=rev?fg:bg;e.k=blink;cx++}
+function csi(f,p){const a=p.replace("?","").split(";").map(x=>parseInt(x)||0),n=a[0]||1;
+ if(f=="A")cy=Math.max(0,cy-n);else if(f=="B")cy=Math.min(ROWS-1,cy+n);else if(f=="C")cx=Math.min(COLS-1,cx+n);else if(f=="D")cx=Math.max(0,cx-n);
+ else if(f=="H"||f=="f"){cy=Math.min(ROWS-1,(a[0]||1)-1);cx=Math.min(COLS-1,(a[1]||1)-1)}
+ else if(f=="J"){const m=a[0];for(let i=0;i<COLS*ROWS;i++){const r=i/COLS|0,k=r*COLS+(i%COLS);if(m==2||(m==0&&(r>cy||(r==cy&&i%COLS>=cx)))||(m==1&&(r<cy||(r==cy&&i%COLS<=cx))))cells[k]=cur()}if(m==2){cx=0;cy=0}}
+ else if(f=="K"){const m=a[0];for(let x=0;x<COLS;x++)if(m==2||(m==0&&x>=cx)||(m==1&&x<=cx))cells[cy*COLS+x]=cur()}
+ else if(f=="s")sv=[cx,cy];else if(f=="u"){cx=sv[0];cy=sv[1]}
+ else if(f=="m"){for(const v of(p===""?[0]:a)){if(v==0){fg=7;bg=0;bold=0;blink=0;rev=0}else if(v==1)bold=1;else if(v==5)blink=1;else if(v==7)rev=1;else if(v==22)bold=0;else if(v==25)blink=0;else if(v==27)rev=0;
+ else if(v>=30&&v<=37)fg=v-30;else if(v>=40&&v<=47)bg=v-40;else if(v>=90&&v<=97)fg=v-82;else if(v>=100&&v<=107)bg=v-92;else if(v==39)fg=7;else if(v==49)bg=0}}
+}
+function term(b){dirty=true;
+ if(st==1){if(b==91){st=2;pa=""}else st=0;return}
+ if(st==2){if(b>=0x40&&b<=0x7E){csi(String.fromCharCode(b),pa);st=0}else pa+=String.fromCharCode(b);return}
+ if(b==27)st=1;else if(b==13)cx=0;else if(b==10)lf();else if(b==8)cx=Math.max(0,cx-1);else if(b==9)cx=Math.min(COLS-1,(cx+8)&~7);
+ else if(b>=32&&b<127)put(b);else if(b>=128)put(CP[b-128]);
+}
+const mc=MC(ROM,term,{map:'rom8k'});mc.setUpper(true);
+let turbo=false,last=performance.now();
+function loop(now){
+ if(!mc.pending())mc.setForce(1);
+ const dt=Math.min(now-last,50);last=now;
+ if(turbo){const t0=performance.now();while(performance.now()-t0<12){mc.run(40000);if(mc.waiting())break}}
+ else mc.run(dt/1000*mc.hz/8);
+ draw(now);leds(now);requestAnimationFrame(loop)}
+function draw(now){if(!dirty&&!cells.some(e=>e.k))return;dirty=false;const bl=(now/500|0)&1;
+ g.setTransform(dpr,0,0,dpr,0,0);g.font="15px 'Courier New',monospace";g.textBaseline="top";
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const e=cells[y*COLS+x],px=x*CW,py=y*CH;
+  g.fillStyle=PAL[e.b];g.fillRect(px,py,CW,CH);if(e.k&&bl)continue;g.fillStyle=PAL[e.f];const u=e.c;
+  if(u==0x2588)g.fillRect(px,py,CW,CH);else if(u==0x2584)g.fillRect(px,py+CH/2,CW,CH/2);else if(u==0x2580)g.fillRect(px,py,CW,CH/2);
+  else if(u==0x258C)g.fillRect(px,py,CW/2,CH);else if(u==0x2590)g.fillRect(px+CW/2,py,CW/2,CH);
+  else if(u>=0x2591&&u<=0x2593){g.globalAlpha=(u-0x2590)*.25;g.fillRect(px,py,CW,CH);g.globalAlpha=1}
+  else if(u!=32)g.fillText(String.fromCharCode(u),px,py+1)}
+ if((now/500|0)&1){const x=Math.min(cx,COLS-1);g.fillStyle="#fff";g.globalAlpha=.6;g.fillRect(x*CW,cy*CH+CH-3,CW,2);g.globalAlpha=1}
+ else dirty=true}
+const $=id=>document.getElementById(id),kb=$("kb");
+function send(s){for(const ch of s)mc.key(ch.charCodeAt(0)&255)}
+document.addEventListener("keydown",e=>{if(!$("asm").hidden)return;if(e.metaKey||e.altKey||(e.ctrlKey&&e.key.toLowerCase()=="v"))return;let k=null;
+ if(e.key=="Enter")k=13;else if(e.key=="Backspace")k=8;else if(e.key=="Escape")k=27;else if(e.key=="Tab")k=9;
+ else if(e.ctrlKey&&e.key.length==1&&/[a-z]/i.test(e.key))k=e.key.toUpperCase().charCodeAt(0)-64;
+ else if(!e.ctrlKey&&e.key.length==1&&e.key.charCodeAt(0)<256)k=e.key.charCodeAt(0);
+ if(k!=null){mc.key(k);e.preventDefault()}});
+kb.addEventListener("input",e=>{if(e.data)send(e.data);else if(e.inputType=="deleteContentBackward")mc.key(8);else if(e.inputType=="insertLineBreak")mc.key(13);kb.value=""});
+$("wrap").addEventListener("click",()=>kb.focus());$("bKey").onclick=()=>kb.focus();
+document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>mc.key(+b.dataset.k));
+$("bReset").onclick=()=>{mc.reset();term(13);term(10);"[reset]".split("").forEach(c=>term(c.charCodeAt(0)));term(13);term(10)};
+function pasteText(s){s=s.replace(/\r\n|\n/g,"\r");if(!s)return;mc.setForce(10);send(s);$("st").textContent="Pasted "+s.length+" characters, sent as typed input."}
+document.addEventListener("paste",e=>{if(!$("asm").hidden)return;const s=e.clipboardData&&e.clipboardData.getData("text");if(s!=null){e.preventDefault();pasteText(s)}});
+$("bPaste").onclick=async()=>{try{pasteText(await navigator.clipboard.readText())}catch(_){$("st").textContent="Clipboard access blocked here. Use Ctrl/Cmd+V instead."}};
+let hexOut="",asmMem=null;
+function putMap(map){let n=0,skip=0,lo=1e9,hi=-1;for(const[a,v]of map){if(!mc.poke(a,v)){skip++;continue}n++;if(a<lo)lo=a;if(a>hi)hi=a}
+ const h=x=>x.toString(16).toUpperCase().padStart(4,"0");
+ return(n?"Loaded "+n+" bytes into RAM, "+h(lo)+"-"+h(hi)+".":"Nothing loaded.")+(skip?" Skipped "+skip+" bytes outside RAM (4000-BFFF).":"")}
+$("bAsm").onclick=()=>{$("asm").hidden=false;$("aSrc").focus()};
+const SK="mc1802-8k.asm";let asmName="program.txt",clean="",newArm=0;
+try{const v=localStorage.getItem(SK);if(v)$("aSrc").value=v}catch(_){}
+clean=$("aSrc").value;
+const aMsg=s=>{const o=$("aOut");o.className="";o.textContent=s};
+$("aSrc").addEventListener("input",()=>{try{localStorage.setItem(SK,$("aSrc").value)}catch(_){}});
+$("aNew").onclick=()=>{const b=$("aNew"),dirty=$("aSrc").value!==clean;
+ if(dirty&&!newArm){newArm=1;b.textContent="Discard?";setTimeout(()=>{newArm=0;b.textContent="New"},3000);return}
+ newArm=0;b.textContent="New";$("aSrc").value="        ORG 4000h\n";clean=$("aSrc").value;asmName="program.txt";asmMem=null;hexOut="";
+ $("aLoad").disabled=$("aCopy").disabled=true;try{localStorage.setItem(SK,clean)}catch(_){}aMsg("New file. Save keeps your source; it is also kept in this browser automatically.")};
+$("aOpen").onclick=()=>$("aFile").click();
+$("aFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ $("aSrc").value=await f.text();clean=$("aSrc").value;asmName=f.name.replace(/\.[^.]*$/,"")+".txt";
+ try{localStorage.setItem(SK,clean)}catch(_){}aMsg("Loaded "+f.name+" ("+f.size+" bytes). Press Assemble.")};
+$("aSave").onclick=async()=>{const data=$("aSrc").value;if(!data.trim()){aMsg("Nothing to save.");return}
+ let d=null;try{if(window.claude&&claude.use)d=await claude.use("downloads")}catch(_){}
+ try{
+  if(d){await d.save({filename:asmName,data});clean=data;aMsg("Saved "+asmName+". The page can only write .txt; rename it to .asm if you like.")}
+  else if(!window.claude){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"text/plain"}));a.download=asmName.replace(/\.txt$/,".asm");a.click();clean=data;aMsg("Saved "+a.download+".")}
+  else aMsg("Saving files isn't available in this view. Select the source text and copy it instead.")
+ }catch(err){aMsg(err&&err.code=="declined"?"Save cancelled.":"Save failed: "+((err&&err.message)||err))}};
+$("aX").onclick=()=>{$("asm").hidden=true};
+$("aGo").onclick=()=>{const r=assemble($("aSrc").value,0x4000),o=$("aOut"),ok=!r.errs.length&&r.mem.size>0;
+ o.className=ok?"":"err";asmMem=ok?r.mem:null;hexOut=ok?toHex(r.mem):"";
+ o.textContent=(ok?r.mem.size+" bytes assembled.\n\n"+r.list.join("\n"):r.errs.join("\n")||"Nothing to assemble.");
+ $("aLoad").disabled=$("aCopy").disabled=!ok};
+$("aLoad").onclick=()=>{const m=putMap(asmMem);$("st").textContent=m;$("aOut").textContent=m+"\n\n"+$("aOut").textContent.replace(/^[^\n]*\n\n/,"")};
+$("aCopy").onclick=async()=>{try{await navigator.clipboard.writeText(hexOut);$("aOut").textContent="HEX copied.\n\n"+hexOut}catch(_){$("aOut").textContent="Clipboard blocked here. Select and copy the HEX below.\n\n"+hexOut}};
+let a0={tx:0,rx:0},lit={tx:0,rx:0};
+function leds(now){for(const k of["tx","rx"]){if(mc.act[k]!==a0[k]){a0[k]=mc.act[k];lit[k]=now+90}$("l"+k).classList.toggle("on",now<lit[k])}}
+$("bHex").onclick=()=>$("fHex").click();
+$("fHex").onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value="";
+ const r=parseHex(await f.text());let n=0,skip=0,lo=1e9,hi=-1;
+ for(const[a,v]of r.data){if(!mc.poke(a,v)){skip++;continue}n++;if(a<lo)lo=a;if(a>hi)hi=a}
+ const h=x=>x.toString(16).toUpperCase().padStart(4,"0");
+ $("st").textContent=(n?"Loaded "+n+" bytes into RAM, "+h(lo)+"-"+h(hi)+".":"Nothing loaded.")+(skip?" Skipped "+skip+" bytes outside RAM (4000-BFFF).":"")+(r.errors.length?" "+r.errors.length+" bad record(s), first: "+r.errors[0]+".":"")};
+$("bBrk").onclick=()=>mc.brk();
+$("bCaps").onclick=e=>{const o=e.target.classList.toggle("on");mc.setUpper(o)};
+$("bTurbo").onclick=e=>{turbo=e.target.classList.toggle("on")};
+$("sBaud").onchange=e=>mc.setBaud(+e.target.value);
+const msg="[MON8K: press Enter once so the ROM can measure the baud rate]\r\n";for(const c of msg)term(c.charCodeAt(0));
+requestAnimationFrame(loop);
+</script></body></html>

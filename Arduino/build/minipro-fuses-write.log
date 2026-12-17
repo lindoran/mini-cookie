@@ -1,0 +1,10 @@
+Found TL866II+ 04.2.132 (0x284)
+Device code: 19354526
+Serial code: FLAD5FP53GE2ZEEVM7PT
+USB speed: 12Mbps (USB 1.1)
+
+Using overridden database file build/infoic-minipro-avr-fuses.xml
+Using overridden database file build/infoic-minipro-avr-fuses.xml
+Chip ID: 0x1E930B  OK
+[KWriting fuses... [KWriting fuses... 15.7 ms  OK
+[KWriting user id... [KWriting lock bits... [KWriting lock bits... 5.7 ms  OK

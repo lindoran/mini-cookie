@@ -1,0 +1,5 @@
+Fuse readback verified:
+  lfuse=0xe2
+  hfuse=0xdf
+  efuse=0xff
+  lock=0xff

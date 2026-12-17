@@ -1,0 +1,1334 @@
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 1 - 12/16/26 17:11:26
+
+
+    1/   0 :                            ; ============================================================================
+    2/   0 :                            ;  MON8K - simple CDP1802 ROM monitor for the 8K ROM / 32K RAM machine
+    3/   0 :                            ;
+    4/   0 :                            ;  Memory map : ROM 0000-1FFF, RAM 4000-BFFF, everything else open bus
+    5/   0 :                            ;  Clock      : 4 MHz (all serial timing is derived from this by autobaud)
+    6/   0 :                            ;  Serial     : bit-banged, Q = TXD, /EF3 = RXD, identical to the MemberCHIP
+    7/   0 :                            ;               card (Q high = idle/mark, EF3 = 1 while the line is space)
+    8/   0 :                            ;  Assembler  : Macroassembler AS (asl), tested with V1.42 Beta [Bld 119]:
+    9/   0 :                            ;                 asl -L -cpu 1802 mon8k.asm
+   10/   0 :                            ;                 p2bin mon8k.p mon8k.bin -r 0x0000-0x1FFF -l 0xFF
+   11/   0 :                            ;
+   12/   0 :                            ;  First thing after reset: press ENTER once.  The monitor times the start
+   13/   0 :                            ;  bit and the first data bit of that CR (2 bit times) to find the baud rate.
+   14/   0 :                            ;  Works from about 600 to 9600 baud at 4 MHz (TX/RX loops need N >= 8).
+   15/   0 :                            ;
+   16/   0 :                            ;  Commands (upper or lower case, hex numbers without prefix):
+   17/   0 :                            ;     D [start [end]]   dump; no args = continue, default length 80h
+   18/   0 :                            ;     E [addr]          examine/deposit: shows "AAAA: XX ", type a hex value
+   19/   0 :                            ;                       and ENTER to deposit, ENTER alone to skip, . to quit
+   20/   0 :                            ;     M [addr] b b ..   deposit bytes (verified by read-back)
+   21/   0 :                            ;     G [addr]          run code at addr (see below)
+   22/   0 :                            ;     L                 load Intel HEX (type 00/01; 03/05 ignored)
+   23/   0 :                            ;     ? or H            help
+   24/   0 :                            ;     ESC (or ^C)       abort: at the prompt, in E, and during L it prints BREAK
+   25/   0 :                            ;                       and returns to the prompt; during D any key stops the
+   26/   0 :                            ;                       dump (checked once per line, see PUTC)
+   27/   0 :                            ;
+   28/   0 :                            ;  Register use (monitor):
+   29/   0 :                            ;     R2 = stack (X)      R3 = program counter   R4 = SCRT call  R5 = SCRT return
+   30/   0 :                            ;     R6 = SCRT link      R7 = "current address" (kept between commands)
+   31/   0 :                            ;     R9 = serial scratch RE.0 = bit-time constant N (4N machine cycles/bit)
+   32/   0 :                            ;     R1 = RX activity counter: PUTC samples /EF3 on every bit slot and counts
+   33/   0 :                            ;          the samples that saw space (a host character in progress).  D clears
+   34/   0 :                            ;          it and tests it after every line.  User code may use R1 freely.
+   35/   0 :                            ;     RE.1 = SCRT scratch.  R8,RA-RD,RF = scratch.
+   36/   0 :                            ;
+   37/   0 :                            ;  Running your own code (G):
+   38/   0 :                            ;     Entered with P=3, X=2, R4/R5 = SCRT call/return, stack valid, R6 = WARM.
+   39/   0 :                            ;     Return to the monitor with SEP R5 (or LBR WARM).  Keep RE.0 intact.
+   40/   0 :                            ;     Monitor services, called the SCRT way:  SEP R4 / DW vector
+   41/   0 :                            ;        0010h PUTC   D = character to send            (clobbers R9)
+   42/   0 :                            ;        0013h GETC   returns D = character (waits)    (clobbers R9)
+   43/   0 :                            ;        0016h PHEX2  D = byte, sends two hex digits   (clobbers RF.0, R9)
+   44/   0 :                            ;        0019h PUTS   zero-terminated string follows the DW inline
+   45/   0 :                            ;        001Ch CRLF
+   46/   0 :                            ;        001Fh WARM   jump (not a call) back to the monitor prompt
+   47/   0 :                            ;
+   48/   0 :                            ;  Intel HEX upload: the loader does not echo and takes characters at full
+   49/   0 :                            ;  line rate, but it cannot receive while it parses a line (about 14 ms per
+   50/   0 :                            ;  16-byte record).  Give the terminal program a LINE delay of 20 ms or more;
+   51/   0 :                            ;  no character delay is needed.  Typed or pasted commands are echoed, and
+   52/   0 :                            ;  echoing takes a whole character time, so pasted commands need a character
+   53/   0 :                            ;  delay of about 3 ms (4800) / 2 ms (9600) and a line delay of 20 ms.
+   54/   0 :                            ; ============================================================================
+   55/   0 :                            
+   56/   0 :                                    cpu     1802
+   57/   0 :                            
+   58/   0 : =0BFFFH                    STACKTOP equ    0BFFFh          ; stack grows down from here
+   59/   0 : =0BE00H                    BUF     equ     0BE00h          ; line buffer (page aligned: RB.0 = length)
+   60/   0 : =5EH                       BUFMAX  equ     94              ; max characters in a line
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 2 - 12/16/26 17:11:26
+
+
+   61/   0 : =0DH                       CR      equ     0Dh
+   62/   0 : =0AH                       LF      equ     0Ah
+   63/   0 : =20H                       SPC     equ     20h
+   64/   0 : =2EH                       DOT     equ     2Eh
+   65/   0 :                            
+   66/   0 :                            ; ---- register names (plain numbers so it works with any asl version) -------
+   67/   0 : =2H                        rSP     equ     2
+   68/   0 : =3H                        rPC     equ     3
+   69/   0 : =4H                        rCALL   equ     4
+   70/   0 : =5H                        rRET    equ     5
+   71/   0 : =6H                        rLNK    equ     6
+   72/   0 : =7H                        rPTR    equ     7               ; current address, persists between commands
+   73/   0 : =8H                        rEND    equ     8               ; end address / load checksum+type
+   74/   0 : =9H                        rSER    equ     9               ; serial scratch
+   75/   0 : =0AH                       rCNT    equ     10
+   76/   0 : =0BH                       rLP     equ     11              ; line pointer
+   77/   0 : =0CH                       rVAL    equ     12              ; parsed hex value
+   78/   0 : =0DH                       rTMP    equ     13
+   79/   0 : =0EH                       rBAUD   equ     14              ; .0 = N, .1 = SCRT D-save
+   80/   0 : =0FH                       rACC    equ     15
+   81/   0 : =1H                        rBRK    equ     1               ; RX activity counter (PUTC), cleared by D
+   82/   0 : =1BH                       ESC     equ     1Bh
+   83/   0 : =3H                        CTRLC   equ     03h
+   84/   0 :                            
+   85/   0 :                            ; ---- macros ---------------------------------------------------------------
+   86/   0 :                            call    macro   target
+   87/   0 :                                    sep     rCALL
+   88/   0 :                                    db      (target>>8)&0FFh, target&0FFh
+   89/   0 :                                    endm
+   90/   0 :                            
+   91/   0 :                            rtn     macro
+   92/   0 :                                    sep     rRET
+   93/   0 :                                    endm
+   94/   0 :                            
+   95/   0 :                            setregs macro
+   96/   0 :                                    ldi     STACKTOP>>8
+   97/   0 :                                    phi     rSP
+   98/   0 :                                    ldi     STACKTOP&0FFh
+   99/   0 :                                    plo     rSP
+  100/   0 :                                    sex     rSP
+  101/   0 :                                    ldi     SCRTCALL>>8
+  102/   0 :                                    phi     rCALL
+  103/   0 :                                    ldi     SCRTCALL&0FFh
+  104/   0 :                                    plo     rCALL
+  105/   0 :                                    ldi     SCRTRET>>8
+  106/   0 :                                    phi     rRET
+  107/   0 :                                    ldi     SCRTRET&0FFh
+  108/   0 :                                    plo     rRET
+  109/   0 :                                    endm
+  110/   0 :                            
+  111/   0 :                            ; ============================================================================
+  112/   0 :                            ;  Reset: DIS with X=P=0 reads its operand byte from the next location
+  113/   0 :                            ;  (value 00 -> X=0,P=0), turns interrupts off and continues at 0002.
+  114/   0 :                            ; ============================================================================
+  115/   0 :                                    org     0000h
+  116/   0 : 71                                 dis
+  117/   1 : 00                                 db      00h
+  118/   2 : C0 02 00                           lbr     INIT
+  119/   5 :                            
+  120/   5 :                            ; ---- fixed service vectors --------------------------------------------------
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 3 - 12/16/26 17:11:26
+
+
+  121/  10 :                                    org     0010h
+  122/  10 : C0 01 13                   V_PUTC: lbr     PUTC
+  123/  13 : C0 01 53                   V_GETC: lbr     GETC
+  124/  16 : C0 03 15                   V_PHEX2: lbr    PHEX2
+  125/  19 : C0 03 0A                   V_PUTS: lbr     PUTS
+  126/  1C : C0 03 00                   V_CRLF: lbr     CRLF
+  127/  1F : C0 04 51                   V_WARM: lbr     WARM
+  128/  22 :                            
+  129/  22 :                            ; ============================================================================
+  130/  22 :                            ;  SCRT  (standard call and return).  R3 = PC, R4 = call, R5 = return,
+  131/  22 :                            ;  R6 = link, R2 = stack.  Call: SEP R4 followed by a 2-byte address.
+  132/  22 :                            ; ============================================================================
+  133/  40 :                                    org     0040h
+  134/  40 : D3                         EXITC:  sep     rPC
+  135/  41 :                            SCRTCALL:
+  136/  41 : BE                                 phi     rBAUD           ; save D
+  137/  42 : E2                                 sex     rSP
+  138/  43 : 86                                 glo     rLNK
+  139/  44 : 73                                 stxd
+  140/  45 : 96                                 ghi     rLNK
+  141/  46 : 73                                 stxd                    ; push old link
+  142/  47 : 93                                 ghi     rPC
+  143/  48 : B6                                 phi     rLNK
+  144/  49 : 83                                 glo     rPC
+  145/  4A : A6                                 plo     rLNK            ; link = return address (the DW)
+  146/  4B : 46                                 lda     rLNK
+  147/  4C : B3                                 phi     rPC
+  148/  4D : 46                                 lda     rLNK
+  149/  4E : A3                                 plo     rPC             ; PC = target, link = address after DW
+  150/  4F : 9E                                 ghi     rBAUD           ; restore D
+  151/  50 : 30 40                              br      EXITC
+  152/  52 :                            
+  153/  52 : D3                         EXITR:  sep     rPC
+  154/  53 :                            SCRTRET:
+  155/  53 : BE                                 phi     rBAUD
+  156/  54 : E2                                 sex     rSP
+  157/  55 : 96                                 ghi     rLNK
+  158/  56 : B3                                 phi     rPC
+  159/  57 : 86                                 glo     rLNK
+  160/  58 : A3                                 plo     rPC             ; PC = return address
+  161/  59 : 12                                 inc     rSP
+  162/  5A : 72                                 ldxa
+  163/  5B : B6                                 phi     rLNK
+  164/  5C : F0                                 ldx
+  165/  5D : A6                                 plo     rLNK            ; pop old link
+  166/  5E : 9E                                 ghi     rBAUD
+  167/  5F : 30 52                              br      EXITR
+  168/  61 :                            
+  169/  61 :                            ; ============================================================================
+  170/  61 :                            ;  Serial.  One bit = 4*N machine cycles, N = RE.0.  All loops below are
+  171/  61 :                            ;  cycle-counted; do not change them without recounting.  Keep this block
+  172/  61 :                            ;  inside one 256-byte page (short branches).
+  173/  61 :                            ; ============================================================================
+  174/ 100 :                                    org     0100h
+  175/ 100 :                            
+  176/ 100 :                            ; ---- SYNC: wait until the line has been idle for 12 bit times ---------------
+  177/ 100 :                            SYNC:
+  178/ 100 : F8 0C                      SY0:    ldi     12
+  179/ 102 : B9                                 phi     rSER
+  180/ 103 : 36 00                      SY1:    b3      SY0             ; line went to space: start over
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 4 - 12/16/26 17:11:26
+
+
+  181/ 105 : 8E                                 glo     rBAUD
+  182/ 106 : FF 04                              smi     4
+  183/ 108 : FF 01                      SY2:    smi     1
+  184/ 10A : 3A 08                              bnz     SY2
+  185/ 10C : 99                                 ghi     rSER
+  186/ 10D : FF 01                              smi     1
+  187/ 10F : B9                                 phi     rSER
+  188/ 110 : 3A 03                              bnz     SY1
+  189/ 112 : (MACRO)[0]                         rtn
+  189/ 112 : D5                                 sep     rRET
+  190/ 113 :                            
+  191/ 113 :                            ; ---- PUTC: send D --------------------------------------------------------
+  192/ 113 :                            ;  edge to edge = 4N cycles for start, each data bit and the stop bit
+  193/ 113 : A9                         PUTC:   plo     rSER            ; R9.0 = character
+  194/ 114 : F8 08                              ldi     8
+  195/ 116 : B9                                 phi     rSER            ; R9.1 = bit count
+  196/ 117 : 7A                                 req                     ; start bit
+  197/ 118 : 36 1C                              b3      PQ1             ; RX poll (4 cycles either way): count a sample
+  198/ 11A : 30 1D                              br      PQ1X            ; that sees space, so a key typed while we are
+  199/ 11C : 11                         PQ1:    inc     rBRK            ; transmitting is noticed
+  200/ 11D : E2                         PQ1X:   sex     rSP             ; (timing pad)
+  201/ 11E : 8E                                 glo     rBAUD
+  202/ 11F : FF 05                              smi     5
+  203/ 121 : FF 01                      PT1:    smi     1
+  204/ 123 : 3A 21                              bnz     PT1
+  205/ 125 : 89                         PBIT:   glo     rSER
+  206/ 126 : F6                                 shr                     ; DF = next data bit (LSB first)
+  207/ 127 : A9                                 plo     rSER
+  208/ 128 : 33 2D                              bdf     PONE
+  209/ 12A : 7A                                 req
+  210/ 12B : 30 2F                              br      PJOIN
+  211/ 12D : 7B                         PONE:   seq
+  212/ 12E : E2                                 sex     rSP             ; (timing pad)
+  213/ 12F : 36 33                      PJOIN:  b3      PQ2             ; RX poll, once per data bit
+  214/ 131 : 30 34                              br      PQ2X
+  215/ 133 : 11                         PQ2:    inc     rBRK
+  216/ 134 : 8E                         PQ2X:   glo     rBAUD
+  217/ 135 : FF 07                              smi     7
+  218/ 137 : FF 01                      PT2:    smi     1
+  219/ 139 : 3A 37                              bnz     PT2
+  220/ 13B : 99                                 ghi     rSER
+  221/ 13C : FF 01                              smi     1
+  222/ 13E : B9                                 phi     rSER
+  223/ 13F : 3A 25                              bnz     PBIT
+  224/ 141 : E2                                 sex     rSP             ; 4 pads = 8 cycles to line up the stop edge
+  225/ 142 : E2                                 sex     rSP
+  226/ 143 : E2                                 sex     rSP
+  227/ 144 : E2                                 sex     rSP
+  228/ 145 : 7B                                 seq                     ; stop bit
+  229/ 146 : 36 4A                              b3      PQ3             ; RX poll in the stop slot
+  230/ 148 : 30 4B                              br      PQ3X
+  231/ 14A : 11                         PQ3:    inc     rBRK
+  232/ 14B : 8E                         PQ3X:   glo     rBAUD
+  233/ 14C : FF 05                              smi     5
+  234/ 14E : FF 01                      PT3:    smi     1
+  235/ 150 : 3A 4E                              bnz     PT3
+  236/ 152 : (MACRO)[1]                         rtn
+  236/ 152 : D5                                 sep     rRET
+  237/ 153 :                            
+  238/ 153 :                            ; ---- GETC: wait for a character, return it in D -----------------------------
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 5 - 12/16/26 17:11:26
+
+
+  239/ 153 :                            GETC:
+  240/ 153 : 3E 53                      GW:     bn3     GW              ; wait for start bit (EF3 = 1)
+  241/ 155 : 8E                                 glo     rBAUD
+  242/ 156 : F6                                 shr
+  243/ 157 : FF 01                              smi     1
+  244/ 159 : FF 01                      GH:     smi     1
+  245/ 15B : 3A 59                              bnz     GH              ; half bit
+  246/ 15D : 36 61                              b3      GS              ; still space?  then it is a real start bit
+  247/ 15F : 30 53                              br      GW
+  248/ 161 : F8 08                      GS:     ldi     8
+  249/ 163 : B9                                 phi     rSER
+  250/ 164 : 8E                                 glo     rBAUD
+  251/ 165 : FF 02                              smi     2
+  252/ 167 : FF 01                      GD:     smi     1
+  253/ 169 : 3A 67                              bnz     GD              ; to the middle of data bit 0
+  254/ 16B : 3E 72                      GB:     bn3     GM              ; sample: EF3 = 0 means mark = 1
+  255/ 16D : 89                                 glo     rSER
+  256/ 16E : F6                                 shr                     ; space = 0
+  257/ 16F : A9                                 plo     rSER
+  258/ 170 : 30 77                              br      GJ
+  259/ 172 : 89                         GM:     glo     rSER
+  260/ 173 : F6                                 shr
+  261/ 174 : F9 80                              ori     80h             ; mark = 1
+  262/ 176 : A9                                 plo     rSER
+  263/ 177 : 99                         GJ:     ghi     rSER
+  264/ 178 : FF 01                              smi     1
+  265/ 17A : B9                                 phi     rSER
+  266/ 17B : 32 86                              bz      GX              ; 8 bits done: return in mid last bit
+  267/ 17D : 8E                                 glo     rBAUD
+  268/ 17E : FF 06                              smi     6
+  269/ 180 : FF 01                      GL:     smi     1
+  270/ 182 : 3A 80                              bnz     GL
+  271/ 184 : 30 6B                              br      GB
+  272/ 186 : 89                         GX:     glo     rSER
+  273/ 187 : (MACRO)[2]                         rtn
+  273/ 187 : D5                                 sep     rRET
+  274/ 188 :                            
+  275/ 188 :                            ; ---- GETLN: silent line reader for the HEX loader --------------------------
+  276/ 188 :                            ;  Same bit timing as GETC, but the stop-bit slack (1.5 bit times) is spent
+  277/ 188 :                            ;  storing the character and going straight back to the start-bit wait, so
+  278/ 188 :                            ;  back-to-back characters at full line rate are received.  No echo, control
+  279/ 188 :                            ;  characters other than CR are dropped, CR ends the line.  Leaves rLP = BUF.
+  280/ 188 : F8 BE                      GETLN:  ldi     BUF>>8
+  281/ 18A : BB                                 phi     rLP
+  282/ 18B : F8 00                              ldi     BUF&0FFh
+  283/ 18D : AB                                 plo     rLP
+  284/ 18E : 3E 8E                      LW:     bn3     LW
+  285/ 190 : 8E                                 glo     rBAUD
+  286/ 191 : F6                                 shr
+  287/ 192 : FF 01                              smi     1
+  288/ 194 : FF 01                      LH:     smi     1
+  289/ 196 : 3A 94                              bnz     LH
+  290/ 198 : 36 9C                              b3      LS
+  291/ 19A : 30 8E                              br      LW
+  292/ 19C : F8 08                      LS:     ldi     8
+  293/ 19E : B9                                 phi     rSER
+  294/ 19F : 8E                                 glo     rBAUD
+  295/ 1A0 : FF 02                              smi     2
+  296/ 1A2 : FF 01                      LD:     smi     1
+  297/ 1A4 : 3A A2                              bnz     LD
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 6 - 12/16/26 17:11:26
+
+
+  298/ 1A6 : 3E AD                      LB:     bn3     LM
+  299/ 1A8 : 89                                 glo     rSER
+  300/ 1A9 : F6                                 shr
+  301/ 1AA : A9                                 plo     rSER
+  302/ 1AB : 30 B2                              br      LJ
+  303/ 1AD : 89                         LM:     glo     rSER
+  304/ 1AE : F6                                 shr
+  305/ 1AF : F9 80                              ori     80h
+  306/ 1B1 : A9                                 plo     rSER
+  307/ 1B2 : 99                         LJ:     ghi     rSER
+  308/ 1B3 : FF 01                              smi     1
+  309/ 1B5 : B9                                 phi     rSER
+  310/ 1B6 : 32 C1                              bz      LX
+  311/ 1B8 : 8E                                 glo     rBAUD
+  312/ 1B9 : FF 06                              smi     6
+  313/ 1BB : FF 01                      LL:     smi     1
+  314/ 1BD : 3A BB                              bnz     LL
+  315/ 1BF : 30 A6                              br      LB
+  316/ 1C1 : 89                         LX:     glo     rSER
+  317/ 1C2 : FB 0D                              xri     CR
+  318/ 1C4 : 32 E8                              bz      LEOL
+  319/ 1C6 : 89                                 glo     rSER
+  320/ 1C7 : FF 20                              smi     20h
+  321/ 1C9 : 3B D5                              bnf     LCTL            ; control character
+  322/ 1CB : 8B                                 glo     rLP
+  323/ 1CC : FF 5E                              smi     BUFMAX
+  324/ 1CE : 33 8E                              bdf     LW              ; line full: ignore
+  325/ 1D0 : 89                                 glo     rSER
+  326/ 1D1 : 5B                                 str     rLP
+  327/ 1D2 : 1B                                 inc     rLP
+  328/ 1D3 : 30 8E                              br      LW
+  329/ 1D5 : 89                         LCTL:   glo     rSER            ; control character: ESC / ^C abort, rest ignored
+  330/ 1D6 : FB 1B                              xri     ESC
+  331/ 1D8 : 32 E1                              bz      LESC
+  332/ 1DA : 89                                 glo     rSER
+  333/ 1DB : FB 03                              xri     CTRLC
+  334/ 1DD : 32 E1                              bz      LESC
+  335/ 1DF : 30 8E                              br      LW
+  336/ 1E1 : F8 00                      LESC:   ldi     BUF&0FFh        ; line = ESC marker, then end the line
+  337/ 1E3 : AB                                 plo     rLP
+  338/ 1E4 : F8 1B                              ldi     ESC
+  339/ 1E6 : 5B                                 str     rLP
+  340/ 1E7 : 1B                                 inc     rLP
+  341/ 1E8 : F8 00                      LEOL:   ldi     0
+  342/ 1EA : 5B                                 str     rLP
+  343/ 1EB : F8 00                              ldi     BUF&0FFh
+  344/ 1ED : AB                                 plo     rLP
+  345/ 1EE : (MACRO)[3]                         rtn
+  345/ 1EE : D5                                 sep     rRET
+  346/ 1EF :                            
+  347/ 1EF :                            ; ============================================================================
+  348/ 1EF :                            ;  Reset entry: switch to P=3, set up SCRT, autobaud on the first CR.
+  349/ 1EF :                            ;  Needs to be in one page as well (short-branch timing loops).
+  350/ 1EF :                            ; ============================================================================
+  351/ 200 :                                    org     0200h
+  352/ 200 : F8 02                      INIT:   ldi     INIT3>>8
+  353/ 202 : B3                                 phi     rPC
+  354/ 203 : F8 07                              ldi     INIT3&0FFh
+  355/ 205 : A3                                 plo     rPC
+  356/ 206 : D3                                 sep     rPC
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 7 - 12/16/26 17:11:26
+
+
+  357/ 207 : (MACRO)[4]                 INIT3:  setregs
+  357/ 207 : F8 BF                              ldi     STACKTOP>>8
+  357/ 209 : B2                                 phi     rSP
+  357/ 20A : F8 FF                              ldi     STACKTOP&0FFh
+  357/ 20C : A2                                 plo     rSP
+  357/ 20D : E2                                 sex     rSP
+  357/ 20E : F8 00                              ldi     SCRTCALL>>8
+  357/ 210 : B4                                 phi     rCALL
+  357/ 211 : F8 41                              ldi     SCRTCALL&0FFh
+  357/ 213 : A4                                 plo     rCALL
+  357/ 214 : F8 00                              ldi     SCRTRET>>8
+  357/ 216 : B5                                 phi     rRET
+  357/ 217 : F8 53                              ldi     SCRTRET&0FFh
+  357/ 219 : A5                                 plo     rRET
+  358/ 21A : 7B                                 seq                     ; TXD idle (Q was cleared by reset)
+  359/ 21B : F8 00                      AB:     ldi     0
+  360/ 21D : BE                                 phi     rBAUD
+  361/ 21E : AE                                 plo     rBAUD
+  362/ 21F : 3E 1F                      ABW:    bn3     ABW             ; wait for start bit
+  363/ 221 : 1E                         ABL1:   inc     rBAUD           ; count start bit    (4 cycles per count)
+  364/ 222 : 36 21                              b3      ABL1
+  365/ 224 : 1E                         ABL2:   inc     rBAUD           ; count data bit 0 (a 1 for CR)
+  366/ 225 : 3E 24                              bn3     ABL2
+  367/ 227 : 9E                                 ghi     rBAUD           ; two bit times counted: N = total / 2
+  368/ 228 : F6                                 shr
+  369/ 229 : BE                                 phi     rBAUD
+  370/ 22A : 8E                                 glo     rBAUD
+  371/ 22B : 76                                 shrc
+  372/ 22C : AE                                 plo     rBAUD
+  373/ 22D : 9E                                 ghi     rBAUD
+  374/ 22E : 3A 1B                              bnz     AB              ; N >= 256: too slow, try again
+  375/ 230 : 8E                                 glo     rBAUD
+  376/ 231 : FF 08                              smi     8
+  377/ 233 : 3B 1B                              bnf     AB              ; N < 8: too fast, try again
+  378/ 235 : (MACRO)[5]                         call    SYNC            ; let the rest of the CR go by
+  378/ 235 : D4                                 sep     rCALL
+  378/ 236 : 01 00                              db      (SYNC>>8)&0FFh, SYNC&0FFh
+  379/ 238 : (MACRO)[6]                         call    PUTS
+  379/ 238 : D4                                 sep     rCALL
+  379/ 239 : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  380/ 23B : 0D 0A 31 38 30 32 20 4D            db      CR,LF,"1802 MONITOR  ? = HELP",CR,LF,0
+       243 : 4F 4E 49 54 4F 52 20 20
+       24B : 3F 20 3D 20 48 45 4C 50
+       253 : 0D 0A 00                  
+  381/ 256 : C0 04 51                           lbr     MAIN
+  382/ 259 :                            
+  383/ 259 :                            ; ============================================================================
+  384/ 259 :                            ;  Everything from here on is not timing critical: long branches.
+  385/ 259 :                            ; ============================================================================
+  386/ 300 :                                    org     0300h
+  387/ 300 :                            
+  388/ 300 :                            ; ---- CRLF / PUTS / PHEX2 ----------------------------------------------------
+  389/ 300 : F8 0D                      CRLF:   ldi     CR
+  390/ 302 : (MACRO)[7]                         call    PUTC
+  390/ 302 : D4                                 sep     rCALL
+  390/ 303 : 01 13                              db      (PUTC>>8)&0FFh, PUTC&0FFh
+  391/ 305 : F8 0A                              ldi     LF
+  392/ 307 : C0 01 13                           lbr     PUTC            ; tail call
+  393/ 30A :                            
+  394/ 30A :                            ; PUTS: string follows the call inline (R6 points at it), zero terminated
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 8 - 12/16/26 17:11:26
+
+
+  395/ 30A : 46                         PUTS:   lda     rLNK
+  396/ 30B : C2 03 14                           lbz     PUTSX
+  397/ 30E : (MACRO)[8]                         call    PUTC
+  397/ 30E : D4                                 sep     rCALL
+  397/ 30F : 01 13                              db      (PUTC>>8)&0FFh, PUTC&0FFh
+  398/ 311 : C0 03 0A                           lbr     PUTS
+  399/ 314 : (MACRO)[9]                 PUTSX:  rtn
+  399/ 314 : D5                                 sep     rRET
+  400/ 315 :                            
+  401/ 315 :                            ; PHEX2: D = byte -> two hex digits
+  402/ 315 : AF                         PHEX2:  plo     rACC
+  403/ 316 : F6                                 shr
+  404/ 317 : F6                                 shr
+  405/ 318 : F6                                 shr
+  406/ 319 : F6                                 shr
+  407/ 31A : (MACRO)[10]                        call    HEXCH
+  407/ 31A : D4                                 sep     rCALL
+  407/ 31B : 03 1E                              db      (HEXCH>>8)&0FFh, HEXCH&0FFh
+  408/ 31D : 8F                                 glo     rACC
+  409/ 31E : FA 0F                      HEXCH:  ani     0Fh
+  410/ 320 : FF 0A                              smi     0Ah
+  411/ 322 : C3 03 2A                           lbdf    HC1
+  412/ 325 : FC 3A                              adi     3Ah             ; (n-10)+3Ah = n+'0'
+  413/ 327 : C0 01 13                           lbr     PUTC
+  414/ 32A : FC 41                      HC1:    adi     41h             ; (n-10)+'A'
+  415/ 32C : C0 01 13                           lbr     PUTC
+  416/ 32F :                            ; note: PHEX2 falls into HEXCH for the low digit, HEXCH tail-calls PUTC
+  417/ 32F :                            
+  418/ 32F :                            ; ---- CVT: D = ASCII char -> D = nibble 0-F, or FF if not a hex digit --------
+  419/ 32F : 52                         CVT:    str     rSP             ; keep the character
+  420/ 330 : FF 61                              smi     61h
+  421/ 332 : CB 03 3D                           lbnf    CV0             ; below 'a'
+  422/ 335 : FF 06                              smi     6
+  423/ 337 : C3 03 58                           lbdf    CVBAD           ; above 'f'
+  424/ 33A : FC 10                              adi     16              ; 'a'..'f' -> 10..15
+  425/ 33C : (MACRO)[11]                        rtn
+  425/ 33C : D5                                 sep     rRET
+  426/ 33D : F0                         CV0:    ldx
+  427/ 33E : FF 30                              smi     30h
+  428/ 340 : CB 03 58                           lbnf    CVBAD
+  429/ 343 : FF 0A                              smi     0Ah
+  430/ 345 : CB 03 55                           lbnf    CVDIG
+  431/ 348 : FF 07                              smi     7
+  432/ 34A : CB 03 58                           lbnf    CVBAD
+  433/ 34D : FF 06                              smi     6
+  434/ 34F : C3 03 58                           lbdf    CVBAD
+  435/ 352 : FC 10                              adi     16
+  436/ 354 : (MACRO)[12]                        rtn
+  436/ 354 : D5                                 sep     rRET
+  437/ 355 : FC 0A                      CVDIG:  adi     0Ah
+  438/ 357 : (MACRO)[13]                        rtn
+  438/ 357 : D5                                 sep     rRET
+  439/ 358 : F8 FF                      CVBAD:  ldi     0FFh
+  440/ 35A : (MACRO)[14]                        rtn
+  440/ 35A : D5                                 sep     rRET
+  441/ 35B :                            
+  442/ 35B :                            ; ---- SKIPSP: advance rLP past spaces ------------------------------------------
+  443/ 35B : 0B                         SKIPSP: ldn     rLP
+  444/ 35C : FB 20                              xri     SPC
+  445/ 35E : CA 03 65                           lbnz    SSX
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 9 - 12/16/26 17:11:26
+
+
+  446/ 361 : 1B                                 inc     rLP
+  447/ 362 : C0 03 5B                           lbr     SKIPSP
+  448/ 365 : (MACRO)[15]                SSX:    rtn
+  448/ 365 : D5                                 sep     rRET
+  449/ 366 :                            
+  450/ 366 :                            ; ---- GETHEX: parse hex number at rLP into rVAL; D = digits found -------------
+  451/ 366 : (MACRO)[16]                GETHEX: call    SKIPSP
+  451/ 366 : D4                                 sep     rCALL
+  451/ 367 : 03 5B                              db      (SKIPSP>>8)&0FFh, SKIPSP&0FFh
+  452/ 369 : F8 00                              ldi     0
+  453/ 36B : BC                                 phi     rVAL
+  454/ 36C : AC                                 plo     rVAL
+  455/ 36D : AD                                 plo     rTMP            ; digit count
+  456/ 36E : 0B                         GH1:    ldn     rLP
+  457/ 36F : (MACRO)[17]                        call    CVT
+  457/ 36F : D4                                 sep     rCALL
+  457/ 370 : 03 2F                              db      (CVT>>8)&0FFh, CVT&0FFh
+  458/ 372 : AF                                 plo     rACC
+  459/ 373 : FB FF                              xri     0FFh
+  460/ 375 : C2 03 92                           lbz     GH9
+  461/ 378 : F8 04                              ldi     4
+  462/ 37A : BD                                 phi     rTMP
+  463/ 37B : 8C                         GH2:    glo     rVAL
+  464/ 37C : FE                                 shl
+  465/ 37D : AC                                 plo     rVAL
+  466/ 37E : 9C                                 ghi     rVAL
+  467/ 37F : 7E                                 shlc
+  468/ 380 : BC                                 phi     rVAL
+  469/ 381 : 9D                                 ghi     rTMP
+  470/ 382 : FF 01                              smi     1
+  471/ 384 : BD                                 phi     rTMP
+  472/ 385 : CA 03 7B                           lbnz    GH2
+  473/ 388 : 8F                                 glo     rACC
+  474/ 389 : 52                                 str     rSP
+  475/ 38A : 8C                                 glo     rVAL
+  476/ 38B : F1                                 or
+  477/ 38C : AC                                 plo     rVAL
+  478/ 38D : 1B                                 inc     rLP
+  479/ 38E : 1D                                 inc     rTMP
+  480/ 38F : C0 03 6E                           lbr     GH1
+  481/ 392 : 8D                         GH9:    glo     rTMP
+  482/ 393 : (MACRO)[18]                        rtn
+  482/ 393 : D5                                 sep     rRET
+  483/ 394 :                            
+  484/ 394 :                            ; ---- HEXB: two hex digits at rLP -> D (and RF.0); adds to checksum R8.0 -----
+  485/ 394 :                            ;  returns DF = 1 on error (end of line or non-hex character)
+  486/ 394 : 0B                         HEXB:   ldn     rLP
+  487/ 395 : C2 03 BF                           lbz     HBE
+  488/ 398 : 4B                                 lda     rLP
+  489/ 399 : (MACRO)[19]                        call    CVT
+  489/ 399 : D4                                 sep     rCALL
+  489/ 39A : 03 2F                              db      (CVT>>8)&0FFh, CVT&0FFh
+  490/ 39C : AF                                 plo     rACC
+  491/ 39D : FB FF                              xri     0FFh
+  492/ 39F : C2 03 BF                           lbz     HBE
+  493/ 3A2 : 0B                                 ldn     rLP
+  494/ 3A3 : C2 03 BF                           lbz     HBE
+  495/ 3A6 : 4B                                 lda     rLP
+  496/ 3A7 : (MACRO)[20]                        call    CVT
+  496/ 3A7 : D4                                 sep     rCALL
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 10 - 12/16/26 17:11:26
+
+
+  496/ 3A8 : 03 2F                              db      (CVT>>8)&0FFh, CVT&0FFh
+  497/ 3AA : 52                                 str     rSP
+  498/ 3AB : FB FF                              xri     0FFh
+  499/ 3AD : C2 03 BF                           lbz     HBE
+  500/ 3B0 : 8F                                 glo     rACC
+  501/ 3B1 : FE                                 shl
+  502/ 3B2 : FE                                 shl
+  503/ 3B3 : FE                                 shl
+  504/ 3B4 : FE                                 shl
+  505/ 3B5 : F4                                 add                     ; high nibble * 16 + low nibble
+  506/ 3B6 : AF                                 plo     rACC
+  507/ 3B7 : 52                                 str     rSP
+  508/ 3B8 : 88                                 glo     rEND
+  509/ 3B9 : F4                                 add
+  510/ 3BA : A8                                 plo     rEND            ; checksum += byte
+  511/ 3BB : 8F                                 glo     rACC
+  512/ 3BC : FC 00                              adi     0               ; D = byte, DF = 0
+  513/ 3BE : (MACRO)[21]                        rtn
+  513/ 3BE : D5                                 sep     rRET
+  514/ 3BF : F8 FF                      HBE:    ldi     0FFh
+  515/ 3C1 : FC 01                              adi     1               ; D = 0, DF = 1
+  516/ 3C3 : (MACRO)[22]                        rtn
+  516/ 3C3 : D5                                 sep     rRET
+  517/ 3C4 :                            
+  518/ 3C4 :                            ; ---- GETLINE: read a line into BUF, uppercase, zero terminated ---------------
+  519/ 3C4 :                            ;  D = 0: echo (with backspace editing), D <> 0: silent.  ESC / ^C cancel:
+  520/ 3C4 :                            ;  the returned line is then the single character ESC.
+  521/ 3C4 :                            ;  Returns with rLP = BUF.
+  522/ 3C4 : BF                         GETLINE: phi    rACC            ; RF.1 = no-echo flag
+  523/ 3C5 : F8 BE                              ldi     BUF>>8
+  524/ 3C7 : BB                                 phi     rLP
+  525/ 3C8 : F8 00                              ldi     BUF&0FFh
+  526/ 3CA : AB                                 plo     rLP
+  527/ 3CB : (MACRO)[23]                GL1:    call    GETC
+  527/ 3CB : D4                                 sep     rCALL
+  527/ 3CC : 01 53                              db      (GETC>>8)&0FFh, GETC&0FFh
+  528/ 3CE : AF                                 plo     rACC
+  529/ 3CF : FB 0D                              xri     CR
+  530/ 3D1 : C2 04 43                           lbz     GLCR
+  531/ 3D4 : 8F                                 glo     rACC
+  532/ 3D5 : FB 0A                              xri     LF
+  533/ 3D7 : C2 03 CB                           lbz     GL1
+  534/ 3DA : 8F                                 glo     rACC
+  535/ 3DB : FB 08                              xri     08h
+  536/ 3DD : C2 04 21                           lbz     GLBS
+  537/ 3E0 : 8F                                 glo     rACC
+  538/ 3E1 : FB 7F                              xri     7Fh
+  539/ 3E3 : C2 04 21                           lbz     GLBS
+  540/ 3E6 : 8F                                 glo     rACC
+  541/ 3E7 : FB 1B                              xri     ESC
+  542/ 3E9 : C2 04 3C                           lbz     GLCAN
+  543/ 3EC : 8F                                 glo     rACC
+  544/ 3ED : FB 03                              xri     CTRLC
+  545/ 3EF : C2 04 3C                           lbz     GLCAN
+  546/ 3F2 : 8F                                 glo     rACC
+  547/ 3F3 : FF 20                              smi     20h
+  548/ 3F5 : CB 03 CB                           lbnf    GL1             ; control character: ignore
+  549/ 3F8 : 8F                                 glo     rACC
+  550/ 3F9 : FF 7F                              smi     7Fh
+  551/ 3FB : C3 03 CB                           lbdf    GL1
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 11 - 12/16/26 17:11:26
+
+
+  552/ 3FE : 8F                                 glo     rACC
+  553/ 3FF : FF 61                              smi     61h             ; 'a'
+  554/ 401 : CB 04 0D                           lbnf    GL2
+  555/ 404 : FF 1A                              smi     1Ah
+  556/ 406 : C3 04 0D                           lbdf    GL2             ; above 'z'
+  557/ 409 : 8F                                 glo     rACC
+  558/ 40A : FF 20                              smi     20h
+  559/ 40C : AF                                 plo     rACC            ; to upper case
+  560/ 40D : 8B                         GL2:    glo     rLP
+  561/ 40E : FF 5E                              smi     BUFMAX
+  562/ 410 : C3 03 CB                           lbdf    GL1             ; line full: drop the character
+  563/ 413 : 8F                                 glo     rACC
+  564/ 414 : 5B                                 str     rLP
+  565/ 415 : 1B                                 inc     rLP
+  566/ 416 : 9F                                 ghi     rACC
+  567/ 417 : CA 03 CB                           lbnz    GL1
+  568/ 41A : 8F                                 glo     rACC
+  569/ 41B : (MACRO)[24]                        call    PUTC
+  569/ 41B : D4                                 sep     rCALL
+  569/ 41C : 01 13                              db      (PUTC>>8)&0FFh, PUTC&0FFh
+  570/ 41E : C0 03 CB                           lbr     GL1
+  571/ 421 : 8B                         GLBS:   glo     rLP
+  572/ 422 : C2 03 CB                           lbz     GL1
+  573/ 425 : 2B                                 dec     rLP
+  574/ 426 : 9F                                 ghi     rACC
+  575/ 427 : CA 03 CB                           lbnz    GL1
+  576/ 42A : F8 08                              ldi     08h
+  577/ 42C : (MACRO)[25]                        call    PUTC
+  577/ 42C : D4                                 sep     rCALL
+  577/ 42D : 01 13                              db      (PUTC>>8)&0FFh, PUTC&0FFh
+  578/ 42F : F8 20                              ldi     SPC
+  579/ 431 : (MACRO)[26]                        call    PUTC
+  579/ 431 : D4                                 sep     rCALL
+  579/ 432 : 01 13                              db      (PUTC>>8)&0FFh, PUTC&0FFh
+  580/ 434 : F8 08                              ldi     08h
+  581/ 436 : (MACRO)[27]                        call    PUTC
+  581/ 436 : D4                                 sep     rCALL
+  581/ 437 : 01 13                              db      (PUTC>>8)&0FFh, PUTC&0FFh
+  582/ 439 : C0 03 CB                           lbr     GL1
+  583/ 43C : F8 00                      GLCAN:  ldi     BUF&0FFh
+  584/ 43E : AB                                 plo     rLP
+  585/ 43F : F8 1B                              ldi     ESC
+  586/ 441 : 5B                                 str     rLP
+  587/ 442 : 1B                                 inc     rLP             ; line = single ESC (callers test for it)
+  588/ 443 : F8 00                      GLCR:   ldi     0
+  589/ 445 : 5B                                 str     rLP
+  590/ 446 : F8 00                              ldi     BUF&0FFh
+  591/ 448 : AB                                 plo     rLP
+  592/ 449 : 9F                                 ghi     rACC
+  593/ 44A : CA 04 50                           lbnz    GLRET
+  594/ 44D : (MACRO)[28]                        call    CRLF
+  594/ 44D : D4                                 sep     rCALL
+  594/ 44E : 03 00                              db      (CRLF>>8)&0FFh, CRLF&0FFh
+  595/ 450 : (MACRO)[29]                GLRET:  rtn
+  595/ 450 : D5                                 sep     rRET
+  596/ 451 :                            
+  597/ 451 :                            ; ============================================================================
+  598/ 451 :                            ;  Command loop
+  599/ 451 :                            ; ============================================================================
+  600/ 451 :                            MAIN:
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 12 - 12/16/26 17:11:26
+
+
+  601/ 451 : (MACRO)[30]                WARM:   setregs
+  601/ 451 : F8 BF                              ldi     STACKTOP>>8
+  601/ 453 : B2                                 phi     rSP
+  601/ 454 : F8 FF                              ldi     STACKTOP&0FFh
+  601/ 456 : A2                                 plo     rSP
+  601/ 457 : E2                                 sex     rSP
+  601/ 458 : F8 00                              ldi     SCRTCALL>>8
+  601/ 45A : B4                                 phi     rCALL
+  601/ 45B : F8 41                              ldi     SCRTCALL&0FFh
+  601/ 45D : A4                                 plo     rCALL
+  601/ 45E : F8 00                              ldi     SCRTRET>>8
+  601/ 460 : B5                                 phi     rRET
+  601/ 461 : F8 53                              ldi     SCRTRET&0FFh
+  601/ 463 : A5                                 plo     rRET
+  602/ 464 : (MACRO)[31]                        call    PUTS
+  602/ 464 : D4                                 sep     rCALL
+  602/ 465 : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  603/ 467 : 3E 20 00                           db      "> ",0
+  604/ 46A : F8 00                              ldi     0
+  605/ 46C : (MACRO)[32]                        call    GETLINE
+  605/ 46C : D4                                 sep     rCALL
+  605/ 46D : 03 C4                              db      (GETLINE>>8)&0FFh, GETLINE&0FFh
+  606/ 46F : (MACRO)[33]                        call    SKIPSP
+  606/ 46F : D4                                 sep     rCALL
+  606/ 470 : 03 5B                              db      (SKIPSP>>8)&0FFh, SKIPSP&0FFh
+  607/ 472 : 4B                                 lda     rLP
+  608/ 473 : C2 04 51                           lbz     MAIN
+  609/ 476 : AF                                 plo     rACC
+  610/ 477 : FB 1B                              xri     ESC
+  611/ 479 : C2 04 B0                           lbz     BREAK
+  612/ 47C : 8F                                 glo     rACC
+  613/ 47D : FB 44                              xri     "D"
+  614/ 47F : C2 05 8A                           lbz     CMDD
+  615/ 482 : 8F                                 glo     rACC
+  616/ 483 : FB 45                              xri     "E"
+  617/ 485 : C2 06 60                           lbz     CMDE
+  618/ 488 : 8F                                 glo     rACC
+  619/ 489 : FB 4D                              xri     "M"
+  620/ 48B : C2 06 B8                           lbz     CMDM
+  621/ 48E : 8F                                 glo     rACC
+  622/ 48F : FB 47                              xri     "G"
+  623/ 491 : C2 06 DC                           lbz     CMDG
+  624/ 494 : 8F                                 glo     rACC
+  625/ 495 : FB 4C                              xri     "L"
+  626/ 497 : C2 06 FD                           lbz     CMDL
+  627/ 49A : 8F                                 glo     rACC
+  628/ 49B : FB 3F                              xri     "?"
+  629/ 49D : C2 04 BE                           lbz     HELP
+  630/ 4A0 : 8F                                 glo     rACC
+  631/ 4A1 : FB 48                              xri     "H"
+  632/ 4A3 : C2 04 BE                           lbz     HELP
+  633/ 4A6 : (MACRO)[34]                BAD:    call    PUTS
+  633/ 4A6 : D4                                 sep     rCALL
+  633/ 4A7 : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  634/ 4A9 : 3F 0D 0A 00                        db      "?",CR,LF,0
+  635/ 4AD : C0 04 51                           lbr     MAIN
+  636/ 4B0 :                            
+  637/ 4B0 :                            ; ---- BREAK: the one standard message for every ESC / ^C abort ------------------
+  638/ 4B0 : (MACRO)[35]                BREAK:  call    PUTS
+  638/ 4B0 : D4                                 sep     rCALL
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 13 - 12/16/26 17:11:26
+
+
+  638/ 4B1 : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  639/ 4B3 : 42 52 45 41 4B 0D 0A 00            db      "BREAK",CR,LF,0
+  640/ 4BB : C0 04 51                           lbr     MAIN
+  641/ 4BE :                            
+  642/ 4BE : (MACRO)[36]                HELP:   call    PUTS
+  642/ 4BE : D4                                 sep     rCALL
+  642/ 4BF : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  643/ 4C1 : 44 20 5B 73 20 5B 65 5D            db      "D [s [e]]  dump",CR,LF
+       4C9 : 5D 20 20 64 75 6D 70 0D
+       4D1 : 0A                        
+  644/ 4D2 : 45 20 5B 61 5D 20 20 20            db      "E [a]      examine/deposit (Enter=next  .=quit)",CR,LF
+       4DA : 20 20 20 65 78 61 6D 69
+       4E2 : 6E 65 2F 64 65 70 6F 73
+       4EA : 69 74 20 28 45 6E 74 65
+       4F2 : 72 3D 6E 65 78 74 20 20
+       4FA : 2E 3D 71 75 69 74 29 0D
+       502 : 0A                        
+  645/ 503 : 4D 20 5B 61 5D 20 62 2E            db      "M [a] b..  deposit bytes",CR,LF
+       50B : 2E 20 20 64 65 70 6F 73
+       513 : 69 74 20 62 79 74 65 73
+       51B : 0D 0A                  
+  646/ 51D : 47 20 5B 61 5D 20 20 20            db      "G [a]      go (return with SEP R5)",CR,LF
+       525 : 20 20 20 67 6F 20 28 72
+       52D : 65 74 75 72 6E 20 77 69
+       535 : 74 68 20 53 45 50 20 52
+       53D : 35 29 0D 0A            
+  647/ 541 : 4C 20 20 20 20 20 20 20            db      "L          load Intel HEX",CR,LF
+       549 : 20 20 20 6C 6F 61 64 20
+       551 : 49 6E 74 65 6C 20 48 45
+       559 : 58 0D 0A                  
+  648/ 55C : 45 53 43 20 20 20 20 20            db      "ESC        abort E / L (any key stops D)",CR,LF,0
+       564 : 20 20 20 61 62 6F 72 74
+       56C : 20 45 20 2F 20 4C 20 28
+       574 : 61 6E 79 20 6B 65 79 20
+       57C : 73 74 6F 70 73 20 44 29
+       584 : 0D 0A 00                  
+  649/ 587 : C0 04 51                           lbr     MAIN
+  650/ 58A :                            
+  651/ 58A :                            ; ---- D: dump -------------------------------------------------------------------
+  652/ 58A : (MACRO)[37]                CMDD:   call    SYNC            ; let the tail of the Enter key go by,
+  652/ 58A : D4                                 sep     rCALL
+  652/ 58B : 01 00                              db      (SYNC>>8)&0FFh, SYNC&0FFh
+  653/ 58D : F8 00                              ldi     0               ; then start counting RX activity from zero
+  654/ 58F : B1                                 phi     rBRK
+  655/ 590 : A1                                 plo     rBRK
+  656/ 591 : (MACRO)[38]                        call    GETHEX
+  656/ 591 : D4                                 sep     rCALL
+  656/ 592 : 03 66                              db      (GETHEX>>8)&0FFh, GETHEX&0FFh
+  657/ 594 : C2 05 A8                           lbz     D2              ; no start: continue from current address
+  658/ 597 : 9C                                 ghi     rVAL
+  659/ 598 : B7                                 phi     rPTR
+  660/ 599 : 8C                                 glo     rVAL
+  661/ 59A : A7                                 plo     rPTR
+  662/ 59B : (MACRO)[39]                        call    GETHEX
+  662/ 59B : D4                                 sep     rCALL
+  662/ 59C : 03 66                              db      (GETHEX>>8)&0FFh, GETHEX&0FFh
+  663/ 59E : C2 05 A8                           lbz     D2              ; no end: default length
+  664/ 5A1 : 9C                                 ghi     rVAL
+  665/ 5A2 : B8                                 phi     rEND
+  666/ 5A3 : 8C                                 glo     rVAL
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 14 - 12/16/26 17:11:26
+
+
+  667/ 5A4 : A8                                 plo     rEND
+  668/ 5A5 : C0 05 B7                           lbr     DLOOP
+  669/ 5A8 : 87                         D2:     glo     rPTR            ; end = start + 7Fh (clipped at FFFF)
+  670/ 5A9 : FC 7F                              adi     7Fh
+  671/ 5AB : A8                                 plo     rEND
+  672/ 5AC : 97                                 ghi     rPTR
+  673/ 5AD : 7C 00                              adci    0
+  674/ 5AF : B8                                 phi     rEND
+  675/ 5B0 : CB 05 B7                           lbnf    DLOOP
+  676/ 5B3 : F8 FF                              ldi     0FFh
+  677/ 5B5 : B8                                 phi     rEND
+  678/ 5B6 : A8                                 plo     rEND
+  679/ 5B7 : 87                         DLOOP:  glo     rPTR            ; stop when PTR > END
+  680/ 5B8 : 52                                 str     rSP
+  681/ 5B9 : 88                                 glo     rEND
+  682/ 5BA : F7                                 sm
+  683/ 5BB : 97                                 ghi     rPTR
+  684/ 5BC : 52                                 str     rSP
+  685/ 5BD : 98                                 ghi     rEND
+  686/ 5BE : 77                                 smb
+  687/ 5BF : CB 06 57                           lbnf    DEND
+  688/ 5C2 : 87                                 glo     rPTR            ; n = min(16, END-PTR+1)
+  689/ 5C3 : 52                                 str     rSP
+  690/ 5C4 : 88                                 glo     rEND
+  691/ 5C5 : F7                                 sm
+  692/ 5C6 : AD                                 plo     rTMP
+  693/ 5C7 : 97                                 ghi     rPTR
+  694/ 5C8 : 52                                 str     rSP
+  695/ 5C9 : 98                                 ghi     rEND
+  696/ 5CA : 77                                 smb
+  697/ 5CB : CA 05 DB                           lbnz    DFULL
+  698/ 5CE : 8D                                 glo     rTMP
+  699/ 5CF : FF 0F                              smi     0Fh
+  700/ 5D1 : C3 05 DB                           lbdf    DFULL
+  701/ 5D4 : 8D                                 glo     rTMP
+  702/ 5D5 : FC 01                              adi     1
+  703/ 5D7 : AD                                 plo     rTMP
+  704/ 5D8 : C0 05 DE                           lbr     DHAVE
+  705/ 5DB : F8 10                      DFULL:  ldi     16
+  706/ 5DD : AD                                 plo     rTMP
+  707/ 5DE : 8D                         DHAVE:  glo     rTMP
+  708/ 5DF : AB                                 plo     rLP             ; RB.0 = n for this line
+  709/ 5E0 : 97                                 ghi     rPTR
+  710/ 5E1 : (MACRO)[40]                        call    PHEX2
+  710/ 5E1 : D4                                 sep     rCALL
+  710/ 5E2 : 03 15                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+  711/ 5E4 : 87                                 glo     rPTR
+  712/ 5E5 : (MACRO)[41]                        call    PHEX2
+  712/ 5E5 : D4                                 sep     rCALL
+  712/ 5E6 : 03 15                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+  713/ 5E8 : (MACRO)[42]                        call    PUTS
+  713/ 5E8 : D4                                 sep     rCALL
+  713/ 5E9 : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  714/ 5EB : 3A 20 00                           db      ": ",0
+  715/ 5EE : 97                                 ghi     rPTR
+  716/ 5EF : BA                                 phi     rCNT
+  717/ 5F0 : 87                                 glo     rPTR
+  718/ 5F1 : AA                                 plo     rCNT
+  719/ 5F2 : F8 10                              ldi     16
+  720/ 5F4 : BD                                 phi     rTMP            ; 16 hex slots, RD.0 = bytes left
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 15 - 12/16/26 17:11:26
+
+
+  721/ 5F5 : 8D                         DHX:    glo     rTMP
+  722/ 5F6 : C2 06 06                           lbz     DPAD
+  723/ 5F9 : 4A                                 lda     rCNT
+  724/ 5FA : (MACRO)[43]                        call    PHEX2
+  724/ 5FA : D4                                 sep     rCALL
+  724/ 5FB : 03 15                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+  725/ 5FD : F8 20                              ldi     SPC
+  726/ 5FF : (MACRO)[44]                        call    PUTC
+  726/ 5FF : D4                                 sep     rCALL
+  726/ 600 : 01 13                              db      (PUTC>>8)&0FFh, PUTC&0FFh
+  727/ 602 : 2D                                 dec     rTMP
+  728/ 603 : C0 06 0D                           lbr     DHN
+  729/ 606 : (MACRO)[45]                DPAD:   call    PUTS
+  729/ 606 : D4                                 sep     rCALL
+  729/ 607 : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  730/ 609 : 20 20 20 00                        db      "   ",0
+  731/ 60D : 9D                         DHN:    ghi     rTMP
+  732/ 60E : FF 01                              smi     1
+  733/ 610 : BD                                 phi     rTMP
+  734/ 611 : CA 05 F5                           lbnz    DHX
+  735/ 614 : F8 20                              ldi     SPC
+  736/ 616 : (MACRO)[46]                        call    PUTC
+  736/ 616 : D4                                 sep     rCALL
+  736/ 617 : 01 13                              db      (PUTC>>8)&0FFh, PUTC&0FFh
+  737/ 619 : 97                                 ghi     rPTR            ; ASCII column
+  738/ 61A : BA                                 phi     rCNT
+  739/ 61B : 87                                 glo     rPTR
+  740/ 61C : AA                                 plo     rCNT
+  741/ 61D : 8B                                 glo     rLP
+  742/ 61E : AD                                 plo     rTMP
+  743/ 61F : 8D                         DAS:    glo     rTMP
+  744/ 620 : C2 06 3D                           lbz     DEOL
+  745/ 623 : 4A                                 lda     rCNT
+  746/ 624 : AF                                 plo     rACC
+  747/ 625 : FF 20                              smi     20h
+  748/ 627 : CB 06 34                           lbnf    DDOT
+  749/ 62A : 8F                                 glo     rACC
+  750/ 62B : FF 7F                              smi     7Fh
+  751/ 62D : C3 06 34                           lbdf    DDOT
+  752/ 630 : 8F                                 glo     rACC
+  753/ 631 : C0 06 36                           lbr     DPUT
+  754/ 634 : F8 2E                      DDOT:   ldi     DOT
+  755/ 636 : (MACRO)[47]                DPUT:   call    PUTC
+  755/ 636 : D4                                 sep     rCALL
+  755/ 637 : 01 13                              db      (PUTC>>8)&0FFh, PUTC&0FFh
+  756/ 639 : 2D                                 dec     rTMP
+  757/ 63A : C0 06 1F                           lbr     DAS
+  758/ 63D : (MACRO)[48]                DEOL:   call    CRLF
+  758/ 63D : D4                                 sep     rCALL
+  758/ 63E : 03 00                              db      (CRLF>>8)&0FFh, CRLF&0FFh
+  759/ 640 : 81                                 glo     rBRK            ; host sent something while we were printing?
+  760/ 641 : CA 06 5A                           lbnz    DBRK
+  761/ 644 : 91                                 ghi     rBRK
+  762/ 645 : CA 06 5A                           lbnz    DBRK
+  763/ 648 : 8B                                 glo     rLP             ; PTR += n
+  764/ 649 : 52                                 str     rSP
+  765/ 64A : 87                                 glo     rPTR
+  766/ 64B : F4                                 add
+  767/ 64C : A7                                 plo     rPTR
+  768/ 64D : 97                                 ghi     rPTR
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 16 - 12/16/26 17:11:26
+
+
+  769/ 64E : 7C 00                              adci    0
+  770/ 650 : B7                                 phi     rPTR
+  771/ 651 : C3 06 57                           lbdf    DEND            ; wrapped past FFFF
+  772/ 654 : C0 05 B7                           lbr     DLOOP
+  773/ 657 : C0 04 51                   DEND:   lbr     MAIN
+  774/ 65A : (MACRO)[49]                DBRK:   call    SYNC            ; wait for the key's frame to finish
+  774/ 65A : D4                                 sep     rCALL
+  774/ 65B : 01 00                              db      (SYNC>>8)&0FFh, SYNC&0FFh
+  775/ 65D : C0 04 B0                           lbr     BREAK
+  776/ 660 :                            
+  777/ 660 :                            ; ---- E: examine / deposit -------------------------------------------------------
+  778/ 660 : (MACRO)[50]                CMDE:   call    GETHEX
+  778/ 660 : D4                                 sep     rCALL
+  778/ 661 : 03 66                              db      (GETHEX>>8)&0FFh, GETHEX&0FFh
+  779/ 663 : C2 06 6A                           lbz     E1
+  780/ 666 : 9C                                 ghi     rVAL
+  781/ 667 : B7                                 phi     rPTR
+  782/ 668 : 8C                                 glo     rVAL
+  783/ 669 : A7                                 plo     rPTR
+  784/ 66A : 97                         E1:     ghi     rPTR
+  785/ 66B : (MACRO)[51]                        call    PHEX2
+  785/ 66B : D4                                 sep     rCALL
+  785/ 66C : 03 15                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+  786/ 66E : 87                                 glo     rPTR
+  787/ 66F : (MACRO)[52]                        call    PHEX2
+  787/ 66F : D4                                 sep     rCALL
+  787/ 670 : 03 15                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+  788/ 672 : (MACRO)[53]                        call    PUTS
+  788/ 672 : D4                                 sep     rCALL
+  788/ 673 : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  789/ 675 : 3A 20 00                           db      ": ",0
+  790/ 678 : 07                                 ldn     rPTR
+  791/ 679 : (MACRO)[54]                        call    PHEX2
+  791/ 679 : D4                                 sep     rCALL
+  791/ 67A : 03 15                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+  792/ 67C : F8 20                              ldi     SPC
+  793/ 67E : (MACRO)[55]                        call    PUTC
+  793/ 67E : D4                                 sep     rCALL
+  793/ 67F : 01 13                              db      (PUTC>>8)&0FFh, PUTC&0FFh
+  794/ 681 : F8 00                              ldi     0
+  795/ 683 : (MACRO)[56]                        call    GETLINE
+  795/ 683 : D4                                 sep     rCALL
+  795/ 684 : 03 C4                              db      (GETLINE>>8)&0FFh, GETLINE&0FFh
+  796/ 686 : (MACRO)[57]                        call    SKIPSP
+  796/ 686 : D4                                 sep     rCALL
+  796/ 687 : 03 5B                              db      (SKIPSP>>8)&0FFh, SKIPSP&0FFh
+  797/ 689 : 0B                                 ldn     rLP
+  798/ 68A : FB 1B                              xri     ESC
+  799/ 68C : C2 04 B0                           lbz     BREAK
+  800/ 68F : 0B                                 ldn     rLP
+  801/ 690 : C2 06 A7                           lbz     E2              ; empty: next address
+  802/ 693 : FB 2E                              xri     "."
+  803/ 695 : C2 06 AB                           lbz     E9
+  804/ 698 : (MACRO)[58]                        call    GETHEX
+  804/ 698 : D4                                 sep     rCALL
+  804/ 699 : 03 66                              db      (GETHEX>>8)&0FFh, GETHEX&0FFh
+  805/ 69B : C2 06 AE                           lbz     EBAD
+  806/ 69E : 8C                                 glo     rVAL
+  807/ 69F : 57                                 str     rPTR
+  808/ 6A0 : 8C                                 glo     rVAL            ; verify by read-back (ROM / open bus fail)
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 17 - 12/16/26 17:11:26
+
+
+  809/ 6A1 : 52                                 str     rSP
+  810/ 6A2 : 07                                 ldn     rPTR
+  811/ 6A3 : F3                                 xor
+  812/ 6A4 : CA 06 AE                           lbnz    EBAD
+  813/ 6A7 : 17                         E2:     inc     rPTR
+  814/ 6A8 : C0 06 6A                           lbr     E1
+  815/ 6AB : C0 04 51                   E9:     lbr     MAIN
+  816/ 6AE : (MACRO)[59]                EBAD:   call    PUTS
+  816/ 6AE : D4                                 sep     rCALL
+  816/ 6AF : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  817/ 6B1 : 3F 0D 0A 00                        db      "?",CR,LF,0
+  818/ 6B5 : C0 04 51                           lbr     MAIN
+  819/ 6B8 :                            
+  820/ 6B8 :                            ; ---- M: deposit bytes -------------------------------------------------------------
+  821/ 6B8 : (MACRO)[60]                CMDM:   call    GETHEX
+  821/ 6B8 : D4                                 sep     rCALL
+  821/ 6B9 : 03 66                              db      (GETHEX>>8)&0FFh, GETHEX&0FFh
+  822/ 6BB : C2 06 C2                           lbz     M1
+  823/ 6BE : 9C                                 ghi     rVAL
+  824/ 6BF : B7                                 phi     rPTR
+  825/ 6C0 : 8C                                 glo     rVAL
+  826/ 6C1 : A7                                 plo     rPTR
+  827/ 6C2 : (MACRO)[61]                M1:     call    GETHEX
+  827/ 6C2 : D4                                 sep     rCALL
+  827/ 6C3 : 03 66                              db      (GETHEX>>8)&0FFh, GETHEX&0FFh
+  828/ 6C5 : C2 06 D5                           lbz     M9
+  829/ 6C8 : 8C                                 glo     rVAL
+  830/ 6C9 : 57                                 str     rPTR
+  831/ 6CA : 8C                                 glo     rVAL
+  832/ 6CB : 52                                 str     rSP
+  833/ 6CC : 07                                 ldn     rPTR
+  834/ 6CD : F3                                 xor
+  835/ 6CE : CA 06 AE                           lbnz    EBAD
+  836/ 6D1 : 17                                 inc     rPTR
+  837/ 6D2 : C0 06 C2                           lbr     M1
+  838/ 6D5 : 0B                         M9:     ldn     rLP
+  839/ 6D6 : CA 06 AE                           lbnz    EBAD            ; junk after the last number
+  840/ 6D9 : C0 04 51                           lbr     MAIN
+  841/ 6DC :                            
+  842/ 6DC :                            ; ---- G: go ------------------------------------------------------------------------
+  843/ 6DC : (MACRO)[62]                CMDG:   call    GETHEX
+  843/ 6DC : D4                                 sep     rCALL
+  843/ 6DD : 03 66                              db      (GETHEX>>8)&0FFh, GETHEX&0FFh
+  844/ 6DF : C2 06 E6                           lbz     G1
+  845/ 6E2 : 9C                                 ghi     rVAL
+  846/ 6E3 : B7                                 phi     rPTR
+  847/ 6E4 : 8C                                 glo     rVAL
+  848/ 6E5 : A7                                 plo     rPTR
+  849/ 6E6 : E2                         G1:     sex     rSP
+  850/ 6E7 : F8 00                              ldi     0
+  851/ 6E9 : 73                                 stxd
+  852/ 6EA : 73                                 stxd                    ; dummy frame so SEP R5 pops something
+  853/ 6EB : F8 04                              ldi     WARM>>8
+  854/ 6ED : B6                                 phi     rLNK
+  855/ 6EE : F8 51                              ldi     WARM&0FFh
+  856/ 6F0 : A6                                 plo     rLNK            ; return address for SEP R5
+  857/ 6F1 : F8 06                              ldi     GOTAIL>>8
+  858/ 6F3 : B8                                 phi     8
+  859/ 6F4 : F8 F8                              ldi     GOTAIL&0FFh
+  860/ 6F6 : A8                                 plo     8
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 18 - 12/16/26 17:11:26
+
+
+  861/ 6F7 : D8                                 sep     8               ; run from R8 so R3 can be loaded
+  862/ 6F8 : 97                         GOTAIL: ghi     rPTR
+  863/ 6F9 : B3                                 phi     rPC
+  864/ 6FA : 87                                 glo     rPTR
+  865/ 6FB : A3                                 plo     rPC
+  866/ 6FC : D3                                 sep     rPC             ; P=3 at the user address
+  867/ 6FD :                            
+  868/ 6FD :                            ; ---- L: load Intel HEX ------------------------------------------------------------
+  869/ 6FD : (MACRO)[63]                CMDL:   call    PUTS
+  869/ 6FD : D4                                 sep     rCALL
+  869/ 6FE : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  870/ 700 : 53 45 4E 44 20 48 45 58            db      "SEND HEX",CR,LF,0
+       708 : 0D 0A 00                  
+  871/ 70B : F8 00                              ldi     0
+  872/ 70D : BD                                 phi     rTMP            ; RD.1 = error count
+  873/ 70E : BA                                 phi     rCNT
+  874/ 70F : AA                                 plo     rCNT            ; RA = bytes loaded
+  875/ 710 : (MACRO)[64]                LL1:    call    GETLN           ; silent, full line rate
+  875/ 710 : D4                                 sep     rCALL
+  875/ 711 : 01 88                              db      (GETLN>>8)&0FFh, GETLN&0FFh
+  876/ 713 : 0B                                 ldn     rLP
+  877/ 714 : C2 07 10                           lbz     LL1             ; blank line
+  878/ 717 : FB 1B                              xri     ESC
+  879/ 719 : C2 04 B0                           lbz     BREAK
+  880/ 71C : 0B                                 ldn     rLP
+  881/ 71D : FB 3A                              xri     ":"
+  882/ 71F : CA 07 C1                           lbnz    LABORT
+  883/ 722 : 1B                                 inc     rLP
+  884/ 723 : F8 00                              ldi     0
+  885/ 725 : A8                                 plo     rEND            ; checksum = 0
+  886/ 726 : (MACRO)[65]                        call    HEXB
+  886/ 726 : D4                                 sep     rCALL
+  886/ 727 : 03 94                              db      (HEXB>>8)&0FFh, HEXB&0FFh
+  887/ 729 : C3 07 82                           lbdf    LBAD
+  888/ 72C : AD                                 plo     rTMP            ; RD.0 = byte count
+  889/ 72D : (MACRO)[66]                        call    HEXB
+  889/ 72D : D4                                 sep     rCALL
+  889/ 72E : 03 94                              db      (HEXB>>8)&0FFh, HEXB&0FFh
+  890/ 730 : C3 07 82                           lbdf    LBAD
+  891/ 733 : B7                                 phi     rPTR
+  892/ 734 : (MACRO)[67]                        call    HEXB
+  892/ 734 : D4                                 sep     rCALL
+  892/ 735 : 03 94                              db      (HEXB>>8)&0FFh, HEXB&0FFh
+  893/ 737 : C3 07 82                           lbdf    LBAD
+  894/ 73A : A7                                 plo     rPTR
+  895/ 73B : (MACRO)[68]                        call    HEXB
+  895/ 73B : D4                                 sep     rCALL
+  895/ 73C : 03 94                              db      (HEXB>>8)&0FFh, HEXB&0FFh
+  896/ 73E : C3 07 82                           lbdf    LBAD
+  897/ 741 : B8                                 phi     rEND            ; R8.1 = record type
+  898/ 742 : 8D                         LD1:    glo     rTMP
+  899/ 743 : C2 07 63                           lbz     LCK
+  900/ 746 : (MACRO)[69]                        call    HEXB
+  900/ 746 : D4                                 sep     rCALL
+  900/ 747 : 03 94                              db      (HEXB>>8)&0FFh, HEXB&0FFh
+  901/ 749 : C3 07 82                           lbdf    LBAD
+  902/ 74C : 98                                 ghi     rEND
+  903/ 74D : CA 07 5F                           lbnz    LNEXT           ; not a data record: skip the store
+  904/ 750 : 8F                                 glo     rACC
+  905/ 751 : 57                                 str     rPTR
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 19 - 12/16/26 17:11:26
+
+
+  906/ 752 : 8F                                 glo     rACC
+  907/ 753 : 52                                 str     rSP
+  908/ 754 : 07                                 ldn     rPTR
+  909/ 755 : F3                                 xor
+  910/ 756 : C2 07 5D                           lbz     LOK
+  911/ 759 : 9D                                 ghi     rTMP            ; read-back failed (ROM / open bus)
+  912/ 75A : FC 01                              adi     1
+  913/ 75C : BD                                 phi     rTMP
+  914/ 75D : 17                         LOK:    inc     rPTR
+  915/ 75E : 1A                                 inc     rCNT
+  916/ 75F : 2D                         LNEXT:  dec     rTMP
+  917/ 760 : C0 07 42                           lbr     LD1
+  918/ 763 : (MACRO)[70]                LCK:    call    HEXB            ; checksum byte
+  918/ 763 : D4                                 sep     rCALL
+  918/ 764 : 03 94                              db      (HEXB>>8)&0FFh, HEXB&0FFh
+  919/ 766 : C3 07 82                           lbdf    LBAD
+  920/ 769 : 88                                 glo     rEND
+  921/ 76A : CA 07 82                           lbnz    LBAD
+  922/ 76D : 98                                 ghi     rEND            ; record type
+  923/ 76E : C2 07 10                           lbz     LL1
+  924/ 771 : FF 01                              smi     1
+  925/ 773 : C2 07 89                           lbz     LDONE
+  926/ 776 : 98                                 ghi     rEND
+  927/ 777 : FF 03                              smi     3
+  928/ 779 : C2 07 10                           lbz     LL1
+  929/ 77C : 98                                 ghi     rEND
+  930/ 77D : FF 05                              smi     5
+  931/ 77F : C2 07 10                           lbz     LL1
+  932/ 782 : 9D                         LBAD:   ghi     rTMP
+  933/ 783 : FC 01                              adi     1
+  934/ 785 : BD                                 phi     rTMP
+  935/ 786 : C0 07 10                           lbr     LL1
+  936/ 789 : 9D                         LDONE:  ghi     rTMP
+  937/ 78A : CA 07 AB                           lbnz    LERR
+  938/ 78D : (MACRO)[71]                        call    PUTS
+  938/ 78D : D4                                 sep     rCALL
+  938/ 78E : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  939/ 790 : 4F 4B 20 00                        db      "OK ",0
+  940/ 794 : 9A                                 ghi     rCNT
+  941/ 795 : (MACRO)[72]                        call    PHEX2
+  941/ 795 : D4                                 sep     rCALL
+  941/ 796 : 03 15                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+  942/ 798 : 8A                                 glo     rCNT
+  943/ 799 : (MACRO)[73]                        call    PHEX2
+  943/ 799 : D4                                 sep     rCALL
+  943/ 79A : 03 15                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+  944/ 79C : (MACRO)[74]                        call    PUTS
+  944/ 79C : D4                                 sep     rCALL
+  944/ 79D : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  945/ 79F : 20 42 59 54 45 53 0D 0A            db      " BYTES",CR,LF,0
+       7A7 : 00                        
+  946/ 7A8 : C0 04 51                           lbr     MAIN
+  947/ 7AB : (MACRO)[75]                LERR:   call    PUTS
+  947/ 7AB : D4                                 sep     rCALL
+  947/ 7AC : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  948/ 7AE : 45 52 52 4F 52 53 3A 20            db      "ERRORS: ",0
+       7B6 : 00                        
+  949/ 7B7 : 9D                                 ghi     rTMP
+  950/ 7B8 : (MACRO)[76]                        call    PHEX2
+  950/ 7B8 : D4                                 sep     rCALL
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 20 - 12/16/26 17:11:26
+
+
+  950/ 7B9 : 03 15                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+  951/ 7BB : (MACRO)[77]                        call    CRLF
+  951/ 7BB : D4                                 sep     rCALL
+  951/ 7BC : 03 00                              db      (CRLF>>8)&0FFh, CRLF&0FFh
+  952/ 7BE : C0 04 51                           lbr     MAIN
+  953/ 7C1 : (MACRO)[78]                LABORT: call    PUTS
+  953/ 7C1 : D4                                 sep     rCALL
+  953/ 7C2 : 03 0A                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+  954/ 7C4 : 41 42 4F 52 54 0D 0A 00            db      "ABORT",CR,LF,0
+  955/ 7CC : C0 04 51                           lbr     MAIN
+  956/ 7CF :                            
+  957/ 7CF :                                    end
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 21 - 12/16/26 17:11:26
+
+
+  Symbol Table (* = unused):
+  --------------------------
+
+ GD :                           167 C |  GETLINE :                      3C4 C |
+ SCRTRET :                       53 C | *HAS64 :                          1 - |
+ RPC :                            3 - | *BAD :                          4A6 C |
+ DEOL :                         63D C |  LABORT :                       7C1 C |
+*CONSTPI :     3.141592653589793239 - |  PJOIN :                        12F C |
+ DHN :                          60D C |  GOTAIL :                       6F8 C |
+ LM :                           1AD C |  SCRTCALL :                      41 C |
+ LL :                           1BB C |  LJ :                           1B2 C |
+ E1 :                           66A C |  LH :                           194 C |
+ LF :                            0A - |  E2 :                           6A7 C |
+ LD :                           1A2 C |  PBIT :                         125 C |
+ LB :                           1A6 C |  CVT :                          32F C |
+ PQ3X :                         14B C | *FALSE :                          0 - |
+ REND :                           8 - |  GH9 :                          392 C |
+*VERSION :                     142F - |  GLCAN :                        43C C |
+ LX :                           1C1 C |  LW :                           18E C |
+ LEOL :                         1E8 C |  GH2 :                          37B C |
+*TRUE :                           1 - |  LS :                           19C C |
+ E9 :                           6AB C |  GH1 :                          36E C |
+*FLOATMAX :   1.18973149535725E4932 - |  ESC :                           1B - |
+ GETLN :                        188 C |  CMDE :                         660 C |
+ CMDD :                         58A C |  M9 :                           6D5 C |
+ HELP :                         4BE C |  LERR :                         7AB C |
+ LCTL :                         1D5 C |  RCALL :                          4 - |
+ CVDIG :                        355 C |  PQ1X :                         11D C |
+ M1 :                           6C2 C |  RPTR :                           7 - |
+ INIT3 :                        207 C | *RELAXED :                        0 - |
+ PUTSX :                        314 C |  GETC :                         153 C |
+ SSX :                          365 C | *V_CRLF :                        1C C |
+ HC1 :                          32A C |  LCK :                          763 C |
+ RVAL :                          0C - | *MOMCPUNAME :                "1802" - |
+*TIME :                  "17:11:26" - | *V_WARM :                        1F C |
+ DDOT :                         634 C |  STACKTOP :                   0BFFF - |
+ CV0 :                          33D C |  EBAD :                         6AE C |
+ RTMP :                          0D - |  LD1 :                          742 C |
+ LL1 :                          710 C |  DEND :                         657 C |
+ ABW :                          21F C |  DPAD :                         606 C |
+*V_GETC :                        13 C |  RLNK :                           6 - |
+ PT2 :                          137 C |  CR :                            0D - |
+ PT1 :                          121 C |  D2 :                           5A8 C |
+ PONE :                         12D C |  RBRK :                           1 - |
+ RBAUD :                         0E - |  PT3 :                          14E C |
+ PQ2X :                         134 C |  LNEXT :                        75F C |
+ LESC :                         1E1 C |  CRLF :                         300 C |
+ PHEX2 :                        315 C | *ARCHITECTURE :      "x86_64-Linux" - |
+*V_PUTS :                        19 C |  GX :                           186 C |
+ GW :                           153 C |  GLRET :                        450 C |
+ DLOOP :                        5B7 C |  DHX :                          5F5 C |
+ DAS :                          61F C |  WARM :                         451 C |
+ PQ3 :                          14A C |  PQ2 :                          133 C |
+ PQ1 :                          11C C | *MOMCPU :                      1802 - |
+ HEXCH :                        31E C |  RLP :                           0B - |
+ HEXB :                         394 C |  GL2 :                          40D C |
+ GL1 :                          3CB C |  BUFMAX :                        5E - |
+ AB :                           21B C |  ABL2 :                         224 C |
+ ABL1 :                         221 C |  CVBAD :                        358 C |
+*DATE :                  "12/16/26" - |  BUF :                        0BE00 - |
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 22 - 12/16/26 17:11:26
+
+
+ RSER :                           9 - |  MAIN :                         451 C |
+ EXITC :                         40 C |  RACC :                          0F - |
+ RCNT :                          0A - | *CASESENSITIVE :                  0 - |
+ DBRK :                         65A C |  SYNC :                         100 C |
+ HBE :                          3BF C |  DPUT :                         636 C |
+ EXITR :                         52 C |  GLBS :                         421 C |
+ DHAVE :                        5DE C |  SPC :                           20 - |
+ GETHEX :                       366 C |  CMDM :                         6B8 C |
+*NESTMAX :                      100 - |  CMDL :                         6FD C |
+*MACEXP :                         7 - |  PUTC :                         113 C |
+ CMDG :                         6DC C | *LISTON :                         1 - |
+ CTRLC :                          3 - |  DFULL :                        5DB C |
+ G1 :                           6E6 C |  LDONE :                        789 C |
+ PUTS :                         30A C |  GB :                           16B C |
+ GLCR :                         443 C |  DOT :                           2E - |
+ LOK :                          75D C |  BREAK :                        4B0 C |
+ SY2 :                          108 C |  RRET :                           5 - |
+*V_PHEX2 :                       16 C |  SY0 :                          100 C |
+ SY1 :                          103 C |  GS :                           161 C |
+ SKIPSP :                       35B C |  RSP :                            2 - |
+ GM :                           172 C |  GL :                           180 C |
+ LBAD :                         782 C |  GJ :                           177 C |
+*V_PUTC :                        10 C |  GH :                           159 C |
+ INIT :                         200 C | *INTWIDTH :                      40 - |
+
+    162 symbols
+     24 unused symbols
+
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 23 - 12/16/26 17:11:26
+
+
+  Defined Macros:
+  ---------------
+
+CALL                                  | RTN                                  
+SETREGS                               |
+
+      3 macros
+
+ AS V1.42 Beta [Bld 313] - Source File mon8k.asm - Page 24 - 12/16/26 17:11:26
+
+
+  Code Pages:
+  ----------
+
+STANDARD (0 changed characters)
+
+1 code page
+
+0.01 seconds assembly time
+
+    958 lines source file
+   1124 lines incl. macro expansions
+      2 passes
+      0 errors
+      0 warnings

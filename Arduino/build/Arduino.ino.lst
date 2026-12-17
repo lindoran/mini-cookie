@@ -48,14 +48,14 @@ __do_clear_bss():
 
 00000034 <.do_clear_bss_start>:
 /home/jenkins/workspace/avr-gcc-staging/label/debian7-x86_64/gcc-build/avr/avr25/libgcc/../../../../gcc/libgcc/config/avr/lib1funcs.S:2448
-  34:	a6 36       	cpi	r26, 0x66	; 102
+  34:	a9 36       	cpi	r26, 0x69	; 105
 /home/jenkins/workspace/avr-gcc-staging/label/debian7-x86_64/gcc-build/avr/avr25/libgcc/../../../../gcc/libgcc/config/avr/lib1funcs.S:2449
   36:	b2 07       	cpc	r27, r18
 /home/jenkins/workspace/avr-gcc-staging/label/debian7-x86_64/gcc-build/avr/avr25/libgcc/../../../../gcc/libgcc/config/avr/lib1funcs.S:2450
   38:	e1 f7       	brne	.-8      	; 0x32 <.do_clear_bss_loop>
 .do_clear_bss_start():
-  3a:	41 d0       	rcall	.+130    	; 0xbe <main>
-  3c:	71 c0       	rjmp	.+226    	; 0x120 <_exit>
+  3a:	4c d0       	rcall	.+152    	; 0xd4 <main>
+  3c:	7b c0       	rjmp	.+246    	; 0x134 <_exit>
 
 0000003e <__bad_interrupt>:
 __vector_1():
@@ -85,46 +85,37 @@ __vector_5():
     // copy these to local variables so they can be stored in registers
     // (volatile variables must be read from memory on every access)
     unsigned long m = millis_timer_millis;
-  56:	80 91 62 00 	lds	r24, 0x0062	; 0x800062 <millis_timer_millis>
-  5a:	90 91 63 00 	lds	r25, 0x0063	; 0x800063 <millis_timer_millis+0x1>
-  5e:	a0 91 64 00 	lds	r26, 0x0064	; 0x800064 <millis_timer_millis+0x2>
-  62:	b0 91 65 00 	lds	r27, 0x0065	; 0x800065 <millis_timer_millis+0x3>
+  56:	80 91 65 00 	lds	r24, 0x0065	; 0x800065 <millis_timer_millis>
+  5a:	90 91 66 00 	lds	r25, 0x0066	; 0x800066 <millis_timer_millis+0x1>
+  5e:	a0 91 67 00 	lds	r26, 0x0067	; 0x800067 <millis_timer_millis+0x2>
+  62:	b0 91 68 00 	lds	r27, 0x0068	; 0x800068 <millis_timer_millis+0x3>
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:312
     unsigned char f = millis_timer_fract;
-  66:	20 91 61 00 	lds	r18, 0x0061	; 0x800061 <millis_timer_fract>
-/home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:315
-#ifdef CORRECT_EXACT_MILLIS
+  66:	30 91 64 00 	lds	r19, 0x0064	; 0x800064 <millis_timer_fract>
+/home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:319
     static unsigned char correct_exact = 0;     // rollover intended
     if (++correct_exact < CORRECT_EXACT_MANY) {
-  6a:	30 91 60 00 	lds	r19, 0x0060	; 0x800060 <__DATA_REGION_ORIGIN__>
-  6e:	3f 5f       	subi	r19, 0xFF	; 255
-  70:	30 93 60 00 	sts	0x0060, r19	; 0x800060 <__DATA_REGION_ORIGIN__>
-  74:	37 3c       	cpi	r19, 0xC7	; 199
-  76:	08 f4       	brcc	.+2      	; 0x7a <__vector_5+0x3a>
-/home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:316
       ++f;
-  78:	2f 5f       	subi	r18, 0xFF	; 255
-/home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:319
     }
 #endif
     f += FRACT_INC;
-  7a:	3b e1       	ldi	r19, 0x1B	; 27
-  7c:	32 0f       	add	r19, r18
+  6a:	26 e0       	ldi	r18, 0x06	; 6
+  6c:	23 0f       	add	r18, r19
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:321
 
     if (f >= FRACT_MAX)
-  7e:	3d 37       	cpi	r19, 0x7D	; 125
-  80:	d0 f0       	brcs	.+52     	; 0xb6 <__vector_5+0x76>
+  6e:	2d 37       	cpi	r18, 0x7D	; 125
+  70:	68 f1       	brcs	.+90     	; 0xcc <__vector_5+0x8c>
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:323
     {
       f -= FRACT_MAX;
-  82:	3e e9       	ldi	r19, 0x9E	; 158
-  84:	32 0f       	add	r19, r18
+  72:	29 e8       	ldi	r18, 0x89	; 137
+  74:	23 0f       	add	r18, r19
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:324
       m += MILLIS_INC + 1;
-  86:	03 96       	adiw	r24, 0x03	; 3
-  88:	a1 1d       	adc	r26, r1
-  8a:	b1 1d       	adc	r27, r1
+  76:	03 96       	adiw	r24, 0x03	; 3
+  78:	a1 1d       	adc	r26, r1
+  7a:	b1 1d       	adc	r27, r1
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:331
     else
     {
@@ -132,29 +123,41 @@ __vector_5():
     }
 
     millis_timer_fract = f;
-  8c:	30 93 61 00 	sts	0x0061, r19	; 0x800061 <millis_timer_fract>
+  7c:	20 93 64 00 	sts	0x0064, r18	; 0x800064 <millis_timer_fract>
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:332
     millis_timer_millis = m;
-  90:	80 93 62 00 	sts	0x0062, r24	; 0x800062 <millis_timer_millis>
-  94:	90 93 63 00 	sts	0x0063, r25	; 0x800063 <millis_timer_millis+0x1>
-  98:	a0 93 64 00 	sts	0x0064, r26	; 0x800064 <millis_timer_millis+0x2>
-  9c:	b0 93 65 00 	sts	0x0065, r27	; 0x800065 <millis_timer_millis+0x3>
-/home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:336
+  80:	80 93 65 00 	sts	0x0065, r24	; 0x800065 <millis_timer_millis>
+  84:	90 93 66 00 	sts	0x0066, r25	; 0x800066 <millis_timer_millis+0x1>
+  88:	a0 93 67 00 	sts	0x0067, r26	; 0x800067 <millis_timer_millis+0x2>
+  8c:	b0 93 68 00 	sts	0x0068, r27	; 0x800068 <millis_timer_millis+0x3>
+/home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:334
 #ifndef CORRECT_EXACT_MICROS
     millis_timer_overflow_count++;
+  90:	80 91 60 00 	lds	r24, 0x0060	; 0x800060 <__DATA_REGION_ORIGIN__>
+  94:	90 91 61 00 	lds	r25, 0x0061	; 0x800061 <__DATA_REGION_ORIGIN__+0x1>
+  98:	a0 91 62 00 	lds	r26, 0x0062	; 0x800062 <__DATA_REGION_ORIGIN__+0x2>
+  9c:	b0 91 63 00 	lds	r27, 0x0063	; 0x800063 <__DATA_REGION_ORIGIN__+0x3>
+  a0:	01 96       	adiw	r24, 0x01	; 1
+  a2:	a1 1d       	adc	r26, r1
+  a4:	b1 1d       	adc	r27, r1
+  a6:	80 93 60 00 	sts	0x0060, r24	; 0x800060 <__DATA_REGION_ORIGIN__>
+  aa:	90 93 61 00 	sts	0x0061, r25	; 0x800061 <__DATA_REGION_ORIGIN__+0x1>
+  ae:	a0 93 62 00 	sts	0x0062, r26	; 0x800062 <__DATA_REGION_ORIGIN__+0x2>
+  b2:	b0 93 63 00 	sts	0x0063, r27	; 0x800063 <__DATA_REGION_ORIGIN__+0x3>
+/home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:336
 #endif
   }
-  a0:	bf 91       	pop	r27
-  a2:	af 91       	pop	r26
-  a4:	9f 91       	pop	r25
-  a6:	8f 91       	pop	r24
-  a8:	3f 91       	pop	r19
-  aa:	2f 91       	pop	r18
-  ac:	0f 90       	pop	r0
-  ae:	0f be       	out	0x3f, r0	; 63
-  b0:	0f 90       	pop	r0
-  b2:	1f 90       	pop	r1
-  b4:	18 95       	reti
+  b6:	bf 91       	pop	r27
+  b8:	af 91       	pop	r26
+  ba:	9f 91       	pop	r25
+  bc:	8f 91       	pop	r24
+  be:	3f 91       	pop	r19
+  c0:	2f 91       	pop	r18
+  c2:	0f 90       	pop	r0
+  c4:	0f be       	out	0x3f, r0	; 63
+  c6:	0f 90       	pop	r0
+  c8:	1f 90       	pop	r1
+  ca:	18 95       	reti
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:328
       f -= FRACT_MAX;
       m += MILLIS_INC + 1;
@@ -162,12 +165,12 @@ __vector_5():
     else
     {
       m += MILLIS_INC;
-  b6:	02 96       	adiw	r24, 0x02	; 2
-  b8:	a1 1d       	adc	r26, r1
-  ba:	b1 1d       	adc	r27, r1
-  bc:	e7 cf       	rjmp	.-50     	; 0x8c <__vector_5+0x4c>
+  cc:	02 96       	adiw	r24, 0x02	; 2
+  ce:	a1 1d       	adc	r26, r1
+  d0:	b1 1d       	adc	r27, r1
+  d2:	d4 cf       	rjmp	.-88     	; 0x7c <__vector_5+0x3c>
 
-000000be <main>:
+000000d4 <main>:
 main():
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:1138
 */
@@ -176,13 +179,13 @@ main():
   #if (TIMER_TO_USE_FOR_MILLIS == 0)
     #if defined(WGM01) // if Timer0 has PWM
       TCCR0A = (1<<WGM01) | (1<<WGM00);
-  be:	83 e0       	ldi	r24, 0x03	; 3
-  c0:	8a bd       	out	0x2a, r24	; 42
+  d4:	83 e0       	ldi	r24, 0x03	; 3
+  d6:	8a bd       	out	0x2a, r24	; 42
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:1141
     #endif
     #if defined(TCCR0B) //The x61 has a wacky Timer0!
       TCCR0B = (MillisTimer_Prescale_Index << CS00);
-  c2:	83 bf       	out	0x33, r24	; 51
+  d8:	83 bf       	out	0x33, r24	; 51
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:1162
     TCCR1A = 1<<WGM10;
     TCCR1B = (1<<WGM12) | (MillisTimer_Prescale_Index << CS10);
@@ -190,16 +193,16 @@ main():
 
   // this needs to be called before setup() or some functions won't work there
   sei();
-  c4:	78 94       	sei
+  da:	78 94       	sei
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:1167
 
   #ifndef DISABLEMILLIS
     // Enable the overflow interrupt (this is the basic system tic-toc for millis)
     #if defined(TIMSK) && defined(TOIE0) && (TIMER_TO_USE_FOR_MILLIS == 0)
       sbi(TIMSK, TOIE0);
-  c6:	99 b7       	in	r25, 0x39	; 57
-  c8:	92 60       	ori	r25, 0x02	; 2
-  ca:	99 bf       	out	0x39, r25	; 57
+  dc:	89 b7       	in	r24, 0x39	; 57
+  de:	82 60       	ori	r24, 0x02	; 2
+  e0:	89 bf       	out	0x39, r24	; 57
 initToneTimerInternal():
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:958
     #elif defined(__AVR_ATtiny43__)
@@ -208,16 +211,16 @@ initToneTimerInternal():
     #elif (TIMER_TO_USE_FOR_TONE == 1) && defined(TCCR1) // ATtiny x5
       // Use the Tone Timer for fast PWM as phase correct not supported by this timer
       GTCCR = (1<<PWM1B);
-  cc:	90 e4       	ldi	r25, 0x40	; 64
-  ce:	9c bd       	out	0x2c, r25	; 44
+  e2:	80 e4       	ldi	r24, 0x40	; 64
+  e4:	8c bd       	out	0x2c, r24	; 44
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:959
       OCR1C = 0xFF; //Use 255 as the top to match with the others as this module doesn't have a 8bit PWM mode.
-  d0:	9f ef       	ldi	r25, 0xFF	; 255
-  d2:	9d bd       	out	0x2d, r25	; 45
+  e6:	8f ef       	ldi	r24, 0xFF	; 255
+  e8:	8d bd       	out	0x2d, r24	; 45
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:960
       TCCR1 = (1<<CTC1) | (1<<PWM1A) | (ToneTimer_Prescale_Index << CS10);
-  d4:	96 ec       	ldi	r25, 0xC6	; 198
-  d6:	90 bf       	out	0x30, r25	; 48
+  ea:	87 ec       	ldi	r24, 0xC7	; 199
+  ec:	80 bf       	out	0x30, r24	; 48
 main():
 /home/david/.arduino15/packages/ATTinyCore/hardware/avr/1.5.2/cores/tiny/wiring.c:1214
   #if defined( INITIALIZE_ANALOG_TO_DIGITAL_CONVERTER ) && INITIALIZE_ANALOG_TO_DIGITAL_CONVERTER
@@ -226,69 +229,68 @@ main():
       // ADCSRA = (ADCSRA & ~((1<<ADPS2)|(1<<ADPS1)|(1<<ADPS0))) | (ADC_ARDUINO_PRESCALER << ADPS0) | (1<<ADEN);
       // dude, this is being called on startup. We know that ADCSRA is 0! Why add a RMW cycle?!
       ADCSRA = (ADC_ARDUINO_PRESCALER << ADPS0) | (1<<ADEN);
-  d8:	96 e8       	ldi	r25, 0x86	; 134
-  da:	96 b9       	out	0x06, r25	; 6
-startClockDiv4():
+  ee:	86 e8       	ldi	r24, 0x86	; 134
+  f0:	86 b9       	out	0x06, r24	; 6
+startClockDiv2():
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:31
-#warning "Expected F_CPU = 7372800UL (ATTinyCore: 7.372 MHz (external)). _delay_ms(100) accuracy depends on F_CPU."
+#warning "Expected F_CPU = 8000000UL (ATTinyCore: 8 MHz (internal)). _delay_ms(100) accuracy depends on F_CPU."
 #endif
 
-static void startClockDiv4(void) {
+static void startClockDiv2(void) {
   // Ensure Timer/Counter1 uses the synchronous system clock (CLK_IO), not the PLL.
   PLLCSR &= ~(1 << PCKE);
-  dc:	97 b5       	in	r25, 0x27	; 39
-  de:	9b 7f       	andi	r25, 0xFB	; 251
-  e0:	97 bd       	out	0x27, r25	; 39
+  f2:	87 b5       	in	r24, 0x27	; 39
+  f4:	8b 7f       	andi	r24, 0xFB	; 251
+  f6:	87 bd       	out	0x27, r24	; 39
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:32
   PRR &= ~(1 << PRTIM1);
-  e2:	90 b5       	in	r25, 0x20	; 32
-  e4:	97 7f       	andi	r25, 0xF7	; 247
-  e6:	90 bd       	out	0x20, r25	; 32
+  f8:	80 b5       	in	r24, 0x20	; 32
+  fa:	87 7f       	andi	r24, 0xF7	; 247
+  fc:	80 bd       	out	0x20, r24	; 32
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:33
   TIMSK &= ~((1 << OCIE1A) | (1 << OCIE1B) | (1 << TOIE1));
-  e8:	99 b7       	in	r25, 0x39	; 57
-  ea:	9b 79       	andi	r25, 0x9B	; 155
-  ec:	99 bf       	out	0x39, r25	; 57
+  fe:	89 b7       	in	r24, 0x39	; 57
+ 100:	8b 79       	andi	r24, 0x9B	; 155
+ 102:	89 bf       	out	0x39, r24	; 57
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:36
 
   // Clear Timer1 settings written by ATTinyCore's initToneTimerInternal() before reconfiguring.
   TCCR1 = 0;
-  ee:	10 be       	out	0x30, r1	; 48
+ 104:	10 be       	out	0x30, r1	; 48
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:37
   GTCCR = 0;
-  f0:	1c bc       	out	0x2c, r1	; 44
+ 106:	1c bc       	out	0x2c, r1	; 44
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:38
   TCNT1 = 0;
-  f2:	1f bc       	out	0x2f, r1	; 47
+ 108:	1f bc       	out	0x2f, r1	; 47
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:42
 
-  // Fast PWM with TOP = OCR1C = 3 -> period = 4 clock cycles (7.3728 MHz / 4 = 1.8432 MHz).
-  // Duty cycle = (OCR1B + 1) / (OCR1C + 1) = 2 / 4 = 50%.
-  OCR1C = 3;
-  f4:	8d bd       	out	0x2d, r24	; 45
+  // CTC mode with TOP = OCR1C = 0 -> Timer1 resets every 8 MHz clock cycle.
+  // Toggle OC1B on compare match (OCR1B = 0) -> 8 MHz / 2 = 4 MHz, 50% duty cycle.
+  OCR1C = 0;
+ 10a:	1d bc       	out	0x2d, r1	; 45
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:43
-  OCR1B = 1;
-  f6:	81 e0       	ldi	r24, 0x01	; 1
-  f8:	8b bd       	out	0x2b, r24	; 43
+  OCR1B = 0;
+ 10c:	1b bc       	out	0x2b, r1	; 43
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:44
-  OCR1A = 1;
-  fa:	8e bd       	out	0x2e, r24	; 46
+  OCR1A = 0;
+ 10e:	1e bc       	out	0x2e, r1	; 46
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:48
 
-  // ATtiny25/45/85 silicon errata: OC1B PWM requires COM1A[1:0] to match COM1B[1:0].
+  // ATtiny25/45/85 silicon errata: OC1B output requires COM1A[1:0] to match COM1B[1:0].
   // PB1 (OC1A, physical pin 6) remains an input (DDB1 = 0) so its output driver stays disabled.
-  GTCCR = (1 << PWM1B) | (1 << COM1B1);
-  fc:	80 e6       	ldi	r24, 0x60	; 96
-  fe:	8c bd       	out	0x2c, r24	; 44
+  GTCCR = (1 << COM1B0);
+ 110:	80 e1       	ldi	r24, 0x10	; 16
+ 112:	8c bd       	out	0x2c, r24	; 44
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:49
-  TCCR1 = (1 << CTC1) | (1 << PWM1A) | (1 << COM1A1) | (1 << CS10);
- 100:	81 ee       	ldi	r24, 0xE1	; 225
- 102:	80 bf       	out	0x30, r24	; 48
+  TCCR1 = (1 << CTC1) | (1 << COM1A0) | (1 << CS10);
+ 114:	81 e9       	ldi	r24, 0x91	; 145
+ 116:	80 bf       	out	0x30, r24	; 48
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:52
 
   // Enable output driver on PB4 (OC1B, physical pin 3).
   DDRB |= (1 << CLK_OUT_BIT);
- 104:	bc 9a       	sbi	0x17, 4	; 23
+ 118:	bc 9a       	sbi	0x17, 4	; 23
 assertStartupResetPulse():
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:58
 }
@@ -297,10 +299,10 @@ static void assertStartupResetPulse(void) {
   // Keep PORTB bit 2 cleared so pin 7 drives LOW when output, and has no internal
   // pull-up when released to High-Z (external 2.2k pull-up drives the line HIGH).
   PORTB &= ~(1 << RESET_BIT);
- 106:	c2 98       	cbi	0x18, 2	; 24
+ 11a:	c2 98       	cbi	0x18, 2	; 24
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:59
   DDRB |= (1 << RESET_BIT);
- 108:	ba 9a       	sbi	0x17, 2	; 23
+ 11c:	ba 9a       	sbi	0x17, 2	; 23
 _delay_ms():
 /home/david/.arduino15/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/avr/include/util/delay.h:187
 	#else
@@ -309,15 +311,15 @@ _delay_ms():
 	#endif
 
 	__builtin_avr_delay_cycles(__ticks_dc);
- 10a:	2f ef       	ldi	r18, 0xFF	; 255
- 10c:	8f e3       	ldi	r24, 0x3F	; 63
- 10e:	92 e0       	ldi	r25, 0x02	; 2
- 110:	21 50       	subi	r18, 0x01	; 1
- 112:	80 40       	sbci	r24, 0x00	; 0
- 114:	90 40       	sbci	r25, 0x00	; 0
- 116:	e1 f7       	brne	.-8      	; 0x110 <main+0x52>
- 118:	00 c0       	rjmp	.+0      	; 0x11a <main+0x5c>
- 11a:	00 00       	nop
+ 11e:	2f ef       	ldi	r18, 0xFF	; 255
+ 120:	80 e7       	ldi	r24, 0x70	; 112
+ 122:	92 e0       	ldi	r25, 0x02	; 2
+ 124:	21 50       	subi	r18, 0x01	; 1
+ 126:	80 40       	sbci	r24, 0x00	; 0
+ 128:	90 40       	sbci	r25, 0x00	; 0
+ 12a:	e1 f7       	brne	.-8      	; 0x124 <main+0x50>
+ 12c:	00 c0       	rjmp	.+0      	; 0x12e <main+0x5a>
+ 12e:	00 00       	nop
 assertStartupResetPulse():
 /home/david/Documents/mini-cookie/Arduino/Arduino.ino:64
 
@@ -325,15 +327,15 @@ assertStartupResetPulse():
 
   // Release pin 7 to High-Z (input, no pull-up).
   DDRB &= ~(1 << RESET_BIT);
- 11c:	ba 98       	cbi	0x17, 2	; 23
- 11e:	ff cf       	rjmp	.-2      	; 0x11e <main+0x60>
+ 130:	ba 98       	cbi	0x17, 2	; 23
+ 132:	ff cf       	rjmp	.-2      	; 0x132 <main+0x5e>
 
-00000120 <_exit>:
+00000134 <_exit>:
 exit():
 /home/jenkins/workspace/avr-gcc-staging/label/debian7-x86_64/gcc-build/avr/avr25/libgcc/../../../../gcc/libgcc/config/avr/lib1funcs.S:2278
- 120:	f8 94       	cli
+ 134:	f8 94       	cli
 
-00000122 <__stop_program>:
+00000136 <__stop_program>:
 __stop_program():
 /home/jenkins/workspace/avr-gcc-staging/label/debian7-x86_64/gcc-build/avr/avr25/libgcc/../../../../gcc/libgcc/config/avr/lib1funcs.S:2280
- 122:	ff cf       	rjmp	.-2      	; 0x122 <__stop_program>
+ 136:	ff cf       	rjmp	.-2      	; 0x136 <__stop_program>

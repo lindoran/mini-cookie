@@ -1,11 +1,11 @@
 /*
  * mini-cookie clock and reset firmware
- * Target: ATtiny85 (ATTinyCore, 7.3728 MHz external clock)
+ * Target: ATtiny85 (ATTinyCore, 8 MHz internal oscillator)
  *
  * Physical Pinout (DIP-8 / SOIC-8):
  *   Pin 1 (PB5 / RESET) : External active-low reset input
- *   Pin 2 (PB3 / CLKI)  : 7.3728 MHz external clock input
- *   Pin 3 (PB4 / OC1B)  : Clock output = f_clk / 4 (1.8432 MHz, 50% duty)
+ *   Pin 2 (PB3)         : Unused (input)
+ *   Pin 3 (PB4 / OC1B)  : Clock output = f_clk / 2 (4 MHz, 50% duty)
  *   Pin 4 (GND)         : Ground
  *   Pin 5 (PB0)         : Unused (MOSI during ISP)
  *   Pin 6 (PB1 / OC1A)  : Unused (MISO during ISP; must remain input)
@@ -22,11 +22,11 @@ static constexpr uint8_t RESET_BIT = PB2;
 static constexpr uint8_t CLK_OUT_BIT = PB4;
 static constexpr uint16_t RESET_PULSE_MS = 100;
 
-#if F_CPU != 7372800UL
-#warning "Expected F_CPU = 7372800UL (ATTinyCore: 7.372 MHz (external)). _delay_ms(100) accuracy depends on F_CPU."
+#if F_CPU != 8000000UL
+#warning "Expected F_CPU = 8000000UL (ATTinyCore: 8 MHz (internal)). _delay_ms(100) accuracy depends on F_CPU."
 #endif
 
-static void startClockDiv4(void) {
+static void startClockDiv2(void) {
   // Ensure Timer/Counter1 uses the synchronous system clock (CLK_IO), not the PLL.
   PLLCSR &= ~(1 << PCKE);
   PRR &= ~(1 << PRTIM1);
@@ -37,16 +37,16 @@ static void startClockDiv4(void) {
   GTCCR = 0;
   TCNT1 = 0;
 
-  // Fast PWM with TOP = OCR1C = 3 -> period = 4 clock cycles (7.3728 MHz / 4 = 1.8432 MHz).
-  // Duty cycle = (OCR1B + 1) / (OCR1C + 1) = 2 / 4 = 50%.
-  OCR1C = 3;
-  OCR1B = 1;
-  OCR1A = 1;
+  // CTC mode with TOP = OCR1C = 0 -> Timer1 resets every 8 MHz clock cycle.
+  // Toggle OC1B on compare match (OCR1B = 0) -> 8 MHz / 2 = 4 MHz, 50% duty cycle.
+  OCR1C = 0;
+  OCR1B = 0;
+  OCR1A = 0;
 
-  // ATtiny25/45/85 silicon errata: OC1B PWM requires COM1A[1:0] to match COM1B[1:0].
+  // ATtiny25/45/85 silicon errata: OC1B output requires COM1A[1:0] to match COM1B[1:0].
   // PB1 (OC1A, physical pin 6) remains an input (DDB1 = 0) so its output driver stays disabled.
-  GTCCR = (1 << PWM1B) | (1 << COM1B1);
-  TCCR1 = (1 << CTC1) | (1 << PWM1A) | (1 << COM1A1) | (1 << CS10);
+  GTCCR = (1 << COM1B0);
+  TCCR1 = (1 << CTC1) | (1 << COM1A0) | (1 << CS10);
 
   // Enable output driver on PB4 (OC1B, physical pin 3).
   DDRB |= (1 << CLK_OUT_BIT);
@@ -65,9 +65,9 @@ static void assertStartupResetPulse(void) {
 }
 
 void setup() {
-  // Start the /4 clock first so the target receives a stable 1.8432 MHz clock
+  // Start the /2 clock first so the target receives a stable 4 MHz clock
   // throughout the entire 100 ms reset pulse.
-  startClockDiv4();
+  startClockDiv2();
   assertStartupResetPulse();
 }
 
