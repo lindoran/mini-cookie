@@ -12,14 +12,14 @@ The 1802 has no SPI hardware. The GAL turns one I/O port (**port 7**) into three
  1802                          GAL22V10                     5 V SD module
  ----                          --------                     -------------
  N0,N1,N2 --------------------> decode N = 7
- MRD --------------------------> OUT (low) / INP (high)
- TPB --------------------------> register clock
+ MRD -------------------------> OUT (low) / INP (high)
+ TPB -------------------------> register clock
  BUS D0,D1,D2 ----------------> latch data
- CLEAR ------------------------> reset
-                               CSn  ------------------------> CS
-                               SCK  ------------------------> SCK
-                               MOSI ------------------------> MOSI
- EF1 <-------------------------- /MISO <---------------------- MISO
+ CLEAR -----------------------> reset
+                                CSn  ------------------------> CS
+                                SCK  ------------------------> SCK
+                                MOSI ------------------------> MOSI
+ EF1 <------------------------ /MISO <-----------------------  MISO
 ```
 
 Selection is by I/O port, not by memory address: the 1802 presents the port number on N2:N0 during an `OUT`/`INP` instruction, and the GAL responds only when N = 111 (port 7). During all other instructions N = 000, so the latch holds its state.
