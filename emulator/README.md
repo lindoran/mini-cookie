@@ -1,6 +1,6 @@
-# COSMAC 1802 — 8K ROM / 32K RAM Emulator
+# COSMAC 1802 — mini-cookie Emulator (banked RAM and SD card)
 
-A small browser-based emulator for a COSMAC CDP1802 system with an 8 KiB monitor ROM, 32 KiB of RAM, and a bit-banged serial console.
+A small browser-based emulator for the mini-cookie COSMAC CDP1802 system: an 8 KiB monitor ROM, two 32 KiB RAM chips (one paged into `4000–7FFF` by a bank register), a bit-banged serial console and an SD card on a bit-banged SPI port.
 
 The project brings together a 1802 CPU emulator, the MON8K ROM monitor, an Intel HEX loader, and a simple 1802 assembler. Everything needed to run the emulator is included in the standalone HTML page.
 
@@ -9,7 +9,8 @@ No installation or external libraries are required to use the browser emulator.
 ## Features
 
 - CDP1802 CPU emulation.
-- 8 KiB ROM and 32 KiB RAM memory configuration.
+- 8 KiB ROM, 32 KiB fixed RAM and a second 32 KiB RAM chip banked into `4000–7FFF` (`OUT 5`).
+- SD card in SPI mode on `OUT 7` / `EF1`, backed by a raw image you load, create and save in the browser.
 - MON8K ROM monitor with serial console.
 - Bit-banged serial interface using the 1802 Q and EF3 signals.
 - Automatic baud-rate detection when the monitor starts.
@@ -43,16 +44,32 @@ The emulator assumes a 4 MHz system clock.
 
 ## Memory map
 
-The emulated system uses the following memory map:
+The page and `testmini.js` use `core.js` with `map: 'mini'`, the map of the board with the second GAL (see
+[../MEMORY-MAP.md](../MEMORY-MAP.md)):
 
 | Address range | Description |
 |---|---|
 | `0000–1FFF` | 8 KiB ROM |
-| `2000–3FFF` | Unmapped |
-| `4000–BFFF` | 32 KiB RAM |
-| `C000–FFFF` | Unmapped |
+| `2000–3FFF` | Nothing fitted (`/XSEL`): reads `FF`, writes ignored |
+| `4000–7FFF` | 16 KiB window onto chip B; `OUT 5` picks which half |
+| `8000–FFFF` | Chip A, 32 KiB, never banked |
 
-Unmapped memory reads return `FF`. Writes outside RAM are ignored.
+Chip B is a 32 KiB part, so the bank register's D0 selects the half and D1/D2 are not connected: banks 2 and 3 alias
+0 and 1, and only D2..D0 of the byte are latched. `chipBKB: 64` or `128` in the options models a larger part with
+B1/B2 wired (banks then no longer alias). Code that switches banks must run from `8000–FFFF`.
+
+| Port | Effect |
+|---|---|
+| `OUT 5` | Bank register (D2..D0) |
+| `OUT 7` | SD port: D0 = CS asserted, D1 = SCK, D2 = MOSI |
+| `OUT 1–4`, `OUT 6` | Nothing |
+| `INP n` | Nothing drives the bus: reads `FF` and stores `FF` at `M(R(X))` |
+
+Reset (the page's Reset button, `reset()` in the API) clears the bank register and sets the SD port to CS deasserted,
+SCK low, MOSI high. RAM and the card's own state are kept. `EF1` is the card's MISO: `B1` branches when MISO is 1.
+
+The older maps are still in `core.js`: `map: 'rom8k'` (8 KiB ROM, one 32 KiB RAM chip at `4000–BFFF`, no ports) and the
+MemberCHIP card map (no `map` option). Unmapped memory on those reads `FF`; writes outside RAM are ignored.
 
 The monitor ROM is loaded at address `0000` and occupies the full 8 KiB ROM region.
 
@@ -76,7 +93,7 @@ It models the CDP1802 registers and processor state, including:
 
 The serial interface is implemented as a peer connected to the processor's Q and EF3 signals.
 
-There are no emulated external I/O ports in this memory-map configuration. Unmapped memory is an open bus returning `FF`.
+The `mini` map has two output ports (`OUT 5`, `OUT 7`) and `EF1`; see the memory map above and the SD card section below. The older maps have no I/O ports.
 
 This is a practical functional emulator intended to run the monitor and user programs. It is not intended to model every electrical detail or timing characteristic of a physical 1802 system.
 
@@ -107,6 +124,33 @@ The browser interface offers these baud-rate selections:
 - 9600
 
 **Note:** 300 baud is selectable in the interface, but the ROM documentation warns that it produces unreliable output at the assumed 4 MHz clock.
+
+## SD card
+
+`OUT 7` drives the card pins, one write per edge, exactly as [../SD-INTERFACE.md](../SD-INTERFACE.md) describes: D0 =
+CS asserted, D1 = SCK, D2 = MOSI, SPI mode 0, MSB first. MISO comes back on `EF1`. A card that is missing, or
+deselected, reads 1 (a pull-up is assumed).
+
+The model is `SDCard` in `core.js`. It answers CMD0, CMD8 (SDHC only), CMD16, CMD17, CMD24, CMD55, ACMD41, CMD58 and
+CMD59, checks the CRC7 of CMD0 and CMD8 (of every command after CMD59), returns the CRC16 with each block read and
+writes sectors into the image. Other commands get an illegal-command R1. Not modelled: CMD9/CMD10, multi-block
+transfers, erase, write protect, UHS or SD-mode signalling.
+
+Behaviour worth knowing when you write a driver:
+
+- A card needs CMD0 before anything else and 74 clocks with CS high first; CMD0 without them still works but is
+  flagged in the log.
+- R1 arrives one idle byte after the command (`ncr`), the data token two idle bytes after R1 for CMD17 (`nac`), and the
+  write data response is `E5` followed by 4 bytes of busy (DO low) (`busy`). These are byte counts, not times; they are
+  options (`sd: { ncr, nac, busy, initPolls, sdhc }`).
+- ACMD41 stays idle for `initPolls` (2) polls, then ready. CMD55 and the card's state survive CS going high.
+- SDHC (default) takes block numbers; `sdhc: false` makes an SDSC card with byte addresses, no CMD8 and no CCS.
+- A mistake is logged with a `!` in the SD panel: bad CRC, MOSI changing in the same `OUT 7` as SCK rising, a command
+  sent while data is still pending, an out-of-range block.
+
+In the browser, **SD** opens a panel to create a blank card (1, 8 or 32 MB), load a raw image (a multiple of 512
+bytes), save the image back to a file, eject, switch SDHC/SDSC, and see the last commands. Writes live in the page's
+memory until you save the image. Nothing is stored between page loads.
 
 ## MON8K monitor
 
@@ -186,7 +230,7 @@ When a program is started with `G`, the monitor establishes the following regist
 | R5 | SCRT return entry |
 | R6 | SCRT link register |
 
-The stack is initialized near the top of RAM and grows downward.
+The stack starts at `BFFF` and grows downward. That is in chip A, so it is never banked away; the line buffer at `BE00` is too.
 
 The monitor uses `RE.0` as its serial bit-time constant. User programs should preserve this value if they intend to use the monitor's serial routines.
 
@@ -284,7 +328,7 @@ For typed or pasted monitor commands, which are echoed, use a character delay of
 
 A line delay of approximately 20 ms is also recommended.
 
-The browser's built-in HEX loader is separate from the ROM's serial loader. It parses Intel HEX records in JavaScript and writes the resulting data directly into emulated RAM. Bytes outside `4000–BFFF` are skipped.
+The browser's built-in HEX loader is separate from the ROM's serial loader. It parses Intel HEX records in JavaScript and writes the resulting data directly into emulated RAM. Bytes outside `4000–FFFF` are skipped. Bytes for `4000–7FFF` go to whichever half of chip B is selected at that moment.
 
 ## Built-in assembler
 
@@ -347,11 +391,12 @@ The standalone HTML page provides the following controls:
 | Load HEX | Load an Intel HEX file directly into RAM |
 | Paste | Paste terminal input |
 | Assembler | Open the built-in assembler |
+| SD | Open the SD card panel |
 | Keyboard | Toggle the on-screen keyboard |
 
 The terminal also provides buttons for Enter, Esc, Ctrl-C, and Backspace.
 
-TX and RX indicators show serial activity.
+TX and RX indicators show serial activity. The SD indicator lights while CS is asserted, and the page shows the bank register (`bank n`).
 
 ## Project files
 
@@ -366,6 +411,10 @@ The project is organized around a standalone browser emulator, a reusable CPU co
 | `mon8k.asm` | MON8K monitor assembly source |
 | `mon8k.lst` | Monitor assembly listing |
 | `test8k.js` | Monitor and functional tests |
+| `testmini.js` | Bank register, SD port and SD card tests (`map: 'mini'`) |
+| `banktest.asm`, `.bin`, `.lst` | On-CPU test of the memory map and `OUT 5` |
+| `sdtest.asm`, `.bin`, `.lst` | Bit-bang SD driver and on-CPU test of `OUT 7` / `EF1` |
+| `testlib.inc` | Shared macros and result printer for the two test programs |
 | `stress8k.js` | Serial timing and upload stress tests |
 | `break8k.js` | Serial break-handling tests |
 | `test.js` | Earlier/legacy emulator test |
@@ -388,6 +437,26 @@ An alternate ROM image can be supplied as an argument:
 ```sh
 node test8k.js mon8k.bin
 ```
+
+`MAP=mini` runs the same monitor tests on the banked map (the open-bus address changes from `C000` to `2000`, and the
+top of memory is RAM):
+
+```sh
+MAP=mini node test8k.js
+MAP=mini node stress8k.js
+MAP=mini node break8k.js
+node testmini.js
+```
+
+`testmini.js` needs `banktest.bin`, `sdtest.bin` and `sdtest.lst`, which are included. It checks:
+
+- The bank register: reset state, D2..D0 only, aliasing on a 32 KiB chip B, separate pages on 64 and 128 KiB parts, ports
+  1–4 and 6 inert, `INP` inert, `7FFF`/`8000` being different chips.
+- The SD card protocol bit by bit through `OUT 7`: init, CRC checks, SDSC and SDHC addressing, read, write, aborts,
+  CRC16, busy, the pull-up, and reset behaviour.
+- `banktest.bin` and `sdtest.bin` running under the monitor (`G 8000`): all checks printed `ok`, the image holds the
+  written block and nothing else changed, and the CRC the CPU received matches. It also prints how long one block read
+  takes in emulated cycles.
 
 The functional test exercises:
 
@@ -427,7 +496,22 @@ asl -L -cpu 1802 mon8k.asm
 p2bin mon8k.p mon8k.bin -r 0x0000-0x1FFF -l 0xFF
 ```
 
-The included `build.py` is a helper for generating the HTML page. The supplied archive contains the already-built standalone HTML page; it does not include every possible external input needed to reproduce that page from scratch.
+The test programs are assembled with `asl` (the `.bin` and `.lst` files are committed, as for the monitor):
+
+```sh
+asl -L -cpu 1802 banktest.asm
+p2bin banktest.p banktest.bin -l 0x00
+asl -L -cpu 1802 sdtest.asm
+p2bin sdtest.p sdtest.bin -l 0x00
+```
+
+They are loaded at `8000`; start them with `G 8000` (`sdtest` also has `G 8003`, a single block read).
+
+The included `build.py` is a helper for generating the HTML pages from `tpl.html`, which is not in this repository. The
+SD panel, indicators and the `mini` map were added to the 8K page as patches in `build.py`; the shipped `mc1802-8k.html`
+was produced by running those patches against a `tpl.html` reconstructed from the previous shipped page (the
+reconstruction first rebuilt the previous page byte for byte). Run `build.py` with your own `tpl.html` and it should give
+the same page.
 
 ## Limitations
 
@@ -435,7 +519,9 @@ This project is intended to provide a practical, self-contained environment for 
 
 Some limitations are intentional:
 
-- The 8K/32K memory map has no emulated external I/O devices.
+- The SD card is a behavioural model of the specification as documented here; access times are byte counts and the card is not checked against a real one.
+- The GAL is not simulated: the memory map and bank register follow `MEMORY-MAP.md`, not the fuse map or the board.
+- `INP` from the new ports and a floating MISO are assumptions (`FF` and a pull-up), not measurements.
 - Unmapped memory reads return `FF`.
 - Serial communication is modeled through Q and EF3 rather than a hardware UART.
 - The browser emulator assumes a 4 MHz clock.

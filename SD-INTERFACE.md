@@ -168,7 +168,13 @@ CMD0 and CMD8 need correct CRCs (shown above); after that the card ignores CRC u
 
 ### Speed
 
-Roughly 16 `OUT`s plus shifting and sampling per byte, which works out to about **4 KB/s** (a 512-byte block in roughly 120–170 ms). *(Estimate, not measured.)* Fine for loading programs; slow for large images.
+Roughly 16 `OUT`s plus shifting and sampling per byte, which works out to about **4 KB/s** (a 512-byte block in roughly 120–170 ms). *(Estimate, not measured on hardware.)* Fine for loading programs; slow for large images.
+
+Emulator cycle counts (4 MHz, `emulator/sdtest.asm`, not a hardware measurement): a general byte routine like the one
+above takes about 584 ms per 512-byte block (0.9 KiB/s). With the data phase done by an unrolled read-only loop
+(`OUT`, `OUT`, `SHL`, `BN1` per bit, MOSI held high) a block takes about 106 ms (4.7 KiB/s), so the estimate above is
+reachable only with a loop like that. The write path in `sdtest.asm` uses the general routine for the 512 data bytes; I did not write
+an unrolled write loop, so there is no write figure.
 
 ## Bring-up checklist
 
@@ -226,3 +232,4 @@ Nothing here has been run on a real GAL, 1802 or card.
 - **Module:** I have not seen your module; variants differ in level shifting and MISO behaviour.
 - **Speed and card behaviour:** the speed figure is an estimate, and the software-paced SPI clock has not been tried on a real card.
 - **SD command details:** standard values from the SD simplified specification, not checked against your card.
+- **Emulator:** the card model in `emulator/core.js` was written from this document and the same specification, and `sdtest.asm` passes against it. That shows the document and the model agree, not that a real card behaves this way. Details the model assumes: a pull-up on MISO (a missing or deselected card reads `FF`), `INP 5` / `INP 7` read `FF`, one idle byte before R1, data response `E5`, access and busy times as byte counts, and CMD0/CMD8 CRC checked.

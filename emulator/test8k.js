@@ -1,11 +1,12 @@
 // node test8k.js [rom.bin]  -- exercises mon8k.bin on core.js with the 8K/32K map
+// MAP=mini node test8k.js   -- same ROM on the mini-cookie map (GAL #2: chip B banked at 4000-7FFF, chip A 8000-FFFF)
 const { MC } = require('./core.js'), fs = require('fs');
 const rom = fs.readFileSync(process.argv[2] || 'mon8k.bin');
 let fails = 0;
 
 function mk(baud) {
   const o = [];
-  const m = MC(rom, b => o.push(b), { map: 'rom8k' });
+  const m = MC(rom, b => o.push(b), { map: process.env.MAP || 'rom8k' });
   m.setForce(10); m.setUpper(false); if (baud) m.setBaud(baud);
   return { m, o, text: () => Buffer.from(o).toString('latin1') };
 }
@@ -51,14 +52,15 @@ for (const b of [600, 1200, 2400, 4800, 9600]) {
 
   k = mark(); send(t, 'm 0 55\r');
   chk('write to ROM rejected', since(k).includes('?'), since(k));
-  k = mark(); send(t, 'm c000 55\r');
+  const OB = process.env.MAP === 'mini' ? '2000' : 'c000';      // first open-bus page on each map (mini: /XSEL, nothing fitted)
+  k = mark(); send(t, 'm ' + OB + ' 55\r');
   chk('write to open bus rejected', since(k).includes('?'), since(k));
-  k = mark(); send(t, 'd c000 c003\r');
-  chk('open bus reads FF', since(k).includes('C000: FF FF FF FF'), since(k));
+  k = mark(); send(t, 'd ' + OB + ' ' + (+('0x' + OB) + 3).toString(16) + '\r');
+  chk('open bus reads FF', since(k).includes(OB.toUpperCase() + ': FF FF FF FF'), since(k));
   k = mark(); send(t, 'd bffe bfff\r');
   chk('dump end of RAM', since(k).includes('BFFE: ') , since(k));
   k = mark(); send(t, 'd fff0 ffff\rd\r');
-  chk('dump to FFFF does not wrap forever', since(k).includes('FFF0: FF'), since(k).slice(-60));
+  chk('dump to FFFF does not wrap forever', since(k).includes(process.env.MAP === 'mini' ? 'FFF0: 00' : 'FFF0: FF'), since(k).slice(-60));   // mini: top of chip A is RAM, not open bus
 
   k = mark(); send(t, 'q\r');
   chk('unknown command', since(k).includes('?\r\n'), since(k));

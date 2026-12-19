@@ -246,9 +246,12 @@ Still open, because they depend on your parts and wiring:
 
 ## 10. Follow-up changes (next pass)
 
-- `mon8k.asm`: `STACKTOP` `0BFFFh` → `0FFFFh`, `BUF` `0BE00h` → `0FE00h`.
-- `core.js` / emulator: currently `OUT` is ignored. Add RAM `4000-FFFF` with chip B paged at `4000-7FFF`;
-  `OUT 5` writes the bank register. The SD port (`OUT 7`, `EF1`) isn't emulated yet either.
-- README memory-map table and the monitor's RAM bounds checks.
+- `mon8k.asm`: `STACKTOP` `0BFFFh` → `0FFFFh`, `BUF` `0BE00h` → `0FE00h`. Optional: `BFFF` and `BE00` are already in
+  chip A (fixed), so the unchanged ROM obeys the software rules; the change only gives programs up to 16 KiB more
+  contiguous RAM. The monitor has no RAM bounds constants (writes are verified by read-back), and `test8k.js` passes on
+  the new map with `MAP=mini`. The comment in the `mon8k.asm` header still describes the old map.
+- `core.js` / emulator: **done.** Map `'mini'` models ROM, the `/XSEL` hole, chip B paged by `OUT 5` (32, 64 or
+  128 KiB parts), chip A, and the SD port on `OUT 7` / `EF1`. `emulator/testmini.js` runs `banktest.asm` and
+  `sdtest.asm` under the monitor to check it. This is the emulator agreeing with this document, not with hardware.
 - `SD-INTERFACE.md` refers to `gal/` but the folder is `GAL/`, and `GAL/bit-bang sd/` is a byte-identical copy of
   `GAL/mcsd.*`.

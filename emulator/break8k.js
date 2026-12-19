@@ -8,7 +8,7 @@ let fails = 0;
 const chk = (n, ok, x) => { if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (ok || x === undefined ? '' : '  ' + JSON.stringify(x))); };
 
 function boot(baud) {
-  const o = []; const m = MC(rom, b => o.push(b), { map: 'rom8k' });
+  const o = []; const m = MC(rom, b => o.push(b), { map: process.env.MAP || 'rom8k' });
   m.setForce(10); m.setBaud(baud); m.reset(); m.key(13);
   quiet({ m, o }); return { m, o };
 }

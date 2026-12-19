@@ -1,6 +1,6 @@
 # Mini Cookie
 
-Mini Cookie is a COSMAC 1802 computer design for the 1/2 ElectroCookie breadboard. This repository brings together the hardware support files, Arduino firmware, and a browser-based emulator for an 8 KiB monitor ROM and 32 KiB of RAM.
+Mini Cookie is a COSMAC 1802 computer design for the 1/2 ElectroCookie breadboard. This repository brings together the hardware support files, Arduino firmware, and a browser-based emulator of the board: 8 KiB monitor ROM, two 32 KiB RAM chips (one banked), and the SD card port.
 
 [Run the Mini Cookie emulator on GitHub Pages](https://lindoran.github.io/mini-cookie/emulator/mc1802-8k.html).
 
@@ -31,5 +31,6 @@ banked.
 
 Serial uses `Q` (out) and `EF3` (in). `EF1` is the SD card's MISO.
 
-> **Emulator:** the browser emulator still models the original map (8 KiB ROM, RAM at `4000-BFFF`). It does not yet
-> emulate the second RAM chip, the bank register, or the SD port.
+> **Emulator:** the browser emulator models this map: the second RAM chip, the bank register (`OUT 5`) and the SD
+> port (`OUT 7`, `EF1`, with a card you load from an image file). It follows the documents in this repository; nothing
+> in it has been compared with the real board. See [emulator/README.md](emulator/README.md).

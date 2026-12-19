@@ -5,7 +5,7 @@ const rom = fs.readFileSync(process.argv[2] || 'mon8k.bin');
 const CLK = 4e6 / 8;                         // machine cycles per second
 
 function boot(baud) {
-  const o = []; const m = MC(rom, b => o.push(b), { map: 'rom8k' });
+  const o = []; const m = MC(rom, b => o.push(b), { map: process.env.MAP || 'rom8k' });
   m.setForce(10); m.setBaud(baud); m.reset();
   m.key(13);
   for (let i = 0, q = 0, l = -1; i < 20000 && q < 30; i++) { m.run(20000); if (o.length === l && m.waiting()) q++; else q = 0; l = o.length; }
