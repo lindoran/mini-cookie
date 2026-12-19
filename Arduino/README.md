@@ -8,6 +8,10 @@ ATtiny85 clock divider and power-on/reset supervisor firmware ([Arduino.ino](Ard
 - **Startup reset pulse (Pin 7 / `PB2`):** Asserts an active-low `100 ms` reset pulse immediately after power-up or ATtiny85 reset, while the `4 MHz` clock is running.
 - **Open-drain reset behavior:** Pin 7 is kept as a `HIGH-Z` input with no internal pull-up (`DDRB2 = 0`, `PORTB2 = 0`) and is only driven `LOW` (`PORTB2 = 0`, `DDRB2 = 1`) during the `100 ms` reset pulse. An external `2.2 kΩ` pull-up resistor pulls the line `HIGH` when released.
 
+## Why?
+
+Because this comes in a compact 8-pin package, we get plenty of configurability and scalability while saving board space. Although 4 MHz oscillators are available in small packages, this option fits our use case well—and similarly sized projects, like the MemberCHIP, rely on ceramic oscillators with comparable drift.
+
 ## Pinout & Connections
 
 ATtiny85 (DIP-8 / SOIC-8):

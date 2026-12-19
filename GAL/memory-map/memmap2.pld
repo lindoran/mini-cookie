@@ -1,0 +1,44 @@
+GAL22V10
+MEMMAP2
+
+TPB     N0      N1      N2      MRD     D0      D1      D2      CLRn    A15     A14     GND
+A13     ROMCE   XSEL    CEB     CEA     B0      B1      B2      NC      NC      NC      VCC
+
+; ============================================================================
+;  mini-cookie GAL #2 : memory map + bank register   (GAL22V10, galasm syntax)
+;  Same control-signal pins (TPB, N0-N2, MRD, D0-D2, CLRn) and the same
+;  register style as the SD GAL (mcsd.pld), so one timing check covers both.
+;
+;  Inputs  A15-A13 : high address byte (the LATCHED copy, valid after TPA)
+;
+;  Outputs (active low = chip enables, via the leading "/")
+;     ROMCE  0000-1FFF  EEPROM /CE   (EEPROM /OE = CPU /MRD)
+;     XSEL   2000-3FFF  expansion select, nothing on the board uses it yet
+;     CEB    4000-7FFF  RAM chip B (the new one) /CE
+;     CEA    8000-FFFF  RAM chip A (the original) /CE
+;  Outputs (active high) : bank register, resets to 0
+;     B0 -> chip B A14   (selects which 16K half of chip B shows at 4000-7FFF)
+;     B1 -> spare, chip B A15 if chip B is ever replaced with a 128K part
+;     B2 -> spare, chip B A16 likewise
+;  Chip A's A14 comes straight from the CPU latch, never through this GAL.
+;
+;  Bank register write:  OUT 5   (N2 N1 N0 = 101, MRD low, latched at TPB)
+;      D2..D0 -> B2..B0.  Port 7 is the SD port, port 6 is reserved for the
+;      SD hardware-shift-register upgrade, so the bank register uses port 5.
+;  INP 5 does nothing (MRD high on an input cycle).
+; ============================================================================
+
+/ROMCE = /A15 * /A14 * /A13
+/XSEL  = /A15 * /A14 *  A13
+/CEB   = /A15 *  A14
+/CEA   =  A15
+
+; register bit = (OUT 5 executing) ? data bit : hold
+B0.R = N2*/N1*N0*/MRD*D0 + /N2*B0 + N1*B0 + /N0*B0 + MRD*B0
+B1.R = N2*/N1*N0*/MRD*D1 + /N2*B1 + N1*B1 + /N0*B1 + MRD*B1
+B2.R = N2*/N1*N0*/MRD*D2 + /N2*B2 + N1*B2 + /N0*B2 + MRD*B2
+
+AR   = /CLRn
+
+DESCRIPTION
+Memory decode and 3-bit bank register (OUT 5) for the mini-cookie, second GAL.
