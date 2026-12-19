@@ -13,7 +13,8 @@ Equation-level check of both GALs together: [`check.py`](check.py).
 
 > **Status.** `memmap2.pld` assembles cleanly with GALasm 2.1. `check.py` checks the equations as written, for
 > all 65,536 addresses and every `N`/`MRD`/data combination, together with `mcsd.pld`. It is **not** a fuse-map
-> simulation and **nothing has been run on hardware**; see [Not yet confirmed](#9-not-yet-confirmed).
+> simulation and **nothing has been run on hardware**. The bus-protocol assumptions are checked against the
+> CDP1802 datasheet in [section 9](#9-datasheet-check-and-what-is-still-open).
 
 ---
 
@@ -164,8 +165,9 @@ neither. Both clear on `CLEAR`.
 
 Things the shared wiring changes:
 
-- **Loading.** `TPB`, `MRD`, `N0-N2`, `D0-D2` and `CLEAR` each drive two GAL inputs now. `MRD` also drives the
-  `/OE` pins of the ROM and both RAMs. Check the CPU's output loading and use a buffer if needed.
+- **Loading.** `TPB`, `MRD`, `N0-N2`, `D0-D2` and `CLEAR` each drive two GAL inputs now. `MRD` is the heaviest:
+  it also drives the `/OE` pins of the ROM and both RAMs, roughly 40 pF of pin capacitance (typical figures, not
+  from the datasheet) plus wiring, against the 50 pF the CPU outputs are specified into. See section 9.
 - **Software.** Bit-bang SPI does one `OUT 7` per edge using bytes read from `M(R(X))`. Keep that byte table
   in fixed memory (ROM or `8000-FFFF`). The 512-byte sector *destination* may sit in the `4000-7FFF` window, but
   don't change the bank until the transfer is done.
@@ -213,15 +215,34 @@ window would then alias the fixed `C000-FFFF` half.
 | Macrocells | 7 | 10 |
 | Product terms per output | 1 (selects), 5 (register bits) | 8-16 |
 
-## 9. Not yet confirmed
+## 9. Datasheet check and what is still open
 
-These can't be confirmed without the CDP1802 datasheet timing or a real board. The first two are the same
-assumptions the SD GAL makes, so one scope session covers both:
+Checked against the Intersil CDP1802A/AC/BC datasheet (March 1997):
 
-- That `MRD` is low during `OUT` and high during `INP`.
-- That `N0-N2` and the data byte are valid at the `TPB` rising edge.
-- That the latched `A15-A13` are stable early enough in the cycle for the chip selects at 4 MHz.
-- That the CPU can drive the extra input loads (section 5).
+| Assumption | Datasheet | Result |
+|---|---|---|
+| `MRD` is low during `OUT`, high during `INP` | Table 2 (`OUT`: `MRD`=0, `MWR`=1; `INP`: `MRD`=1, `MWR`=0); signal description: `MRD` high = I/O to CPU, low = memory to I/O | Confirmed |
+| `N0-N2` are zero except during an I/O instruction | "The N bits are low at all times except when an I/O instruction is being executed" | Confirmed |
+| `OUT` puts the memory byte on the bus, valid at the end of the cycle | Figure 11 and Table 2 | Confirmed |
+| `TPB` is a usable output strobe | Figure 11 shows the datasheet's own strobe as `MRD` • `TPB` • `N`. `TPB` is the pulse in clock 7 of each machine cycle (Figure 5), after the `N` lines and memory data have settled | Consistent. Our rising `TPB` edge with `MRD` low and the `N` decode in the equations is that strobe, latched at its leading edge |
+| Latched high address (`A15-A13`) is stable for the chip selects | High address is valid before `TPA` and held after its trailing edge (`TPA` trailing edge latches it) | Consistent, assuming a latch clocked by `TPA` |
+| `CLEAR` clears the register | `CLEAR` low gives Load or Reset mode, and `TPA`/`TPB` are suppressed while it is held, so the clear is asynchronous (`AR`) | Consistent |
+
+Datasheet points that matter for this design:
+
+- **CPU output drive** is weak: 1.1 mA sink and 0.27 mA source minimum at 5 V, with delays specified into 50 pF.
+  That's fine for CMOS inputs. Keep `MRD` wiring short, and add a buffer only if a scope shows slow edges.
+- **Clock rating:** the A and AC parts are rated 3.2 MHz at 5 V; only the BC is rated 5 MHz. If the CPU runs from the
+  4 MHz output of the ATtiny, it must be a CDP1802BC.
+- **Reset:** the first fetch after reset is from `0000`, so the ROM must be mapped there at reset. It is: the
+  decode puts ROM at `0000-1FFF` regardless of the bank register.
+
+Still open, because they depend on your parts and wiring:
+
+- That the real board's `MRD` loading stays within what the CPU can drive (section 5).
+- That the address latch on the board is clocked by `TPA`, so the chip selects are valid when `MRD` is low.
+- That the EEPROM and SRAM access times fit. At 4 MHz (`T` = 250 ns) the datasheet allows `5T - 225` = 1025 ns
+  address-to-data for the BC, so any normal part passes.
 
 ## 10. Follow-up changes (next pass)
 
