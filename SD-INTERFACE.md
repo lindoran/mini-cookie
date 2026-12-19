@@ -24,11 +24,20 @@ The 1802 has no SPI hardware. The GAL turns one I/O port (**port 7**) into three
 
 Selection is by I/O port, not by memory address: the 1802 presents the port number on N2:N0 during an `OUT`/`INP` instruction, and the GAL responds only when N = 111 (port 7). During all other instructions N = 000, so the latch holds its state.
 
+## I/O port allocation
+
+| Port | Use |
+| :-- | :-- |
+| 5 | Memory bank register (second GAL, see [MEMORY-MAP.md](MEMORY-MAP.md)) |
+| 6 | Reserved for the hardware shift-register upgrade (see [Upgrade path](#upgrade-path)) |
+| 7 | SD card (this document) |
+| 1-4 | Free |
+
 ## Parts
 
 | Part | Notes |
 | :-- | :-- |
-| GAL22V10 (DIP-24) | Programmed with `gal/mcsd.jed`. A GAL16V8 will not work (cannot mix registered and combinational outputs). |
+| GAL22V10 (DIP-24) | Programmed with `GAL/mcsd.jed`. A GAL16V8 will not work (cannot mix registered and combinational outputs). |
 | 5 V SD card module (SPI) | Has its own 3.3 V regulator and level shifting on CS/SCK/MOSI. |
 | 10 kΩ resistor | CS pull-up to 5 V (keeps CS high before the GAL drives it). |
 | 10 µF or larger capacitor | Across the module's 5 V and GND, close to the module. |
@@ -91,7 +100,7 @@ One write-only register at **port 7**, written with `OUT 7`:
 | D2 | MOSI | MOSI pin = D2 |
 | D3–D7 | | Ignored |
 
-Reading MISO: test **EF1** with `B1` / `BN1`. The GAL drives the EF1 pin as the inverse of MISO (pin low when MISO = 1), so `B1` branches when MISO = 1. *(Unverified: this assumes an EF pin held low reads as EF = 1 on the 1802. If it behaves the other way, swap `B1`/`BN1` or change the GAL equation `EF1 = /MISO` to `EF1 = MISO`.)*
+Reading MISO: test **EF1** with `B1` / `BN1`. The GAL drives the EF1 pin as the inverse of MISO (pin low when MISO = 1), so `B1` branches when MISO = 1. *(Confirmed against the CDP1802 datasheet, Table 1: `B1` branches when the EF1 pin is at VSS (low) and `BN1` when it is at VCC. If the real wiring ever behaves the other way, swap `B1`/`BN1` or change the GAL equation `EF1 = /MISO` to `EF1 = MISO`.)*
 
 `INP 7` does nothing: the latch is not written on an input cycle and the GAL does not drive the bus.
 
@@ -185,9 +194,9 @@ If bit-bang is too slow, add a **74HCT299** (not HC or LS) as a hardware shift r
 
 | File | Purpose |
 | :-- | :-- |
-| `gal/mcsd.jed` | JEDEC file to program the GAL22V10 |
-| `gal/mcsd.pld` | GALasm source |
-| `gal/mcsd.pin` | Pin listing from the assembler |
+| `GAL/mcsd.jed` | JEDEC file to program the GAL22V10 |
+| `GAL/mcsd.pld` | GALasm source |
+| `GAL/mcsd.pin` | Pin listing from the assembler |
 
 Rebuild: `galasm mcsd.pld` (GALasm 2.1, GAL22V10).
 
@@ -212,7 +221,7 @@ The registers are clocked by TPB, which pulses every machine cycle, so each hold
 Nothing here has been run on a real GAL, 1802 or card.
 
 - **GAL:** assembled with GALasm and the fuse map read back; the latch logic was checked in a behavioural model of the equations, not in a simulator of the fuse map or on hardware. The reset output levels are expected, not confirmed.
-- **1802:** MRD low during `OUT`, data valid at the TPB edge, and EF polarity are from memory; check the CDP1802 datasheet timing.
+- **1802:** checked against the CDP1802 datasheet: `MRD` is low during `OUT` and high during `INP` (Table 2), `N0-N2` are low except during an I/O instruction, `TPB` with `MRD` and `N` is the datasheet's own I/O strobe (Figure 11), and the EF pin polarity matches. Timing on the real board at your clock speed is not measured.
 - **Voltage levels:** the GAL's input threshold for the module's 3.3 V MISO, and the 1802's input threshold, are from memory. Check VIH for your GAL part and measure the module.
 - **Module:** I have not seen your module; variants differ in level shifting and MISO behaviour.
 - **Speed and card behaviour:** the speed figure is an estimate, and the software-paced SPI clock has not been tried on a real card.
