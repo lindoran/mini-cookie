@@ -20,6 +20,10 @@
 ;     M [addr] b b ..   deposit bytes (verified by read-back)
 ;     G [addr]          run code at addr (see below)
 ;     L                 load Intel HEX (type 00/01; 03/05 ignored)
+;     S                 initialise the SD card (sdrom.inc)
+;     R [lba [addr]]    read one SD block to addr
+;     W [lba [addr]]    write one SD block from addr (overwrites the card)
+;     B [lba]           boot a wedge from SD (header at lba, default 1)
 ;     ? or H            help
 ;     ESC (or ^C)       abort: at the prompt, in E, and during L it prints BREAK
 ;                       and returns to the prompt; during D any key stops the
@@ -44,6 +48,8 @@
 ;        0019h PUTS   zero-terminated string follows the DW inline
 ;        001Ch CRLF
 ;        001Fh WARM   jump (not a call) back to the monitor prompt
+;        0022h SDINIT / 0025h SDREAD / 0028h SDWRITE / 002Bh SDINC  (sdrom.inc:
+;              SD card services; block number in SDLBA at BD00, buffer in RF)
 ;
 ;  Intel HEX upload: the loader does not echo and takes characters at full
 ;  line rate, but it cannot receive while it parses a line (about 14 ms per
@@ -125,6 +131,10 @@ V_PHEX2: lbr    PHEX2
 V_PUTS: lbr     PUTS
 V_CRLF: lbr     CRLF
 V_WARM: lbr     WARM
+V_SDINIT: lbr   SDINIT          ; SD services: see sdrom.inc
+V_SDREAD: lbr   SDREAD
+V_SDWRITE: lbr  SDWRITE
+V_SDINC: lbr    SDINC
 
 ; ============================================================================
 ;  SCRT  (standard call and return).  R3 = PC, R4 = call, R5 = return,
@@ -356,6 +366,12 @@ INIT:   ldi     INIT3>>8
         sep     rPC
 INIT3:  setregs
         seq                     ; TXD idle (Q was cleared by reset)
+        ldi     SDTYPE>>8       ; the card may have lost power: not initialised
+        phi     rEND
+        ldi     SDTYPE&0FFh
+        plo     rEND
+        ldi     0
+        str     rEND
 AB:     ldi     0
         phi     rBAUD
         plo     rBAUD
@@ -630,6 +646,7 @@ WARM:   setregs
         glo     rACC
         xri     "H"
         lbz     HELP
+        lbr     XCMD            ; S R W B (sdrom.inc), else falls back to BAD
 BAD:    call    PUTS
         db      "?",CR,LF,0
         lbr     MAIN
@@ -645,6 +662,10 @@ HELP:   call    PUTS
         db      "M [a] b..  deposit bytes",CR,LF
         db      "G [a]      go (return with SEP R5)",CR,LF
         db      "L          load Intel HEX",CR,LF
+        db      "S          SD card init",CR,LF
+        db      "R [l [a]]  SD read block l to a",CR,LF
+        db      "W [l [a]]  SD write block l from a",CR,LF
+        db      "B [l]      boot wedge from SD (default l=1)",CR,LF
         db      "ESC        abort E / L (any key stops D)",CR,LF,0
         lbr     MAIN
 
@@ -953,5 +974,7 @@ LERR:   call    PUTS
 LABORT: call    PUTS
         db      "ABORT",CR,LF,0
         lbr     MAIN
+
+        include "sdrom.inc"
 
         end

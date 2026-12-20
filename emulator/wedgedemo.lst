@@ -1,0 +1,145 @@
+ AS V1.42 Beta [Bld 306] - Source File wedgedemo.asm - Page 1 - 12/20/26 10:01:48
+
+
+    1/   0 :                            ; ============================================================================
+    2/   0 :                            ;  wedgedemo.asm - smallest useful wedge: proves the boot path and the ROM's
+    3/   0 :                            ;  SD services.  Not a DOS; it prints a banner, reads block 5 with SDREAD (the
+    4/   0 :                            ;  wedge carries no SD driver of its own), prints the result and returns.
+    5/   0 :                            ;
+    6/   0 :                            ;    asl -L -cpu 1802 wedgedemo.asm
+    7/   0 :                            ;    p2bin wedgedemo.p wedgedemo.bin -l 0x00
+    8/   0 :                            ;    python3 ../scripts/mkwedge.py wedgedemo.bin --load 8000 -o wedgedemo.wedge
+    9/   0 :                            ;
+   10/   0 :                            ;  Load address 8000 (chip A, never banked).  Entered by B (or G) with P=3,
+   11/   0 :                            ;  X=2, R4/R5 = SCRT call/return; SEP R5 returns to the monitor.
+   12/   0 :                            ; ============================================================================
+   13/   0 :                                    cpu     1802
+   14/   0 :                            
+   15/   0 : =10H                       PUTC    equ     0010h
+   16/   0 : =16H                       PHEX2   equ     0016h
+   17/   0 : =19H                       PUTS    equ     0019h
+   18/   0 : =1CH                       CRLF    equ     001Ch
+   19/   0 : =22H                       SDINIT  equ     0022h
+   20/   0 : =25H                       SDREAD  equ     0025h
+   21/   0 : =28H                       SDWRITE equ     0028h
+   22/   0 : =2BH                       SDINC   equ     002Bh
+   23/   0 : =0BD00H                    SDLBA   equ     0BD00h          ; block number, 4 bytes big endian
+   24/   0 : =0DH                       CR      equ     0Dh
+   25/   0 : =0AH                       LF      equ     0Ah
+   26/   0 :                            
+   27/   0 :                            call    macro   target
+   28/   0 :                                    sep     4
+   29/   0 :                                    db      (target>>8)&0FFh, target&0FFh
+   30/   0 :                                    endm
+   31/   0 :                            
+   32/8000 :                                    org     8000h
+   33/8000 : (MACRO)[0]                         call    PUTS
+   33/8000 : D4                                 sep     4
+   33/8001 : 00 19                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+   34/8003 : 57 45 44 47 45 20 55 50 0D         db      "WEDGE UP",CR,LF,0
+      800C : 0A 00                     
+   35/800E : F8 BD                              ldi     SDLBA>>8        ; SDLBA = 00000005
+   36/8010 : B7                                 phi     7
+   37/8011 : F8 00                              ldi     SDLBA&0FFh
+   38/8013 : A7                                 plo     7
+   39/8014 : F8 00                              ldi     0
+   40/8016 : 57                                 str     7
+   41/8017 : 17                                 inc     7
+   42/8018 : 57                                 str     7
+   43/8019 : 17                                 inc     7
+   44/801A : 57                                 str     7
+   45/801B : 17                                 inc     7
+   46/801C : F8 05                              ldi     5
+   47/801E : 57                                 str     7
+   48/801F : F8 82                              ldi     82h             ; RF = 8200
+   49/8021 : BF                                 phi     0Fh
+   50/8022 : F8 00                              ldi     0
+   51/8024 : AF                                 plo     0Fh
+   52/8025 : (MACRO)[1]                         call    SDREAD
+   52/8025 : D4                                 sep     4
+   52/8026 : 00 25                              db      (SDREAD>>8)&0FFh, SDREAD&0FFh
+   53/8028 : A8                                 plo     8               ; keep the result code
+   54/8029 : (MACRO)[2]                         call    PUTS
+   54/8029 : D4                                 sep     4
+ AS V1.42 Beta [Bld 306] - Source File wedgedemo.asm - Page 2 - 12/20/26 10:01:48
+
+
+   54/802A : 00 19                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+   55/802C : 53 44 52 45 41 44 20 00            db      "SDREAD ",0
+   56/8034 : 88                                 glo     8
+   57/8035 : (MACRO)[3]                         call    PHEX2
+   57/8035 : D4                                 sep     4
+   57/8036 : 00 16                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+   58/8038 : F8 82                              ldi     82h
+   59/803A : B7                                 phi     7
+   60/803B : F8 00                              ldi     0
+   61/803D : A7                                 plo     7
+   62/803E : (MACRO)[4]                         call    PUTS
+   62/803E : D4                                 sep     4
+   62/803F : 00 19                              db      (PUTS>>8)&0FFh, PUTS&0FFh
+   63/8041 : 20 44 41 54 41 20 00               db      " DATA ",0
+   64/8048 : 47                                 lda     7
+   65/8049 : (MACRO)[5]                         call    PHEX2
+   65/8049 : D4                                 sep     4
+   65/804A : 00 16                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+   66/804C : 07                                 ldn     7
+   67/804D : (MACRO)[6]                         call    PHEX2
+   67/804D : D4                                 sep     4
+   67/804E : 00 16                              db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+   68/8050 : (MACRO)[7]                         call    CRLF
+   68/8050 : D4                                 sep     4
+   68/8051 : 00 1C                              db      (CRLF>>8)&0FFh, CRLF&0FFh
+   69/8053 : D5                                 sep     5               ; back to the monitor
+   70/8054 :                                    end
+ AS V1.42 Beta [Bld 306] - Source File wedgedemo.asm - Page 3 - 12/20/26 10:01:48
+
+
+  Symbol Table (* = unused):
+  --------------------------
+
+*ARCHITECTURE :                                      "x86_64-unknown-linux" - |
+*CASESENSITIVE :                  0 - | *CONSTPI :     3.141592653589793239 - |
+ CR :                            0D - |  CRLF :                          1C - |
+*DATE :                  "12/20/26" - | *FALSE :                          0 - |
+*FLOATMAX :   1.18973149535725E4932 - | *HAS64 :                          1 - |
+*INTWIDTH :                      80 - |  LF :                            0A - |
+*LISTON :                         1 - | *MACEXP :                         7 - |
+*MOMCPU :                      1802 - | *MOMCPUNAME :                "1802" - |
+*NESTMAX :                      100 - |  PHEX2 :                         16 - |
+*PUTC :                          10 - |  PUTS :                          19 - |
+*RELAXED :                        0 - | *SDINC :                         2B - |
+*SDINIT :                        22 - |  SDLBA :                      0BD00 - |
+ SDREAD :                        25 - | *SDWRITE :                       28 - |
+*TIME :                  "10:01:48" - | *TRUE :                           1 - |
+*VERSION :                     142F - |
+
+     28 symbols
+     21 unused symbols
+
+ AS V1.42 Beta [Bld 306] - Source File wedgedemo.asm - Page 4 - 12/20/26 10:01:48
+
+
+  Defined Macros:
+  ---------------
+
+CALL                                  |
+
+      1 macro
+
+ AS V1.42 Beta [Bld 306] - Source File wedgedemo.asm - Page 5 - 12/20/26 10:01:48
+
+
+  Code Pages:
+  ----------
+
+STANDARD (0 changed characters)
+
+1 code page
+
+0.00 seconds assembly time
+
+     71 lines source file
+     87 lines incl. macro expansions
+      1 pass
+      0 errors
+      0 warnings

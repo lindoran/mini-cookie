@@ -165,6 +165,10 @@ Commands are case-insensitive. Hexadecimal addresses and values are entered with
 | `M [addr] b b ...` | Deposit multiple bytes |
 | `G [addr]` | Execute code at an address |
 | `L` | Load an Intel HEX file |
+| `S` | Initialise the SD card, report SDHC or SDSC |
+| `R [lba [addr]]` | Read one 512-byte SD block to `addr` (default: current address) |
+| `W [lba [addr]]` | Write one SD block from `addr` (**overwrites the card**) |
+| `B [lba]` | Boot a wedge from the SD card (header at `lba`, default 1) |
 | `H` or `?` | Display help |
 | `ESC` or `Ctrl-C` | Abort supported operations |
 
@@ -246,6 +250,10 @@ The monitor provides these service vectors:
 | `0019` | PUTS | Print a zero-terminated inline string |
 | `001C` | CRLF | Send carriage return and line feed |
 | `001F` | WARM | Return directly to the monitor prompt |
+| `0022` | SDINIT | Initialise the SD card. D = 0 ok, else error code |
+| `0025` | SDREAD | Read block `SDLBA` (4 bytes at `BD00`) to `M(RF)`, `RF += 512` |
+| `0028` | SDWRITE | Write 512 bytes at `M(RF)` to block `SDLBA`, `RF += 512` |
+| `002B` | SDINC | `SDLBA = SDLBA + 1` |
 
 These routines use the monitor's SCRT calling convention.
 
@@ -263,6 +271,9 @@ To return from a user program to the monitor, use:
 ```
 
 Alternatively, jump directly to the WARM entry at `001F`.
+
+The SD services, the error codes, the `B` boot format and the RAM they use (`BB00–BFFF` is reserved) are described in
+[`SD-BOOT.md`](../SD-BOOT.md). The driver source is `sdrom.inc`, included by `mon8k.asm`.
 
 ### Example program
 
@@ -412,6 +423,10 @@ The project is organized around a standalone browser emulator, a reusable CPU co
 | `mon8k.lst` | Monitor assembly listing |
 | `test8k.js` | Monitor and functional tests |
 | `testmini.js` | Bank register, SD port and SD card tests (`map: 'mini'`) |
+| `sdrom.inc` | SD driver, `S` `R` `W` `B` commands and wedge loader (included by `mon8k.asm`) |
+| `wedgedemo.asm`, `.bin`, `.lst` | Smallest example wedge: banner, then a block read through the ROM's `SDREAD` |
+| `testsdrom.js` | Tests of the ROM's SD commands, services and wedge boot (`map: 'mini'`) |
+| `../scripts/mkwedge.py` | Wraps a binary in the wedge boot format, optionally into a card image |
 | `banktest.asm`, `.bin`, `.lst` | On-CPU test of the memory map and `OUT 5` |
 | `sdtest.asm`, `.bin`, `.lst` | Bit-bang SD driver and on-CPU test of `OUT 7` / `EF1` |
 | `testlib.inc` | Shared macros and result printer for the two test programs |
@@ -446,7 +461,12 @@ MAP=mini node test8k.js
 MAP=mini node stress8k.js
 MAP=mini node break8k.js
 node testmini.js
+node testsdrom.js
 ```
+
+`testsdrom.js` needs `wedgedemo.bin` (included) and `python3` (it runs `scripts/mkwedge.py` to build its card images).
+It runs the ROM's own `S`, `R`, `W` and `B` commands and the `0022–002B` services against the card model, on SDHC and
+SDSC cards, with block numbers above 16 bits, and covers every `B` failure (no card, no wedge, bad checksum, range).
 
 `testmini.js` needs `banktest.bin`, `sdtest.bin` and `sdtest.lst`, which are included. It checks:
 
