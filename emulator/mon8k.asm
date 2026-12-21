@@ -135,6 +135,11 @@ V_SDINIT: lbr   SDINIT          ; SD services: see sdrom.inc
 V_SDREAD: lbr   SDREAD
 V_SDWRITE: lbr  SDWRITE
 V_SDINC: lbr    SDINC
+V_FBOOT: lbr    FBOOT           ; FAT16 boot: see fat16.inc
+V_FADD: lbr     FADD            ; floating point: see fpmath.inc
+V_FSUB: lbr     FSUB
+V_FMUL: lbr     FMUL
+V_FDIV: lbr     FDIV
 
 ; ============================================================================
 ;  SCRT  (standard call and return).  R3 = PC, R4 = call, R5 = return,
@@ -976,5 +981,7 @@ LABORT: call    PUTS
         lbr     MAIN
 
         include "sdrom.inc"
+        include "fat16.inc"
+        include "fpmath.inc"
 
         end
