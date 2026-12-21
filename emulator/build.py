@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the self-contained pages from tpl.html + core.js + asm.js + a ROM image.
    mc1802.html     MemberCHIP card, MC21ANSA ROM (ROM 0000-7FFF, RAM 8000-FFFF)
-   mc1802-8k.html  mini-cookie: 8K ROM at 0000, banked chip B 4000-7FFF, chip A 8000-FFFF, SD port; runs mon8k.bin
+   mc1802-8k.html  mini-cookie: 14K ROM at 0000-37FF, banked chip B 4000-7FFF, chip A 8000-FFFF, SD port; runs mon8k.bin
 """
 import base64, re
 
@@ -57,8 +57,8 @@ ta = re.search(r'<textarea id="aSrc"[^>]*>.*?</textarea>', t, re.S).group(0)
 meta = re.search(r'<meta name="claude:search" content="[^"]*">', t).group(0)
 build('mc1802-8k.html', 'mon8k.bin', [
     ("<title>1802 MemberCHIP Card Emulator</title>", "<title>1802 mini-cookie Emulator: banked RAM and SD card</title>"),
-    ("<h1>1802 MemberCHIP Card (rev B) — MC21ANSA ROM</h1>", "<h1>1802 mini-cookie: 8K ROM, banked 32K + fixed 32K RAM, SD port — MON8K</h1>"),
-    (meta, '<meta name="claude:search" content="Browser emulator of a hand-wired RCA CDP1802 (COSMAC) board with 8K ROM at 0000, a second 32K RAM chip banked into 4000-7FFF by OUT 5, 32K RAM at 8000-FFFF and a bit-banged SPI SD card on OUT 7 and EF1. Runs the MON8K serial ROM monitor on an ANSI terminal: dump, examine, deposit, go, Intel HEX load. Load or create a raw SD image from the SD button.">'),
+    ("<h1>1802 MemberCHIP Card (rev B) — MC21ANSA ROM</h1>", "<h1>1802 mini-cookie: 14K ROM, banked 32K + fixed 32K RAM, SD port — MON8K</h1>"),
+    (meta, '<meta name="claude:search" content="Browser emulator of a hand-wired RCA CDP1802 (COSMAC) board with 14K ROM at 0000-37FF, a 2K expansion window at 3800-3FFF, a second 32K RAM chip banked into 4000-7FFF by OUT 5, 32K RAM at 8000-FFFF and a bit-banged SPI SD card on OUT 7 and EF1. Runs the MON8K serial ROM monitor on an ANSI terminal: dump, examine, deposit, go, Intel HEX load. Load or create a raw SD image from the SD button.">'),
     (ta, ta[:ta.index('>') + 1] + DEMO + '</textarea>'),
     ("const mc=MC(ROM,term);", "const mc=MC(ROM,term,{map:'mini'});"),
     ("if(a<0x8000||a>0xFFFF){skip++;continue}mc.ram[a-0x8000]=v;", "if(!mc.poke(a,v)){skip++;continue}"),
@@ -76,7 +76,7 @@ build('mc1802-8k.html', 'mon8k.bin', [
     ('<button id="bAsm">Assembler</button>', '<button id="bAsm">Assembler</button><button id="bSd">SD</button>'),
     ('<span class="led" id="lrx"></span>RX</span>', '<span class="led" id="lrx"></span>RX<span class="led" id="lsd"></span>SD</span><span id="bk">bank 0</span>'),
     ('<input id="kb" ', SDPANEL + '<input id="kb" '),
-    ("At 4 MHz, 300 baud gives garbage (the ROM does too in the C emulator).</small>", "At 4 MHz, 300 baud gives garbage (the ROM does too in the C emulator). Memory: ROM 0000-1FFF, 2000-3FFF reads FF, RAM 4000-FFFF. OUT 5 picks which half of chip B shows at 4000-7FFF; 8000-FFFF never banks. OUT 7 / EF1 drive the SD card: use the SD button to load or create a raw image.</small>"),
+    ("At 4 MHz, 300 baud gives garbage (the ROM does too in the C emulator).</small>", "At 4 MHz, 300 baud gives garbage (the ROM does too in the C emulator). Memory: ROM 0000-37FF (14K), 3800-3FFF reads FF (expansion window, nothing fitted), RAM 4000-FFFF. OUT 5 picks which half of chip B shows at 4000-7FFF; 8000-FFFF never banks. OUT 7 / EF1 drive the SD card: use the SD button to load or create a raw image.</small>"),
     ('if(!$("asm").hidden)return;if(e.metaKey', 'if(!$("asm").hidden||!$("sdp").hidden)return;if(e.metaKey'),
     ('document.addEventListener("paste",e=>{if(!$("asm").hidden)return;', 'document.addEventListener("paste",e=>{if(!$("asm").hidden||!$("sdp").hidden)return;'),
     ('function leds(now){for(const k of["tx","rx"]){', 'function leds(now){bk.textContent="bank "+mc.bank;if(sd.selected)lsdT=now+90;$("lsd").classList.toggle("on",now<lsdT);for(const k of["tx","rx"]){'),

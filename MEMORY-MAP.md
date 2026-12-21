@@ -2,19 +2,23 @@
 
 GAL #2 (a GAL22V10, the same part as the SD GAL) does two jobs:
 
-1. It decodes the 64 KB address space into ROM, an expansion select, and two 32 KB RAM chips.
+1. It decodes the 64 KB address space into a 14 KB ROM, a 2 KB expansion/I-O window, and two 32 KB RAM chips.
 2. It holds a small bank register that chooses which 16 KB half of the new RAM chip appears at `4000-7FFF`.
 
 It is written in the same style as the SD GAL (`mcsd.pld`): same control inputs, registers clocked by `TPB`,
 loaded only during an `OUT` to its own port, cleared by `CLEAR`.
 
-Source: [`memmap2.pld`](memmap2.pld) (GALasm syntax) → [`memmap2.jed`](memmap2.jed).
-Equation-level check of both GALs together: [`check.py`](check.py).
+Source: [`GAL/memory-map/memmap2-14k.pld`](GAL/memory-map/memmap2-14k.pld) (GALasm syntax) →
+[`memmap2-14k.jed`](GAL/memory-map/memmap2-14k.jed). This is the current map.
+[`memmap2.pld`](GAL/memory-map/memmap2.pld) / `.jed` in the same folder are the first version (8 KB ROM at
+`0000-1FFF`, 8 KB expansion at `2000-3FFF`); they are kept for reference and decode everything else identically.
+Equation-level check of both versions together with the SD GAL: [`check.py`](scripts/memory-map-test/check.py).
 
-> **Status.** `memmap2.pld` assembles cleanly with GALasm 2.1. `check.py` checks the equations as written, for
-> all 65,536 addresses and every `N`/`MRD`/data combination, together with `mcsd.pld`. It is **not** a fuse-map
-> simulation and **nothing has been run on hardware**. The bus-protocol assumptions are checked against the
-> CDP1802 datasheet in [section 9](#9-datasheet-check-and-what-is-still-open).
+> **Status.** `memmap2-14k.pld` assembles with GALasm 2.1, and the committed `memmap2-14k.jed` is byte-identical to
+> a fresh assembly of it. `check.py` checks the equations as written, for all 65,536 addresses and every
+> `N`/`MRD`/data combination, together with `mcsd.pld`. It is **not** a fuse-map simulation and **nothing has been
+> run on hardware**. The bus-protocol assumptions are checked against the CDP1802 datasheet in
+> [section 9](#9-datasheet-check-and-what-is-still-open).
 
 ---
 
@@ -22,8 +26,8 @@ Equation-level check of both GALs together: [`check.py`](check.py).
 
 | Range | Size | What | Select | Banked? |
 |---|---|---|---|---|
-| `0000-1FFF` | 8 KB | EEPROM (monitor) | `/ROMCE` | No — reset vector lives here |
-| `2000-3FFF` | 8 KB | Reserved for expansion | `/XSEL` | — (nothing on the board yet) |
+| `0000-37FF` | 14 KB | EEPROM (monitor at the bottom, BASIC above it) | `/ROMCE` | No — reset vector lives here |
+| `3800-3FFF` | 2 KB | Expansion / I-O window | `/XSEL` | — (nothing on the board yet; reads as open bus) |
 | `4000-7FFF` | 16 KB | RAM chip **B** (new), one 16 KB half at a time | `/CEB` | **Yes** — bit `B0` picks the half |
 | `8000-FFFF` | 32 KB | RAM chip **A** (original) | `/CEA` | No — stack lives here |
 
@@ -32,9 +36,11 @@ Anything written for a flat map keeps working until it deliberately switches ban
 
 ```
  0000 ┌──────────────┐
-      │ ROM 8K       │  fixed
- 2000 ├──────────────┤
-      │ expansion 8K │  /XSEL only
+      │              │
+      │ ROM 14K      │  fixed: monitor, BASIC
+      │              │
+ 3800 ├──────────────┤
+      │ window 2K    │  /XSEL only (I/O, expansion)
  4000 ├──────────────┤  ◄── chip B window, 16K
       │ B page 0 / 1 │  banked by B0
  8000 ├──────────────┤
@@ -50,15 +56,38 @@ register selects it. Total RAM is 64 KB; 48 KB is visible at any moment.
 The SD interface decodes by **I/O port, not by address** (`SD-INTERFACE.md`), so it uses none of this map.
 The memory decode that exists today is not in the repository; this GAL replaces it.
 
+The ROM now ends at `37FF`, not `1FFF`: the GAL gives the ROM the whole low 16 KB *except* the top 2 KB, which
+becomes the `/XSEL` window. The 6 KB gained is `2000-37FF`; the window shrank from 8 KB to 2 KB. A memory-mapped
+device on `/XSEL` sees `A10-A0` straight from the bus (2 KB), and the window is open bus until something is
+fitted. The 1802's `OUT`/`INP` ports are still free for I/O as before (ports 1-4); the window is for devices that
+want to look like memory.
+
+### 1.1 What the ROM chip has to be
+
+The GAL only selects the ROM; the chip itself has to be big enough to answer in `2000-37FF`. With `A13` now a
+live ROM address line (the old 8 KB map never used it), an 8 KB part (28C64 and the like) would **not** work: it has
+no `A13` pin, so `2000-37FF` would just repeat `0000-17FF`. Use a 16 KB or larger part (27C128, 28C128, or a 32 KB
+28C256 / 27C256) with:
+
+- `A0-A12` from the address bus as before and **`A13` connected** to the latched `A13`.
+- On a 32 KB part, `A14` tied low (or to the latched `A14`, which is always 0 when `/ROMCE` is asserted). Only the
+  lower 16 KB of the chip is ever selected.
+- `/CE` = `/ROMCE`, `/OE` = `/MRD`, as before.
+
+The monitor image `emulator/mon8k.bin` is now 14,336 bytes (`0000-37FF`, padded with `FF`). Program it at address 0 of
+the chip. Today's code ends at `164F`, so `1650-37FF` (about 10 KB) is free for BASIC, and for the remaining ROM-side
+routines.
+
 ## 2. Chip selects
 
-All decodes use the **latched** high address byte `A15-A13`. The low address byte and `A8-A12` go to the RAMs
-and ROM directly, as before.
+All decodes use the **latched** high address byte `A15-A11`. The low address byte and `A8-A10` go to the RAMs
+and ROM directly, as before, and `A11-A13` also go to the ROM (`A13` is new, see 1.1); `A11` and `A12` are also taken
+into the GAL, on its spare macrocell pins 22 and 21.
 
 | Output | Active when | Equation |
 |---|---|---|
-| `/ROMCE` | `A15 A14 A13 = 000` | `/ROMCE = /A15 * /A14 * /A13` |
-| `/XSEL` | `A15 A14 A13 = 001` | `/XSEL = /A15 * /A14 * A13` |
+| `/ROMCE` | `A15 A14 = 00`, and not `A13 A12 A11 = 111` | `/ROMCE = /A15 * /A14 * /A13 + /A15 * /A14 * /A12 + /A15 * /A14 * /A11` |
+| `/XSEL` | `A15 A14 A13 A12 A11 = 00111` | `/XSEL = /A15 * /A14 * A13 * A12 * A11` |
 | `/CEB` | `A15 A14 = 01` | `/CEB = /A15 * A14` |
 | `/CEA` | `A15 = 1` | `/CEA = A15` |
 
@@ -133,16 +162,19 @@ Control pins are in the same positions as the SD GAL (1-9) so the two chips can 
 | 12 | `GND` | — | |
 | 13 | `A13` | in | latched high address |
 | 14 | `ROMCE` | out | EEPROM `/CE` (EEPROM `/OE` = `/MRD`) |
-| 15 | `XSEL` | out | expansion connector, optional |
+| 15 | `XSEL` | out | `3800-3FFF` window, expansion connector, optional |
 | 16 | `CEB` | out | RAM chip B `/CE` |
 | 17 | `CEA` | out | RAM chip A `/CE` |
 | 18 | `B0` | out | RAM chip B `A14` |
 | 19 | `B1` | out | spare |
 | 20 | `B2` | out | spare |
-| 21-23 | NC | — | spare macrocells |
+| 21 | `A12` | in | latched high address (macrocell used as an input) |
+| 22 | `A11` | in | latched high address (macrocell used as an input) |
+| 23 | NC | — | spare macrocell |
 | 24 | `VCC` | — | |
 
-All 12 input pins are used. Both RAMs share `/OE` = `/MRD` and `/WE` = `/MWR` straight from the CPU. The GAL is
+All 12 dedicated input pins are used, plus two macrocell pins (21, 22) as inputs. The GAL22V10 allows this because
+neither macrocell has an output term: their output enables are off, so the pins are inputs only. Both RAMs share `/OE` = `/MRD` and `/WE` = `/MWR` straight from the CPU. The GAL is
 not in the read or write strobe path.
 
 ## 5. Overlap check against the SD interface
@@ -211,9 +243,9 @@ window would then alias the fixed `C000-FFFF` half.
 
 | | Used | Available |
 |---|---|---|
-| Input pins | 12 | 12 |
-| Macrocells | 7 | 10 |
-| Product terms per output | 1 (selects), 5 (register bits) | 8-16 |
+| Input pins | 14 (12 dedicated + 2 macrocell pins) | 12 + 10 |
+| Macrocells as outputs | 7 (and 2 more as inputs) | 10 |
+| Product terms per output | 3 (`/ROMCE`), 1 (other selects), 5 (register bits) | 8-16 |
 
 ## 9. Datasheet check and what is still open
 
@@ -225,7 +257,7 @@ Checked against the Intersil CDP1802A/AC/BC datasheet (March 1997):
 | `N0-N2` are zero except during an I/O instruction | "The N bits are low at all times except when an I/O instruction is being executed" | Confirmed |
 | `OUT` puts the memory byte on the bus, valid at the end of the cycle | Figure 11 and Table 2 | Confirmed |
 | `TPB` is a usable output strobe | Figure 11 shows the datasheet's own strobe as `MRD` • `TPB` • `N`. `TPB` is the pulse in clock 7 of each machine cycle (Figure 5), after the `N` lines and memory data have settled | Consistent. Our rising `TPB` edge with `MRD` low and the `N` decode in the equations is that strobe, latched at its leading edge |
-| Latched high address (`A15-A13`) is stable for the chip selects | High address is valid before `TPA` and held after its trailing edge (`TPA` trailing edge latches it) | Consistent, assuming a latch clocked by `TPA` |
+| Latched high address (`A15-A11`) is stable for the chip selects | High address is valid before `TPA` and held after its trailing edge (`TPA` trailing edge latches it) | Consistent, assuming a latch clocked by `TPA` |
 | `CLEAR` clears the register | `CLEAR` low gives Load or Reset mode, and `TPA`/`TPB` are suppressed while it is held, so the clear is asynchronous (`AR`) | Consistent |
 
 Datasheet points that matter for this design:
@@ -235,7 +267,7 @@ Datasheet points that matter for this design:
 - **Clock rating:** the A and AC parts are rated 3.2 MHz at 5 V; only the BC is rated 5 MHz. If the CPU runs from the
   4 MHz output of the ATtiny, it must be a CDP1802BC.
 - **Reset:** the first fetch after reset is from `0000`, so the ROM must be mapped there at reset. It is: the
-  decode puts ROM at `0000-1FFF` regardless of the bank register.
+  decode puts ROM at `0000-37FF` regardless of the bank register.
 
 Still open, because they depend on your parts and wiring:
 
@@ -249,9 +281,14 @@ Still open, because they depend on your parts and wiring:
 - `mon8k.asm`: `STACKTOP` `0BFFFh` → `0FFFFh`, `BUF` `0BE00h` → `0FE00h`. Optional: `BFFF` and `BE00` are already in
   chip A (fixed), so the unchanged ROM obeys the software rules; the change only gives programs up to 16 KiB more
   contiguous RAM. The monitor has no RAM bounds constants (writes are verified by read-back), and `test8k.js` passes on
-  the new map with `MAP=mini`. The comment in the `mon8k.asm` header still describes the old map.
-- `core.js` / emulator: **done.** Map `'mini'` models ROM, the `/XSEL` hole, chip B paged by `OUT 5` (32, 64 or
-  128 KiB parts), chip A, and the SD port on `OUT 7` / `EF1`. `emulator/testmini.js` runs `banktest.asm` and
-  `sdtest.asm` under the monitor to check it. This is the emulator agreeing with this document, not with hardware.
+  the new map with `MAP=mini`. The header comment and the `p2bin` range now describe the 14K map; the code did not
+  change (the first 8 KB of the new image is byte-identical to a build of the same source with the old range).
+- `core.js` / emulator: **done, updated for the 14K ROM.** Map `'mini'` models ROM `0000-37FF` (an erased, `FF`,
+  EEPROM beyond the image), the `/XSEL` window `3800-3FFF` as open bus, chip B paged by `OUT 5` (32, 64 or 128 KiB
+  parts), chip A, and the SD port on `OUT 7` / `EF1`. `emulator/testmini.js` checks the ROM edge (`37FF` is ROM,
+  `3800` is not) with marker bytes, and runs `banktest.asm` and `sdtest.asm` under the monitor. This is the emulator
+  agreeing with this document, not with hardware.
+- Not modelled: an 8 KB ROM chip answering in `2000-37FF` (it would alias, see 1.1). The emulator always behaves as
+  if a big enough EEPROM is fitted.
 - `SD-INTERFACE.md` refers to `gal/` but the folder is `GAL/`, and `GAL/bit-bang sd/` is a byte-identical copy of
   `GAL/mcsd.*`.

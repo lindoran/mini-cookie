@@ -52,7 +52,7 @@ for (const b of [600, 1200, 2400, 4800, 9600]) {
 
   k = mark(); send(t, 'm 0 55\r');
   chk('write to ROM rejected', since(k).includes('?'), since(k));
-  const OB = process.env.MAP === 'mini' ? '2000' : 'c000';      // first open-bus page on each map (mini: /XSEL, nothing fitted)
+  const OB = process.env.MAP === 'mini' ? '3800' : 'c000';      // first open-bus page on each map (mini: /XSEL window 3800-3FFF, nothing fitted)
   k = mark(); send(t, 'm ' + OB + ' 55\r');
   chk('write to open bus rejected', since(k).includes('?'), since(k));
   k = mark(); send(t, 'd ' + OB + ' ' + (+('0x' + OB) + 3).toString(16) + '\r');

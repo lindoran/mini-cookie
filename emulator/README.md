@@ -1,6 +1,6 @@
 # COSMAC 1802 — mini-cookie Emulator (banked RAM and SD card)
 
-A small browser-based emulator for the mini-cookie COSMAC CDP1802 system: an 8 KiB monitor ROM, two 32 KiB RAM chips (one paged into `4000–7FFF` by a bank register), a bit-banged serial console and an SD card on a bit-banged SPI port.
+A small browser-based emulator for the mini-cookie COSMAC CDP1802 system: a 14 KiB ROM (the MON8K monitor plus room for BASIC), two 32 KiB RAM chips (one paged into `4000–7FFF` by a bank register), a bit-banged serial console and an SD card on a bit-banged SPI port.
 
 The project brings together a 1802 CPU emulator, the MON8K ROM monitor, an Intel HEX loader, and a simple 1802 assembler. Everything needed to run the emulator is included in the standalone HTML page.
 
@@ -9,7 +9,7 @@ No installation or external libraries are required to use the browser emulator.
 ## Features
 
 - CDP1802 CPU emulation.
-- 8 KiB ROM, 32 KiB fixed RAM and a second 32 KiB RAM chip banked into `4000–7FFF` (`OUT 5`).
+- 14 KiB ROM (`0000–37FF`), 32 KiB fixed RAM and a second 32 KiB RAM chip banked into `4000–7FFF` (`OUT 5`).
 - SD card in SPI mode on `OUT 7` / `EF1`, backed by a raw image you load, create and save in the browser.
 - MON8K ROM monitor with serial console.
 - Bit-banged serial interface using the 1802 Q and EF3 signals.
@@ -49,8 +49,8 @@ The page and `testmini.js` use `core.js` with `map: 'mini'`, the map of the boar
 
 | Address range | Description |
 |---|---|
-| `0000–1FFF` | 8 KiB ROM |
-| `2000–3FFF` | Nothing fitted (`/XSEL`): reads `FF`, writes ignored |
+| `0000–37FF` | 14 KiB ROM (the monitor uses `0000–164F`; an erased EEPROM reads `FF` beyond the image) |
+| `3800–3FFF` | 2 KiB window, nothing fitted (`/XSEL`): reads `FF`, writes ignored |
 | `4000–7FFF` | 16 KiB window onto chip B; `OUT 5` picks which half |
 | `8000–FFFF` | Chip A, 32 KiB, never banked |
 
@@ -71,7 +71,7 @@ SCK low, MOSI high. RAM and the card's own state are kept. `EF1` is the card's M
 The older maps are still in `core.js`: `map: 'rom8k'` (8 KiB ROM, one 32 KiB RAM chip at `4000–BFFF`, no ports) and the
 MemberCHIP card map (no `map` option). Unmapped memory on those reads `FF`; writes outside RAM are ignored.
 
-The monitor ROM is loaded at address `0000` and occupies the full 8 KiB ROM region.
+The monitor ROM is loaded at address `0000`. `mon8k.bin` is a 14,336 byte image (`0000–37FF`, padded with `FF`); a shorter image is accepted and the rest of the 14 KiB reads `FF`, and bytes past `37FF` in a longer one are ignored, since the GAL never selects the ROM there.
 
 RAM is initialized when the emulator is created. A monitor reset does not clear RAM, matching the intended behavior of the hardware reset.
 
@@ -418,7 +418,7 @@ The project is organized around a standalone browser emulator, a reusable CPU co
 | `mc1802-8k.html` | Complete standalone browser emulator |
 | `core.js` | CDP1802 CPU core and serial interface |
 | `asm.js` | CDP1802 assembler and Intel HEX generation |
-| `mon8k.bin` | 8 KiB monitor ROM image |
+| `mon8k.bin` | 14 KiB ROM image (`0000–37FF`): monitor, padded with `FF` |
 | `mon8k.asm` | MON8K monitor assembly source |
 | `mon8k.lst` | Monitor assembly listing |
 | `test8k.js` | Monitor and functional tests |
@@ -453,7 +453,7 @@ An alternate ROM image can be supplied as an argument:
 node test8k.js mon8k.bin
 ```
 
-`MAP=mini` runs the same monitor tests on the banked map (the open-bus address changes from `C000` to `2000`, and the
+`MAP=mini` runs the same monitor tests on the banked map (the open-bus address changes from `C000` to `3800`, and the
 top of memory is RAM):
 
 ```sh
@@ -472,6 +472,8 @@ SDSC cards, with block numbers above 16 bits, and covers every `B` failure (no c
 
 - The bank register: reset state, D2..D0 only, aliasing on a 32 KiB chip B, separate pages on 64 and 128 KiB parts, ports
   1–4 and 6 inert, `INP` inert, `7FFF`/`8000` being different chips.
+- The ROM window: marker bytes show `37FF` is ROM and `3800` is open bus, writes to both are ignored, a short image
+  reads `FF` beyond its end, and `mon8k.bin` fits in `0000–37FF`.
 - The SD card protocol bit by bit through `OUT 7`: init, CRC checks, SDSC and SDHC addressing, read, write, aborts,
   CRC16, busy, the pull-up, and reset behaviour.
 - `banktest.bin` and `sdtest.bin` running under the monitor (`G 8000`): all checks printed `ok`, the image holds the
@@ -513,7 +515,7 @@ The monitor ROM source is `mon8k.asm`. Its header documents the intended assembl
 
 ```sh
 asl -L -cpu 1802 mon8k.asm
-p2bin mon8k.p mon8k.bin -r 0x0000-0x1FFF -l 0xFF
+p2bin mon8k.p mon8k.bin -r 0x0000-0x37FF -l 0xFF
 ```
 
 The test programs are assembled with `asl` (the `.bin` and `.lst` files are committed, as for the monitor):
@@ -532,6 +534,11 @@ SD panel, indicators and the `mini` map were added to the 8K page as patches in 
 was produced by running those patches against a `tpl.html` reconstructed from the previous shipped page (the
 reconstruction first rebuilt the previous page byte for byte). Run `build.py` with your own `tpl.html` and it should give
 the same page.
+
+For the 14 KiB ROM change, `mc1802-8k.html` was patched in place instead (its embedded `core.js` and ROM image were
+replaced with the current ones and the three on-page texts that quote the map were edited; `build.py` carries the same
+text changes). The embedded ROM and core were byte-checked against `mon8k.bin` and `core.js`; the page itself has not
+been opened in a browser.
 
 ## Limitations
 

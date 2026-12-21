@@ -1,18 +1,18 @@
 # Mini Cookie
 
-Mini Cookie is a COSMAC 1802 computer design for the 1/2 ElectroCookie breadboard. This repository brings together the hardware support files, Arduino firmware, and a browser-based emulator of the board: 8 KiB monitor ROM, two 32 KiB RAM chips (one banked), and the SD card port.
+Mini Cookie is a COSMAC 1802 computer design for the 1/2 ElectroCookie breadboard. This repository brings together the hardware support files, Arduino firmware, and a browser-based emulator of the board: 14 KiB ROM (monitor plus room for BASIC), two 32 KiB RAM chips (one banked), and the SD card port.
 
 [Run the Mini Cookie emulator on GitHub Pages](https://lindoran.github.io/mini-cookie/emulator/mc1802-8k.html).
 
 ## Memory map (hardware)
 
-A second GAL22V10 (`GAL/memmap2.pld`) decodes memory and holds a small bank register. Full details, pin list
+A second GAL22V10 (`GAL/memory-map/memmap2-14k.pld`) decodes memory and holds a small bank register. Full details, pin list
 and software rules are in [MEMORY-MAP.md](MEMORY-MAP.md).
 
 | Range | Size | What |
 | :-- | :-- | :-- |
-| `0000-1FFF` | 8 KiB | Monitor ROM (never banked) |
-| `2000-3FFF` | 8 KiB | Reserved for expansion (`/XSEL` output, nothing fitted) |
+| `0000-37FF` | 14 KiB | ROM: monitor, with room for BASIC (never banked). Needs a 16 KiB or larger EEPROM, see [MEMORY-MAP.md](MEMORY-MAP.md#11-what-the-rom-chip-has-to-be) |
+| `3800-3FFF` | 2 KiB | Expansion / I-O window (`/XSEL` output, nothing fitted) |
 | `4000-7FFF` | 16 KiB | RAM chip B (32 KiB part): one 16 KiB half visible, chosen by the bank register |
 | `8000-FFFF` | 32 KiB | RAM chip A, fixed (code, SD buffer, stack) |
 

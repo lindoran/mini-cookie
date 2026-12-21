@@ -1,4 +1,4 @@
- AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 1 - 12/19/26 12:16:17
+ AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 1 - 12/21/26 11:51:49
 
 
        1/   0 :                         ; ============================================================================
@@ -11,11 +11,12 @@
        8/   0 :                         
        9/   0 : =4000H                  WIN     equ     4000h           ; chip B window 4000-7FFF
       10/   0 : =7FFFH                  WINTOP  equ     7FFFh
-      11/   0 : =2000H                  XSEL    equ     2000h           ; /XSEL page, nothing fitted: open bus
-      12/   0 :                         
-      13/8000 :                                 org     8000h
-      14/8000 : C0 80 28                        lbr     START           ; entry point 8000
-      15/8003 :                                 include "testlib.inc"   ; CHK lives here, in chip A
+      11/   0 : =3800H                  XSEL    equ     3800h           ; /XSEL window 3800-3FFF (GAL #2 14K map), nothing fitted: open bus
+      12/   0 : =3FFFH                  XSELTOP equ     3FFFh
+      13/   0 :                         
+      14/8000 :                                 org     8000h
+      15/8000 : C0 80 28                        lbr     START           ; entry point 8000
+      16/8003 :                                 include "testlib.inc"   ; CHK lives here, in chip A
 (1)    1/8003 :                         ; ============================================================================
 (1)    2/8003 :                         ;  testlib.inc - shared by banktest.asm and sdtest.asm (mini-cookie, MON8K)
 (1)    3/8003 :                         ;  Programs are assembled with  asl -L -cpu 1802 x.asm  and p2bin, loaded at
@@ -51,283 +52,296 @@
 (1)   31/8007 : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
 (1)   32/8009 : 6F 6B 20 20 20 00               db      "ok   ",0
 (1)   33/800F : C0 80 25                        lbr     CHKN
-(1)   34/8012 : F8 82                   CHKF:   ldi     FAILS>>8
+(1)   34/8012 : F8 83                   CHKF:   ldi     FAILS>>8
 (1)   35/8014 : BF                              phi     0Fh
-(1)   36/8015 : F8 F6                           ldi     FAILS&0FFh
+(1)   36/8015 : F8 21                           ldi     FAILS&0FFh
 (1)   37/8017 : AF                              plo     0Fh
 (1)   38/8018 : 0F                              ldn     0Fh
 (1)   39/8019 : FC 01                           adi     1
 (1)   40/801B : 5F                              str     0Fh
 (1)   41/801C : (MACRO)[1]                      call    PUTS
 (1)   41/801C : D4                              sep     rCALL
+ AS V1.42 Beta [Bld 306] - Source File banktest.asm(testlib.inc) - Page 2 - 12/21/26 11:51:49
+
+
 (1)   41/801D : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
- AS V1.42 Beta [Bld 306] - Source File banktest.asm(testlib.inc) - Page 2 - 12/19/26 12:16:17
-
-
 (1)   42/801F : 46 41 49 4C 20 00               db      "FAIL ",0
 (1)   43/8025 : C0 00 19                CHKN:   lbr     PUTS
 (1)   44/8028 :                         
-      16/8028 :                         
-      17/8028 : F8 82                   START:  ldi     FAILS>>8
-      18/802A : BF                              phi     0Fh
-      19/802B : F8 F6                           ldi     FAILS&0FFh
-      20/802D : AF                              plo     0Fh
-      21/802E : F8 00                           ldi     0
-      22/8030 : 5F                              str     0Fh
-      23/8031 : (MACRO)[2]                      call    PUTS
-      23/8031 : D4                              sep     rCALL
-      23/8032 : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
-      24/8034 : 42 41 4E 4B 20 54 45 53         db      "BANK TEST",13,10,0
+      17/8028 :                         
+      18/8028 : F8 83                   START:  ldi     FAILS>>8
+      19/802A : BF                              phi     0Fh
+      20/802B : F8 21                           ldi     FAILS&0FFh
+      21/802D : AF                              plo     0Fh
+      22/802E : F8 00                           ldi     0
+      23/8030 : 5F                              str     0Fh
+      24/8031 : (MACRO)[2]                      call    PUTS
+      24/8031 : D4                              sep     rCALL
+      24/8032 : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
+      25/8034 : 42 41 4E 4B 20 54 45 53         db      "BANK TEST",13,10,0
          803C : 54 0D 0A 00            
-      25/8040 :                         
-      26/8040 : F8 00                           ldi     0
-      27/8042 : (MACRO)[3]                      call    SETB            ; page 0 (the reset state)
-      27/8042 : D4                              sep     rCALL
-      27/8043 : 82 F1                           db      (SETB>>8)&0FFh, SETB&0FFh
-      28/8045 : F8 40                           ldi     WIN>>8
-      29/8047 : B8                              phi     8
-      30/8048 : F8 00                           ldi     WIN&0FFh
-      31/804A : A8                              plo     8               ; R8 = 4000
-      32/804B : F8 7F                           ldi     WINTOP>>8
-      33/804D : BD                              phi     0Dh
-      34/804E : F8 FF                           ldi     WINTOP&0FFh
-      35/8050 : AD                              plo     0Dh             ; RD = 7FFF (R9 is the monitor's serial scratch)
-      36/8051 : F8 82                           ldi     FIXV>>8
-      37/8053 : BA                              phi     0Ah
-      38/8054 : F8 F5                           ldi     FIXV&0FFh
-      39/8056 : AA                              plo     0Ah             ; RA = fixed variable in chip A
-      40/8057 : F8 A5                           ldi     0A5h
-      41/8059 : 5A                              str     0Ah
-      42/805A :                         
-      43/805A : F8 11                           ldi     11h             ; page 0 patterns
-      44/805C : 58                              str     8
-      45/805D : F8 22                           ldi     22h
-      46/805F : 5D                              str     0Dh
-      47/8060 : F8 01                           ldi     1
-      48/8062 : (MACRO)[4]                      call    SETB            ; page 1
-      48/8062 : D4                              sep     rCALL
-      48/8063 : 82 F1                           db      (SETB>>8)&0FFh, SETB&0FFh
-      49/8065 : F8 33                           ldi     33h
-      50/8067 : 58                              str     8
-      51/8068 : F8 44                           ldi     44h
-      52/806A : 5D                              str     0Dh
-      53/806B : 08                              ldn     8
-      54/806C : FF 33                           smi     33h
-      55/806E : (MACRO)[5]                      call    CHK
-      55/806E : D4                              sep     rCALL
-      55/806F : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-      56/8071 : 70 61 67 65 20 31 3A 20         db      "page 1: 4000 holds what was written there",13,10,0
+      26/8040 :                         
+      27/8040 : F8 00                           ldi     0
+      28/8042 : (MACRO)[3]                      call    SETB            ; page 0 (the reset state)
+      28/8042 : D4                              sep     rCALL
+      28/8043 : 83 1C                           db      (SETB>>8)&0FFh, SETB&0FFh
+      29/8045 : F8 40                           ldi     WIN>>8
+      30/8047 : B8                              phi     8
+      31/8048 : F8 00                           ldi     WIN&0FFh
+      32/804A : A8                              plo     8               ; R8 = 4000
+      33/804B : F8 7F                           ldi     WINTOP>>8
+      34/804D : BD                              phi     0Dh
+      35/804E : F8 FF                           ldi     WINTOP&0FFh
+      36/8050 : AD                              plo     0Dh             ; RD = 7FFF (R9 is the monitor's serial scratch)
+      37/8051 : F8 83                           ldi     FIXV>>8
+      38/8053 : BA                              phi     0Ah
+      39/8054 : F8 20                           ldi     FIXV&0FFh
+      40/8056 : AA                              plo     0Ah             ; RA = fixed variable in chip A
+      41/8057 : F8 A5                           ldi     0A5h
+      42/8059 : 5A                              str     0Ah
+      43/805A :                         
+      44/805A : F8 11                           ldi     11h             ; page 0 patterns
+      45/805C : 58                              str     8
+      46/805D : F8 22                           ldi     22h
+      47/805F : 5D                              str     0Dh
+      48/8060 : F8 01                           ldi     1
+      49/8062 : (MACRO)[4]                      call    SETB            ; page 1
+      49/8062 : D4                              sep     rCALL
+      49/8063 : 83 1C                           db      (SETB>>8)&0FFh, SETB&0FFh
+      50/8065 : F8 33                           ldi     33h
+      51/8067 : 58                              str     8
+      52/8068 : F8 44                           ldi     44h
+      53/806A : 5D                              str     0Dh
+      54/806B : 08                              ldn     8
+      55/806C : FF 33                           smi     33h
+      56/806E : (MACRO)[5]                      call    CHK
+      56/806E : D4                              sep     rCALL
+      56/806F : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+      57/8071 : 70 61 67 65 20 31 3A 20         db      "page 1: 4000 holds what was written there",13,10,0
          8079 : 34 30 30 30 20 68 6F 6C
          8081 : 64 73 20 77 68 61 74 20
          8089 : 77 61 73 20 77 72 69 74
          8091 : 74 65 6E 20 74 68 65 72
          8099 : 65 0D 0A 00            
-      57/809D : 0D                              ldn     0Dh
-      58/809E : FF 44                           smi     44h
- AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 3 - 12/19/26 12:16:17
+      58/809D : 0D                              ldn     0Dh
+ AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 3 - 12/21/26 11:51:49
 
 
-      59/80A0 : (MACRO)[6]                      call    CHK
-      59/80A0 : D4                              sep     rCALL
-      59/80A1 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-      60/80A3 : 70 61 67 65 20 31 3A 20         db      "page 1: 7FFF holds what was written there",13,10,0
+      59/809E : FF 44                           smi     44h
+      60/80A0 : (MACRO)[6]                      call    CHK
+      60/80A0 : D4                              sep     rCALL
+      60/80A1 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+      61/80A3 : 70 61 67 65 20 31 3A 20         db      "page 1: 7FFF holds what was written there",13,10,0
          80AB : 37 46 46 46 20 68 6F 6C
          80B3 : 64 73 20 77 68 61 74 20
          80BB : 77 61 73 20 77 72 69 74
          80C3 : 74 65 6E 20 74 68 65 72
          80CB : 65 0D 0A 00            
-      61/80CF : 0A                              ldn     0Ah
-      62/80D0 : FF A5                           smi     0A5h
-      63/80D2 : (MACRO)[7]                      call    CHK
-      63/80D2 : D4                              sep     rCALL
-      63/80D3 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-      64/80D5 : 63 68 69 70 20 41 20 76         db      "chip A variable unchanged with page 1 selected",13,10,0
+      62/80CF : 0A                              ldn     0Ah
+      63/80D0 : FF A5                           smi     0A5h
+      64/80D2 : (MACRO)[7]                      call    CHK
+      64/80D2 : D4                              sep     rCALL
+      64/80D3 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+      65/80D5 : 63 68 69 70 20 41 20 76         db      "chip A variable unchanged with page 1 selected",13,10,0
          80DD : 61 72 69 61 62 6C 65 20
          80E5 : 75 6E 63 68 61 6E 67 65
          80ED : 64 20 77 69 74 68 20 70
          80F5 : 61 67 65 20 31 20 73 65
          80FD : 6C 65 63 74 65 64 0D 0A
          8105 : 00                     
-      65/8106 :                         
-      66/8106 : F8 00                           ldi     0
-      67/8108 : (MACRO)[8]                      call    SETB
-      67/8108 : D4                              sep     rCALL
-      67/8109 : 82 F1                           db      (SETB>>8)&0FFh, SETB&0FFh
-      68/810B : 08                              ldn     8
-      69/810C : FF 11                           smi     11h
-      70/810E : (MACRO)[9]                      call    CHK
-      70/810E : D4                              sep     rCALL
-      70/810F : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-      71/8111 : 70 61 67 65 20 30 3A 20         db      "page 0: 4000 kept its value across the switch",13,10,0
+      66/8106 :                         
+      67/8106 : F8 00                           ldi     0
+      68/8108 : (MACRO)[8]                      call    SETB
+      68/8108 : D4                              sep     rCALL
+      68/8109 : 83 1C                           db      (SETB>>8)&0FFh, SETB&0FFh
+      69/810B : 08                              ldn     8
+      70/810C : FF 11                           smi     11h
+      71/810E : (MACRO)[9]                      call    CHK
+      71/810E : D4                              sep     rCALL
+      71/810F : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+      72/8111 : 70 61 67 65 20 30 3A 20         db      "page 0: 4000 kept its value across the switch",13,10,0
          8119 : 34 30 30 30 20 6B 65 70
          8121 : 74 20 69 74 73 20 76 61
          8129 : 6C 75 65 20 61 63 72 6F
          8131 : 73 73 20 74 68 65 20 73
          8139 : 77 69 74 63 68 0D 0A 00
-      72/8141 : 0D                              ldn     0Dh
-      73/8142 : FF 22                           smi     22h
-      74/8144 : (MACRO)[10]                     call    CHK
-      74/8144 : D4                              sep     rCALL
-      74/8145 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-      75/8147 : 70 61 67 65 20 30 3A 20         db      "page 0: 7FFF kept its value across the switch",13,10,0
+      73/8141 : 0D                              ldn     0Dh
+      74/8142 : FF 22                           smi     22h
+      75/8144 : (MACRO)[10]                     call    CHK
+      75/8144 : D4                              sep     rCALL
+      75/8145 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+      76/8147 : 70 61 67 65 20 30 3A 20         db      "page 0: 7FFF kept its value across the switch",13,10,0
          814F : 37 46 46 46 20 6B 65 70
          8157 : 74 20 69 74 73 20 76 61
          815F : 6C 75 65 20 61 63 72 6F
          8167 : 73 73 20 74 68 65 20 73
          816F : 77 69 74 63 68 0D 0A 00
-      76/8177 : 0A                              ldn     0Ah
-      77/8178 : FF A5                           smi     0A5h
-      78/817A : (MACRO)[11]                     call    CHK
-      78/817A : D4                              sep     rCALL
-      78/817B : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-      79/817D : 63 68 69 70 20 41 20 76         db      "chip A variable unchanged with page 0 selected",13,10,0
+      77/8177 : 0A                              ldn     0Ah
+      78/8178 : FF A5                           smi     0A5h
+      79/817A : (MACRO)[11]                     call    CHK
+      79/817A : D4                              sep     rCALL
+      79/817B : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+      80/817D : 63 68 69 70 20 41 20 76         db      "chip A variable unchanged with page 0 selected",13,10,0
          8185 : 61 72 69 61 62 6C 65 20
          818D : 75 6E 63 68 61 6E 67 65
          8195 : 64 20 77 69 74 68 20 70
          819D : 61 67 65 20 30 20 73 65
          81A5 : 6C 65 63 74 65 64 0D 0A
+ AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 4 - 12/21/26 11:51:49
+
+
          81AD : 00                     
- AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 4 - 12/19/26 12:16:17
-
-
-      80/81AE :                         
-      81/81AE : F8 02                           ldi     2
-      82/81B0 : (MACRO)[12]                     call    SETB            ; B1 set, not connected: aliases page 0
-      82/81B0 : D4                              sep     rCALL
-      82/81B1 : 82 F1                           db      (SETB>>8)&0FFh, SETB&0FFh
-      83/81B3 : 08                              ldn     8
-      84/81B4 : FF 11                           smi     11h
-      85/81B6 : (MACRO)[13]                     call    CHK
-      85/81B6 : D4                              sep     rCALL
-      85/81B7 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-      86/81B9 : 62 61 6E 6B 20 32 20 61         db      "bank 2 aliases page 0 (B1 not connected)",13,10,0
+      81/81AE :                         
+      82/81AE : F8 02                           ldi     2
+      83/81B0 : (MACRO)[12]                     call    SETB            ; B1 set, not connected: aliases page 0
+      83/81B0 : D4                              sep     rCALL
+      83/81B1 : 83 1C                           db      (SETB>>8)&0FFh, SETB&0FFh
+      84/81B3 : 08                              ldn     8
+      85/81B4 : FF 11                           smi     11h
+      86/81B6 : (MACRO)[13]                     call    CHK
+      86/81B6 : D4                              sep     rCALL
+      86/81B7 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+      87/81B9 : 62 61 6E 6B 20 32 20 61         db      "bank 2 aliases page 0 (B1 not connected)",13,10,0
          81C1 : 6C 69 61 73 65 73 20 70
          81C9 : 61 67 65 20 30 20 28 42
          81D1 : 31 20 6E 6F 74 20 63 6F
          81D9 : 6E 6E 65 63 74 65 64 29
          81E1 : 0D 0A 00               
-      87/81E4 : F8 03                           ldi     3
-      88/81E6 : (MACRO)[14]                     call    SETB            ; B1+B0: aliases page 1
-      88/81E6 : D4                              sep     rCALL
-      88/81E7 : 82 F1                           db      (SETB>>8)&0FFh, SETB&0FFh
-      89/81E9 : 08                              ldn     8
-      90/81EA : FF 33                           smi     33h
-      91/81EC : (MACRO)[15]                     call    CHK
-      91/81EC : D4                              sep     rCALL
-      91/81ED : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-      92/81EF : 62 61 6E 6B 20 33 20 61         db      "bank 3 aliases page 1",13,10,0
+      88/81E4 : F8 03                           ldi     3
+      89/81E6 : (MACRO)[14]                     call    SETB            ; B1+B0: aliases page 1
+      89/81E6 : D4                              sep     rCALL
+      89/81E7 : 83 1C                           db      (SETB>>8)&0FFh, SETB&0FFh
+      90/81E9 : 08                              ldn     8
+      91/81EA : FF 33                           smi     33h
+      92/81EC : (MACRO)[15]                     call    CHK
+      92/81EC : D4                              sep     rCALL
+      92/81ED : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+      93/81EF : 62 61 6E 6B 20 33 20 61         db      "bank 3 aliases page 1",13,10,0
          81F7 : 6C 69 61 73 65 73 20 70
          81FF : 61 67 65 20 31 0D 0A 00
-      93/8207 : F8 07                           ldi     7
-      94/8209 : (MACRO)[16]                     call    SETB
-      94/8209 : D4                              sep     rCALL
-      94/820A : 82 F1                           db      (SETB>>8)&0FFh, SETB&0FFh
-      95/820C : 0D                              ldn     0Dh
-      96/820D : FF 44                           smi     44h
-      97/820F : (MACRO)[17]                     call    CHK
-      97/820F : D4                              sep     rCALL
-      97/8210 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-      98/8212 : 62 61 6E 6B 20 37 20 61         db      "bank 7 aliases page 1 (7FFF)",13,10,0
+      94/8207 : F8 07                           ldi     7
+      95/8209 : (MACRO)[16]                     call    SETB
+      95/8209 : D4                              sep     rCALL
+      95/820A : 83 1C                           db      (SETB>>8)&0FFh, SETB&0FFh
+      96/820C : 0D                              ldn     0Dh
+      97/820D : FF 44                           smi     44h
+      98/820F : (MACRO)[17]                     call    CHK
+      98/820F : D4                              sep     rCALL
+      98/8210 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+      99/8212 : 62 61 6E 6B 20 37 20 61         db      "bank 7 aliases page 1 (7FFF)",13,10,0
          821A : 6C 69 61 73 65 73 20 70
          8222 : 61 67 65 20 31 20 28 37
          822A : 46 46 46 29 0D 0A 00   
-      99/8231 : F8 FA                           ldi     0FAh            ; only D2..D0 are latched: FA = bank 2
-     100/8233 : (MACRO)[18]                     call    SETB
-     100/8233 : D4                              sep     rCALL
-     100/8234 : 82 F1                           db      (SETB>>8)&0FFh, SETB&0FFh
-     101/8236 : 08                              ldn     8
-     102/8237 : FF 11                           smi     11h
-     103/8239 : (MACRO)[19]                     call    CHK
-     103/8239 : D4                              sep     rCALL
-     103/823A : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-     104/823C : 44 33 2D 44 37 20 69 67         db      "D3-D7 ignored: bank byte FA acts as 2",13,10,0
+     100/8231 : F8 FA                           ldi     0FAh            ; only D2..D0 are latched: FA = bank 2
+     101/8233 : (MACRO)[18]                     call    SETB
+     101/8233 : D4                              sep     rCALL
+     101/8234 : 83 1C                           db      (SETB>>8)&0FFh, SETB&0FFh
+     102/8236 : 08                              ldn     8
+     103/8237 : FF 11                           smi     11h
+     104/8239 : (MACRO)[19]                     call    CHK
+     104/8239 : D4                              sep     rCALL
+     104/823A : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+     105/823C : 44 33 2D 44 37 20 69 67         db      "D3-D7 ignored: bank byte FA acts as 2",13,10,0
          8244 : 6E 6F 72 65 64 3A 20 62
          824C : 61 6E 6B 20 62 79 74 65
          8254 : 20 46 41 20 61 63 74 73
          825C : 20 61 73 20 32 0D 0A 00
-     105/8264 :                         
-     106/8264 : F8 00                           ldi     0
-     107/8266 : (MACRO)[20]                     call    SETB
-     107/8266 : D4                              sep     rCALL
-     107/8267 : 82 F1                           db      (SETB>>8)&0FFh, SETB&0FFh
- AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 5 - 12/19/26 12:16:17
+     106/8264 :                         
+     107/8264 : F8 00                           ldi     0
+     108/8266 : (MACRO)[20]                     call    SETB
+     108/8266 : D4                              sep     rCALL
+ AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 5 - 12/21/26 11:51:49
 
 
-     108/8269 : F8 20                           ldi     XSEL>>8
-     109/826B : BB                              phi     0Bh
-     110/826C : F8 00                           ldi     XSEL&0FFh
-     111/826E : AB                              plo     0Bh
-     112/826F : 0B                              ldn     0Bh
-     113/8270 : FF FF                           smi     0FFh
-     114/8272 : (MACRO)[21]                     call    CHK
-     114/8272 : D4                              sep     rCALL
-     114/8273 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-     115/8275 : 32 30 30 30 20 72 65 61         db      "2000 reads FF (/XSEL, open bus)",13,10,0
+     108/8267 : 83 1C                           db      (SETB>>8)&0FFh, SETB&0FFh
+     109/8269 : F8 38                           ldi     XSEL>>8
+     110/826B : BB                              phi     0Bh
+     111/826C : F8 00                           ldi     XSEL&0FFh
+     112/826E : AB                              plo     0Bh
+     113/826F : 0B                              ldn     0Bh
+     114/8270 : FF FF                           smi     0FFh
+     115/8272 : (MACRO)[21]                     call    CHK
+     115/8272 : D4                              sep     rCALL
+     115/8273 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+     116/8275 : 33 38 30 30 20 72 65 61         db      "3800 reads FF (/XSEL, open bus)",13,10,0
          827D : 64 73 20 46 46 20 28 2F
          8285 : 58 53 45 4C 2C 20 6F 70
          828D : 65 6E 20 62 75 73 29 0D
          8295 : 0A 00                  
-     116/8297 : F8 00                           ldi     00h
-     117/8299 : 5B                              str     0Bh
-     118/829A : 0B                              ldn     0Bh
-     119/829B : FF FF                           smi     0FFh
-     120/829D : (MACRO)[22]                     call    CHK
-     120/829D : D4                              sep     rCALL
-     120/829E : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-     121/82A0 : 32 30 30 30 20 77 72 69         db      "2000 write ignored",13,10,0
+     117/8297 : F8 00                           ldi     00h
+     118/8299 : 5B                              str     0Bh
+     119/829A : 0B                              ldn     0Bh
+     120/829B : FF FF                           smi     0FFh
+     121/829D : (MACRO)[22]                     call    CHK
+     121/829D : D4                              sep     rCALL
+     121/829E : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+     122/82A0 : 33 38 30 30 20 77 72 69         db      "3800 write ignored",13,10,0
          82A8 : 74 65 20 69 67 6E 6F 72
          82B0 : 65 64 0D 0A 00         
-     122/82B5 : F8 00                           ldi     0
-     123/82B7 : BB                              phi     0Bh
-     124/82B8 : AB                              plo     0Bh             ; R11 = 0000 (ROM)
-     125/82B9 : 0B                              ldn     0Bh
-     126/82BA : AC                              plo     0Ch             ; RC.0 = ROM byte 0 (71h)
-     127/82BB : F8 00                           ldi     0
-     128/82BD : 5B                              str     0Bh             ; try to overwrite it with 00
-     129/82BE : 8C                              glo     0Ch
-     130/82BF : 52                              str     2               ; M(R2) = original byte (X = 2)
-     131/82C0 : 0B                              ldn     0Bh
-     132/82C1 : F7                              sm                      ; D = original - now
-     133/82C2 : (MACRO)[23]                     call    CHK
-     133/82C2 : D4                              sep     rCALL
-     133/82C3 : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
-     134/82C5 : 52 4F 4D 20 77 72 69 74         db      "ROM write ignored",13,10,0
-         82CD : 65 20 69 67 6E 6F 72 65
-         82D5 : 64 0D 0A 00            
-     135/82D9 :                         
-     136/82D9 : (MACRO)[24]                     call    PUTS
-     136/82D9 : D4                              sep     rCALL
-     136/82DA : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
-     137/82DC : 46 41 49 4C 53 3D 00            db      "FAILS=",0
-     138/82E3 : F8 82                           ldi     FAILS>>8
-     139/82E5 : BF                              phi     0Fh
-     140/82E6 : F8 F6                           ldi     FAILS&0FFh
-     141/82E8 : AF                              plo     0Fh
-     142/82E9 : 0F                              ldn     0Fh
-     143/82EA : (MACRO)[25]                     call    PHEX2
-     143/82EA : D4                              sep     rCALL
-     143/82EB : 00 16                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
-     144/82ED : (MACRO)[26]                     call    CRLF
-     144/82ED : D4                              sep     rCALL
-     144/82EE : 00 1C                           db      (CRLF>>8)&0FFh, CRLF&0FFh
-     145/82F0 : (MACRO)[27]                     rtn
-     145/82F0 : D5                              sep     rRET
-     146/82F1 :                         
- AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 6 - 12/19/26 12:16:17
+     123/82B5 : F8 3F                           ldi     XSELTOP>>8
+     124/82B7 : BB                              phi     0Bh
+     125/82B8 : F8 FF                           ldi     XSELTOP&0FFh
+     126/82BA : AB                              plo     0Bh
+     127/82BB : 0B                              ldn     0Bh
+     128/82BC : FF FF                           smi     0FFh
+     129/82BE : (MACRO)[23]                     call    CHK
+     129/82BE : D4                              sep     rCALL
+     129/82BF : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+     130/82C1 : 33 46 46 46 20 72 65 61         db      "3FFF reads FF (top of /XSEL)",13,10,0
+         82C9 : 64 73 20 46 46 20 28 74
+         82D1 : 6F 70 20 6F 66 20 2F 58
+         82D9 : 53 45 4C 29 0D 0A 00   
+     131/82E0 : F8 00                           ldi     0
+     132/82E2 : BB                              phi     0Bh
+     133/82E3 : AB                              plo     0Bh             ; R11 = 0000 (ROM)
+     134/82E4 : 0B                              ldn     0Bh
+     135/82E5 : AC                              plo     0Ch             ; RC.0 = ROM byte 0 (71h)
+     136/82E6 : F8 00                           ldi     0
+     137/82E8 : 5B                              str     0Bh             ; try to overwrite it with 00
+     138/82E9 : 8C                              glo     0Ch
+     139/82EA : 52                              str     2               ; M(R2) = original byte (X = 2)
+     140/82EB : 0B                              ldn     0Bh
+     141/82EC : F7                              sm                      ; D = original - now
+     142/82ED : (MACRO)[24]                     call    CHK
+     142/82ED : D4                              sep     rCALL
+     142/82EE : 80 03                           db      (CHK>>8)&0FFh, CHK&0FFh
+     143/82F0 : 52 4F 4D 20 77 72 69 74         db      "ROM write ignored",13,10,0
+         82F8 : 65 20 69 67 6E 6F 72 65
+         8300 : 64 0D 0A 00            
+     144/8304 :                         
+     145/8304 : (MACRO)[25]                     call    PUTS
+     145/8304 : D4                              sep     rCALL
+     145/8305 : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
+     146/8307 : 46 41 49 4C 53 3D 00            db      "FAILS=",0
+ AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 6 - 12/21/26 11:51:49
 
 
-     147/82F1 :                         ; SETB: D = bank value; latches D2..D0 into the bank register (OUT 5).
-     148/82F1 :                         ;  R2 (X) points at a free byte; OUT increments it, hence the DEC.
-     149/82F1 : 52                      SETB:   str     2
-     150/82F2 : 65                              out     5
-     151/82F3 : 22                              dec     2
-     152/82F4 : (MACRO)[28]                     rtn
-     152/82F4 : D5                              sep     rRET
-     153/82F5 :                         
-     154/82F5 : 00                      FIXV:   db      0
-     155/82F6 : 00                      FAILS:  db      0
-     156/82F7 :                                 end
- AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 7 - 12/19/26 12:16:17
+     147/830E : F8 83                           ldi     FAILS>>8
+     148/8310 : BF                              phi     0Fh
+     149/8311 : F8 21                           ldi     FAILS&0FFh
+     150/8313 : AF                              plo     0Fh
+     151/8314 : 0F                              ldn     0Fh
+     152/8315 : (MACRO)[26]                     call    PHEX2
+     152/8315 : D4                              sep     rCALL
+     152/8316 : 00 16                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+     153/8318 : (MACRO)[27]                     call    CRLF
+     153/8318 : D4                              sep     rCALL
+     153/8319 : 00 1C                           db      (CRLF>>8)&0FFh, CRLF&0FFh
+     154/831B : (MACRO)[28]                     rtn
+     154/831B : D5                              sep     rRET
+     155/831C :                         
+     156/831C :                         ; SETB: D = bank value; latches D2..D0 into the bank register (OUT 5).
+     157/831C :                         ;  R2 (X) points at a free byte; OUT increments it, hence the DEC.
+     158/831C : 52                      SETB:   str     2
+     159/831D : 65                              out     5
+     160/831E : 22                              dec     2
+     161/831F : (MACRO)[29]                     rtn
+     161/831F : D5                              sep     rRET
+     162/8320 :                         
+     163/8320 : 00                      FIXV:   db      0
+     164/8321 : 00                      FAILS:  db      0
+     165/8322 :                                 end
+ AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 7 - 12/21/26 11:51:49
 
 
   Symbol Table (* = unused):
@@ -337,8 +351,8 @@
 *CASESENSITIVE :                  0 - |  CHK :                         8003 C |
  CHKF :                        8012 C |  CHKN :                        8025 C |
 *CONSTPI :     3.141592653589793239 - |  CRLF :                          1C - |
-*DATE :                  "12/19/26" - |  FAILS :                       82F6 C |
-*FALSE :                          0 - |  FIXV :                        82F5 C |
+*DATE :                  "12/21/26" - |  FAILS :                       8321 C |
+*FALSE :                          0 - |  FIXV :                        8320 C |
 *FLOATMAX :   1.18973149535725E4932 - | *HAS64 :                          1 - |
 *INTWIDTH :                      80 - | *LISTON :                         1 - |
 *MACEXP :                         7 - | *MOMCPU :                      1802 - |
@@ -347,15 +361,16 @@
  PUTS :                          19 - |  RCALL :                          4 - |
 *RELAXED :                        0 - | *RLNK :                           6 - |
  RRET :                           5 - | *RSP :                            2 - |
- SETB :                        82F1 C |  START :                       8028 C |
-*TIME :                  "12:16:17" - | *TRUE :                           1 - |
+ SETB :                        831C C |  START :                       8028 C |
+*TIME :                  "11:51:49" - | *TRUE :                           1 - |
 *VERSION :                     142F - |  WIN :                         4000 - |
- WINTOP :                      7FFF - |  XSEL :                        2000 - |
+ WINTOP :                      7FFF - |  XSEL :                        3800 - |
+ XSELTOP :                     3FFF - |
 
-     35 symbols
+     36 symbols
      20 unused symbols
 
- AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 8 - 12/19/26 12:16:17
+ AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 8 - 12/21/26 11:51:49
 
 
   Defined Macros:
@@ -365,7 +380,7 @@ CALL                                  | RTN
 
       2 macros
 
- AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 9 - 12/19/26 12:16:17
+ AS V1.42 Beta [Bld 306] - Source File banktest.asm - Page 9 - 12/21/26 11:51:49
 
 
   Code Pages:
@@ -377,8 +392,8 @@ STANDARD (0 changed characters)
 
 0.01 seconds assembly time
 
-    201 lines source file
-    257 lines incl. macro expansions
+    210 lines source file
+    268 lines incl. macro expansions
       2 passes
       0 errors
       0 warnings

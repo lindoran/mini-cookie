@@ -1,13 +1,20 @@
 ; ============================================================================
-;  MON8K - simple CDP1802 ROM monitor for the 8K ROM / 32K RAM machine
+;  MON8K - simple CDP1802 ROM monitor for the mini-cookie (14K ROM, 48K RAM)
 ;
-;  Memory map : ROM 0000-1FFF, RAM 4000-BFFF, everything else open bus
+;  Memory map : ROM 0000-37FF (14K EEPROM), 3800-3FFF /XSEL window (nothing
+;               fitted, open bus), RAM 4000-FFFF (chip B window 4000-7FFF,
+;               chip A 8000-FFFF).  See MEMORY-MAP.md.  This monitor itself is
+;               under 6K and uses 0000-164F; the rest of the ROM is free for
+;               BASIC (pad with FF, which is what an erased EEPROM reads).
+;               The monitor still only needs RAM 4000-BFFF.
 ;  Clock      : 4 MHz (all serial timing is derived from this by autobaud)
 ;  Serial     : bit-banged, Q = TXD, /EF3 = RXD, identical to the MemberCHIP
 ;               card (Q high = idle/mark, EF3 = 1 while the line is space)
-;  Assembler  : Macroassembler AS (asl), tested with V1.42 Beta [Bld 119]:
+;  Assembler  : Macroassembler AS (asl), tested with V1.42 Beta [Bld 306]:
 ;                 asl -L -cpu 1802 mon8k.asm
-;                 p2bin mon8k.p mon8k.bin -r 0x0000-0x1FFF -l 0xFF
+;                 p2bin mon8k.p mon8k.bin -r 0x0000-0x37FF -l 0xFF
+;               (the image is 14336 bytes; program it into a 16K or larger
+;               EEPROM at 0000, see MEMORY-MAP.md section 1.1)
 ;
 ;  First thing after reset: press ENTER once.  The monitor times the start
 ;  bit and the first data bit of that CR (2 bit times) to find the baud rate.

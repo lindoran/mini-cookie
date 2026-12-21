@@ -8,7 +8,8 @@
 
 WIN     equ     4000h           ; chip B window 4000-7FFF
 WINTOP  equ     7FFFh
-XSEL    equ     2000h           ; /XSEL page, nothing fitted: open bus
+XSEL    equ     3800h           ; /XSEL window 3800-3FFF (GAL #2 14K map), nothing fitted: open bus
+XSELTOP equ     3FFFh
 
         org     8000h
         lbr     START           ; entry point 8000
@@ -112,13 +113,21 @@ START:  ldi     FAILS>>8
         ldn     0Bh
         smi     0FFh
         call    CHK
-        db      "2000 reads FF (/XSEL, open bus)",13,10,0
+        db      "3800 reads FF (/XSEL, open bus)",13,10,0
         ldi     00h
         str     0Bh
         ldn     0Bh
         smi     0FFh
         call    CHK
-        db      "2000 write ignored",13,10,0
+        db      "3800 write ignored",13,10,0
+        ldi     XSELTOP>>8
+        phi     0Bh
+        ldi     XSELTOP&0FFh
+        plo     0Bh
+        ldn     0Bh
+        smi     0FFh
+        call    CHK
+        db      "3FFF reads FF (top of /XSEL)",13,10,0
         ldi     0
         phi     0Bh
         plo     0Bh             ; R11 = 0000 (ROM)

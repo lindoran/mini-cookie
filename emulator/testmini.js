@@ -61,7 +61,23 @@ function exec(m, code, data) {
   const m = machine({ map: 'mini' });
   m.poke(0x7FFF, 0xAA); exec(m, [0x65, 0x00], [1]); m.poke(0x8000, 0xBB); m.poke(0x7FFF, 0xCC);   // (exec put its code at 8000, so set 8000 afterwards)
   chk('7FFF (chip B) and 8000 (chip A) are separate chips', m.peek(0x8000) === 0xBB && m.peek(0x7FFF) === 0xCC && m.peekB(0, 0x3FFF) === 0xAA);
-  chk('poke refuses ROM and open bus, takes 4000-FFFF', !m.poke(0x1000, 1) && !m.poke(0x2000, 1) && m.poke(0x4000, 1) && m.poke(0xFFFF, 1));
+  chk('poke refuses ROM and open bus, takes 4000-FFFF', !m.poke(0x1000, 1) && !m.poke(0x3000, 1) && !m.poke(0x3800, 1) && m.poke(0x4000, 1) && m.poke(0xFFFF, 1));
+  // 14K ROM window (GAL #2 memmap2-14k.pld): ROM 0000-37FF, open bus 3800-3FFF. Marker bytes in a full 16K image prove where the edge is.
+  {
+    const img = new Uint8Array(16384).fill(0xFF); img[0] = 0x71; img[0x1FFF] = 0x1F; img[0x2000] = 0x20; img[0x36FF] = 0x36; img[0x37FF] = 0x37; img[0x3800] = 0x38; img[0x3FFF] = 0x3F;
+    const r = MC(img, () => {}, { map: 'mini' });
+    chk('ROM: 0000, 1FFF, 2000, 36FF and 37FF all read ROM (14K window)', [0x0000, 0x1FFF, 0x2000, 0x36FF, 0x37FF].map(a => r.peek(a)).join() === '113,31,32,54,55');
+    chk('3800 and 3FFF read FF: image bytes past 37FF are not selected (/XSEL, open bus)', r.peek(0x3800) === 0xFF && r.peek(0x3FFF) === 0xFF && r.romTop === 0x3800);
+    const w = MC(img, () => {}, { map: 'mini' });
+    // STR to 2000 / 37FF / 3800 / 3FFF with D = 00 must change nothing (ROM and /XSEL ignore writes)
+    for (const a of [0x2000, 0x37FF, 0x3800, 0x3FFF]) { w.c.r[1] = a; w.c.d = 0; w.c.r[0] = 0x8000; w.poke(0x8000, 0x51); w.c.r[0] = 0x8000; w.run(2); }
+    chk('writes to 2000, 37FF, 3800, 3FFF are ignored', w.peek(0x2000) === 0x20 && w.peek(0x37FF) === 0x37 && w.peek(0x3800) === 0xFF && w.peek(0x3FFF) === 0xFF);
+    const short = MC(new Uint8Array(8192).fill(0x55), () => {}, { map: 'mini' });
+    chk('short (8K) ROM image: rest of the 14K window reads FF like an erased EEPROM', short.peek(0x1FFF) === 0x55 && short.peek(0x2000) === 0xFF && short.peek(0x37FF) === 0xFF);
+    const real = MC(ROM, () => {}, { map: 'mini' });
+    chk('mon8k.bin fits the 14K window (<= 14336 bytes)', ROM.length <= 0x3800, ROM.length);
+    chk('mon8k.bin runs from 0000 (DIS = 71) and its padding reads FF up to 37FF', real.peek(0) === 0x71 && real.peek(0x1650) === 0xFF && real.peek(0x37FF) === 0xFF, real.peek(0));
+  }
 }
 
 // ---------------------------------------------------------------- 2. SD card protocol, bit by bit
@@ -176,7 +192,7 @@ if (!have('banktest.bin') || !have('sdtest.bin')) { chk('banktest.bin / sdtest.b
 else {
   const b = onCpu(__dirname + '/banktest.bin', '8000');
   const bl = b.text.split('\r\n').filter(l => /^(ok|FAIL) /.test(l));
-  chk('banktest: ' + bl.length + ' checks ran', bl.length === 13, b.text);
+  chk('banktest: ' + bl.length + ' checks ran', bl.length === 14, b.text);
   chk('banktest: no FAIL lines, FAILS=00', !/FAIL /.test(b.text) && /FAILS=00/.test(b.text), b.text);
 
   const lst = fs.readFileSync(__dirname + '/sdtest.lst', 'latin1'), A = n => sym(lst, n);
