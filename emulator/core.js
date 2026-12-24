@@ -119,35 +119,30 @@ function SDCard(o) {
   return api;
 }
 
-// opts.map: omitted = MemberCHIP card map (ROM 0000-7FFF, RAM 8000-FFFF, INP pages the ROM)
-//           'rom8k'  = 8K ROM at 0000-1FFF, 32K RAM at 4000-BFFF, all else open bus (FF), no I/O ports
-//           'mini'   = mini-cookie with GAL #2 (MEMORY-MAP.md, memmap2-14k.pld): ROM 0000-37FF (14K, EEPROM /CE),
+// opts.map: 'rom8k'  = 8K ROM at 0000-1FFF, 32K RAM at 4000-BFFF, all else open bus (FF), no I/O ports
+//           omitted or 'mini' = mini-cookie with GAL #2 (MEMORY-MAP.md, memmap2-14k.pld): ROM 0000-37FF (14K, EEPROM /CE),
 //                      3800-3FFF open bus (2K /XSEL window, nothing fitted: reads FF, writes ignored),
 //                      chip B 4000-7FFF (16K window, OUT 5 picks the page), chip A 8000-FFFF fixed,
 //                      OUT 5 = bank register, OUT 7 = SD port (CS/SCK/MOSI), EF1 = SD MISO.
 //                      opts.chipBKB: 32 (default) | 64 | 128, size of chip B; opts.sd: SDCard options.
 function MC(rom, out, opts) {
   opts = opts || {};
-  const k8 = opts.map === 'rom8k', mini = opts.map === 'mini';
+  const k8 = opts.map === 'rom8k', mini = !k8;
   const ROMTOP = 0x3800;                                 // mini: first address past the 14K ROM window (/ROMCE = 0000-37FF)
   const rm = new Uint8Array(65536); if (mini) rm.fill(0xFF);   // mini: an unprogrammed EEPROM reads FF
   rm.set(mini ? rom.slice(0, ROMTOP) : rom);          // mini: bytes past 37FF are never selected by the GAL
-  if (!k8 && !mini && rom.length === 32768) rm.set(rom, 32768);
   const ram = new Uint8Array(32768);                     // mini: chip A (8000-FFFF)
   const ramB = new Uint8Array(mini ? (opts.chipBKB || 32) * 1024 : 0);   // mini: chip B, banked into 4000-7FFF
   const bankMask = mini ? (ramB.length >> 14) - 1 : 0;
   let bank = 0;                                          // bank register B2..B0 (OUT 5), cleared by CLEAR
   const sd = mini ? SDCard(opts.sd) : null;
   const c = { r: new Uint16Array(16), d: 0, df: 0, p: 0, x: 0, t: 0, ie: 1, q: 0, idle: 0, ef: [0, 0, 0, 0], cycles: 0, ef3: 0 };
-  const ramBase = (k8 || mini) ? 0x4000 : 0x8000, ramEnd = k8 ? 0xBFFF : 0xFFFF;
+  const ramBase = 0x4000, ramEnd = k8 ? 0xBFFF : 0xFFFF;
   const bOff = a => ((bank & bankMask) << 14) | (a & 0x3FFF);   // chip B address lines: A13..A0 from the CPU, A14.. from B0..
   const rd = mini ? (a => a < ROMTOP ? rm[a] : a < 0x4000 ? 0xFF : a < 0x8000 ? ramB[bOff(a)] : ram[a - 0x8000])
-           : k8 ? (a => a < 0x2000 ? rm[a] : (a >= 0x4000 && a < 0xC000) ? ram[a - 0x4000] : 0xFF)
-                : (a => a < 0x8000 ? rm[a] : ram[a - 0x8000]);
+           : (a => a < 0x2000 ? rm[a] : (a >= 0x4000 && a < 0xC000) ? ram[a - 0x4000] : 0xFF);
   const wr = mini ? ((a, v) => { if (a >= 0x8000) ram[a - 0x8000] = v; else if (a >= 0x4000) ramB[bOff(a)] = v; })
-           : k8 ? ((a, v) => { if (a >= 0x4000 && a < 0xC000) ram[a - 0x4000] = v; })
-                : ((a, v) => { if (a >= 0x8000) ram[a - 0x8000] = v; });
-  const inp = (k8 || mini) ? (a => 0xFF) : (a => a < 0x8000 ? rm[0x8000 + a] : 0xFF);
+           : ((a, v) => { if (a >= 0x4000 && a < 0xC000) ram[a - 0x4000] = v; });
   // OUT n (mini only): the GAL latches D2..D0 of the byte at M(R(X)); INP 5 / INP 7 do nothing (bus not driven)
   const outp = (p, v) => { if (p === 5) bank = v & 7; else if (p === 7) sd.out(v); };
   const imm = () => { const a = c.r[c.p]; c.r[c.p] = a + 1; return rd(a); };
@@ -194,8 +189,8 @@ function MC(rom, out, opts) {
       case 5: wr(r[n], c.d); break;
       case 6:
         if (n === 0) r[c.x]++;
-        else if (n < 8) { const a = r[c.x]++; m = rd(a); if (mini) outp(n, m); /* other maps: OUT ignored */ }
-        else { m = inp(r[c.x]); wr(r[c.x], m); c.d = m; }
+        else if (n < 8) { const a = r[c.x]++; m = rd(a); if (mini) outp(n, m); /* rom8k: OUT ignored */ }
+        else { m = 0xFF; wr(r[c.x], m);   /* INP: no device drives the bus */ c.d = m; }
         break;
       case 7:
         switch (n) {
@@ -281,7 +276,7 @@ function MC(rom, out, opts) {
     }
   }
   const api = {
-    c, ram, ramB, sd, act, ramBase, ramEnd, romTop: mini ? ROMTOP : k8 ? 0x2000 : 0x8000,
+    c, ram, ramB, sd, act, ramBase, ramEnd, romTop: mini ? ROMTOP : 0x2000,
     poke(a, v) { if (a < ramBase || a > ramEnd) return false; if (mini) wr(a, v); else ram[a - ramBase] = v; return true; },
     get bank() { return bank; },
     peekB(page, off) { return ramB[((page & bankMask) << 14) | (off & 0x3FFF)]; },   // chip B page, whatever is mapped now

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>1802 mini-cookie Emulator: banked RAM and SD card</title>
+<meta name="claude:search" content="Browser emulator of a hand-wired RCA CDP1802 (COSMAC) board with 14K ROM at 0000-37FF, a 2K expansion window at 3800-3FFF, a second 32K RAM chip banked into 4000-7FFF by OUT 5, 32K RAM at 8000-FFFF and a bit-banged SPI SD card on OUT 7 and EF1. Runs the MON8K serial ROM monitor on an ANSI terminal: dump, examine, deposit, go, Intel HEX load. Load or create a raw SD image from the SD button.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f4f2;--fg:#1d1d1b;--bd:#c9c9c4;--btn:#fff;--ac:#0b6b3a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141414;--fg:#e8e8e4;--bd:#3a3a38;--btn:#222;--ac:#5fd08c}}
+:root[data-theme="dark"]{--bg:#141414;--fg:#e8e8e4;--bd:#3a3a38;--btn:#222;--ac:#5fd08c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;padding:10px}
+h1{font-size:16px;margin:0 0 8px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;align-items:center}
+button,select{font:inherit;color:var(--fg);background:var(--btn);border:1px solid var(--bd);border-radius:6px;padding:6px 10px}
+button.on{border-color:var(--ac);color:var(--ac)}
+#wrap{overflow:auto;max-width:100%;border:1px solid var(--bd);border-radius:6px;background:#000}
+canvas{display:block}
+#kb{position:fixed;left:-100px;top:0;width:10px;height:10px;opacity:0}
+small{display:block;margin-top:8px;opacity:.75}
+#asm,#sdp{position:fixed;inset:0;z-index:9;display:flex;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px);background:rgba(0,0,0,.55)}
+#asm[hidden],#sdp[hidden]{display:none}
+.pn{margin:auto;width:min(760px,100%);max-height:100%;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px}
+.pn textarea{width:100%;box-sizing:border-box;height:240px;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;color:var(--fg);background:var(--btn);border:1px solid var(--bd);border-radius:6px;padding:6px;white-space:pre;overflow:auto}
+#aOut,#sLog{margin:6px 0 0;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;max-height:200px}
+#aOut.err{color:#d33}
+.led{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--bd);margin:0 4px 0 8px;vertical-align:middle}
+#ltx.on{background:#f5a524;box-shadow:0 0 6px #f5a524}#lrx.on{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
+#lsd.on{background:#4aa8ff;box-shadow:0 0 6px #4aa8ff}#sInfo{margin:6px 0;white-space:pre-wrap}#bk{margin-left:8px;font:12px ui-monospace,Menlo,Consolas,monospace}
+</style></head><body>
+<h1>1802 mini-cookie: 14K ROM, banked 32K + fixed 32K RAM, SD port — MON8K</h1>
+<div class="bar">
+<button id="bReset">Reset</button><button id="bBrk">Break</button>
+<button id="bCaps" class="on">Caps</button><button id="bTurbo">Turbo</button>
+<select id="sBaud"><option>300</option><option>600</option><option>1200</option><option>2400</option><option selected>4800</option><option>9600</option></select>
+<button id="bHex">Load HEX</button><button id="bPaste">Paste</button><button id="bAsm">Assembler</button><button id="bSd">SD</button><span><span class="led" id="ltx"></span>TX<span class="led" id="lrx"></span>RX<span class="led" id="lsd"></span>SD</span><span id="bk">bank 0</span><input type="file" id="fHex" accept=".hex,.ihx,.h86,.txt,text/plain" hidden>
+</div>
+<div id="st" role="status" style="margin:0 0 8px;min-height:1.4em"></div>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<div class="bar" style="margin-top:8px"><button data-k="13">Enter</button><button data-k="27">Esc</button><button data-k="3">Ctrl-C</button><button data-k="8">Bksp</button><button id="bKey">Keyboard</button></div>
+<small>Click the terminal and press Enter to start. 4 MHz clock assumed. Reset keeps RAM. At 4 MHz, 300 baud gives garbage. Memory: ROM 0000-37FF (14K), 3800-3FFF reads FF (expansion window, nothing fitted), RAM 4000-FFFF. OUT 5 picks which half of chip B shows at 4000-7FFF; 8000-FFFF never banks. OUT 7 / EF1 drive the SD card: use the SD button to load or create a raw image.</small>
+<div id="asm" hidden><div class="pn">
+<div class="bar"><b>1802 assembler</b><button id="aNew">New</button><button id="aOpen">Load</button><button id="aSave">Save</button><input type="file" id="aFile" accept=".asm,.s,.a18,.txt,text/plain" hidden><button id="aGo">Assemble</button><button id="aLoad" disabled>To RAM</button><button id="aCopy" disabled>Copy HEX</button><button id="aX">Close</button></div>
+<textarea id="aSrc" spellcheck="false" autocapitalize="off" autocorrect="off">        ORG 4000h
+; Demo for the MON8K monitor: print a string through the monitor's PUTS
+; service (SCRT call to vector 0019h, string follows the DW) and return.
+; Assemble, Load into RAM, then type  G 4000  at the monitor prompt.
+        SEP R4
+        DW  0019h
+        DB  "HELLO FROM RAM AT 4000",13,10,0
+        SEP R5
+</textarea>
+<pre id="aOut">Assemble to see the listing. Origin defaults to 4000h. Directives: ORG, DB, DW, DS, EQU. Numbers: 12, 0Ch, $0C, 0x0C, 'A'. HIGH(x), LOW(x). Registers R0-RF.</pre>
+</div></div>
+<div id="sdp" hidden><div class="pn">
+<div class="bar"><b>SD card</b><button id="sNew">New blank</button><select id="sSize"><option value="1">1 MB</option><option value="8" selected>8 MB</option><option value="32">32 MB</option></select><button id="sOpen">Load image</button><button id="sSave">Save image</button><button id="sEj">Eject</button><select id="sType"><option value="1">SDHC</option><option value="0">SDSC</option></select><input type="file" id="sFile" hidden><button id="sX">Close</button></div>
+<div id="sInfo"></div>
+<pre id="sLog"></pre>
+</div></div>
+<input id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+<script>
+/*CORE*/
+const ROM=Uint8Array.from(atob("/*ROM*/"),c=>c.charCodeAt(0));
+const CP=[0xC7,0xFC,0xE9,0xE2,0xE4,0xE0,0xE5,0xE7,0xEA,0xEB,0xE8,0xEF,0xEE,0xEC,0xC4,0xC5,0xC9,0xE6,0xC6,0xF4,0xF6,0xF2,0xFB,0xF9,0xFF,0xD6,0xDC,0xA2,0xA3,0xA5,0x20A7,0x192,0xE1,0xED,0xF3,0xFA,0xF1,0xD1,0xAA,0xBA,0xBF,0x2310,0xAC,0xBD,0xBC,0xA1,0xAB,0xBB,0x2591,0x2592,0x2593,0x2502,0x2524,0x2561,0x2562,0x2556,0x2555,0x2563,0x2551,0x2557,0x255D,0x255C,0x255B,0x2510,0x2514,0x2534,0x252C,0x251C,0x2500,0x253C,0x255E,0x255F,0x255A,0x2554,0x2569,0x2566,0x2560,0x2550,0x256C,0x2567,0x2568,0x2564,0x2565,0x2559,0x2558,0x2552,0x2553,0x256B,0x256A,0x2518,0x250C,0x2588,0x2584,0x258C,0x2590,0x2580,0x3B1,0xDF,0x393,0x3C0,0x3A3,0x3C3,0xB5,0x3C4,0x3A6,0x398,0x3A9,0x3B4,0x221E,0x3C6,0x3B5,0x2229,0x2261,0xB1,0x2265,0x2264,0x2320,0x2321,0xF7,0x2248,0xB0,0x2219,0xB7,0x221A,0x207F,0xB2,0x25A0,0xA0];
+const COLS=80,ROWS=25,CW=9,CH=16;
+const PAL=["#000","#a00","#0a0","#a50","#00a","#a0a","#0aa","#aaa","#555","#f55","#5f5","#ff5","#55f","#f5f","#5ff","#fff"];
+const cv=document.getElementById("cv"),g=cv.getContext("2d"),dpr=Math.min(window.devicePixelRatio||1,2);
+cv.width=COLS*CW*dpr;cv.height=ROWS*CH*dpr;cv.style.width=COLS*CW+"px";cv.style.height=ROWS*CH+"px";
+const cells=[];let cx=0,cy=0,fg=7,bg=0,bold=0,blink=0,rev=0,sv=[0,0],st=0,pa="",dirty=true,saved=null;
+function blank(){return{c:32,f:7,b:0,k:0}}
+for(let i=0;i<COLS*ROWS;i++)cells.push(blank());
+function cur(){return{c:32,f:fg,b:bg,k:0}}
+function scroll(){cells.splice(0,COLS);for(let i=0;i<COLS;i++)cells.push(cur())}
+function lf(){cx=0;if(++cy>=ROWS){cy=ROWS-1;scroll()}}
+function put(u){if(cx>=COLS)lf();const e=cells[cy*COLS+cx];e.c=u;e.f=rev?bg:(bold&&fg<8?fg+8:fg);e.b=rev?fg:bg;e.k=blink;cx++}
+function csi(f,p){const a=p.replace("?","").split(";").map(x=>parseInt(x)||0),n=a[0]||1;
+ if(f=="A")cy=Math.max(0,cy-n);else if(f=="B")cy=Math.min(ROWS-1,cy+n);else if(f=="C")cx=Math.min(COLS-1,cx+n);else if(f=="D")cx=Math.max(0,cx-n);
+ else if(f=="H"||f=="f"){cy=Math.min(ROWS-1,(a[0]||1)-1);cx=Math.min(COLS-1,(a[1]||1)-1)}
+ else if(f=="J"){const m=a[0];for(let i=0;i<COLS*ROWS;i++){const r=i/COLS|0,k=r*COLS+(i%COLS);if(m==2||(m==0&&(r>cy||(r==cy&&i%COLS>=cx)))||(m==1&&(r<cy||(r==cy&&i%COLS<=cx))))cells[k]=cur()}if(m==2){cx=0;cy=0}}
+ else if(f=="K"){const m=a[0];for(let x=0;x<COLS;x++)if(m==2||(m==0&&x>=cx)||(m==1&&x<=cx))cells[cy*COLS+x]=cur()}
+ else if(f=="s")sv=[cx,cy];else if(f=="u"){cx=sv[0];cy=sv[1]}
+ else if(f=="m"){for(const v of(p===""?[0]:a)){if(v==0){fg=7;bg=0;bold=0;blink=0;rev=0}else if(v==1)bold=1;else if(v==5)blink=1;else if(v==7)rev=1;else if(v==22)bold=0;else if(v==25)blink=0;else if(v==27)rev=0;
+ else if(v>=30&&v<=37)fg=v-30;else if(v>=40&&v<=47)bg=v-40;else if(v>=90&&v<=97)fg=v-82;else if(v>=100&&v<=107)bg=v-92;else if(v==39)fg=7;else if(v==49)bg=0}}
+}
+function term(b){dirty=true;
+ if(st==1){if(b==91){st=2;pa=""}else st=0;return}
+ if(st==2){if(b>=0x40&&b<=0x7E){csi(String.fromCharCode(b),pa);st=0}else pa+=String.fromCharCode(b);return}
+ if(b==27)st=1;else if(b==13)cx=0;else if(b==10)lf();else if(b==8)cx=Math.max(0,cx-1);else if(b==9)cx=Math.min(COLS-1,(cx+8)&~7);
+ else if(b>=32&&b<127)put(b);else if(b>=128)put(CP[b-128]);
+}
+const mc=MC(ROM,term,{map:'mini'});mc.setUpper(true);
+let turbo=false,last=performance.now();
+function loop(now){
+ if(!mc.pending())mc.setForce(1);
+ const dt=Math.min(now-last,50);last=now;
+ if(turbo){const t0=performance.now();while(performance.now()-t0<12){mc.run(40000);if(mc.waiting())break}}
+ else mc.run(dt/1000*mc.hz/8);
+ draw(now);leds(now);requestAnimationFrame(loop)}
+function draw(now){if(!dirty&&!cells.some(e=>e.k))return;dirty=false;const bl=(now/500|0)&1;
+ g.setTransform(dpr,0,0,dpr,0,0);g.font="15px 'Courier New',monospace";g.textBaseline="top";
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const e=cells[y*COLS+x],px=x*CW,py=y*CH;
+  g.fillStyle=PAL[e.b];g.fillRect(px,py,CW,CH);if(e.k&&bl)continue;g.fillStyle=PAL[e.f];const u=e.c;
+  if(u==0x2588)g.fillRect(px,py,CW,CH);else if(u==0x2584)g.fillRect(px,py+CH/2,CW,CH/2);else if(u==0x2580)g.fillRect(px,py,CW,CH/2);
+  else if(u==0x258C)g.fillRect(px,py,CW/2,CH);else if(u==0x2590)g.fillRect(px+CW/2,py,CW/2,CH);
+  else if(u>=0x2591&&u<=0x2593){g.globalAlpha=(u-0x2590)*.25;g.fillRect(px,py,CW,CH);g.globalAlpha=1}
+  else if(u!=32)g.fillText(String.fromCharCode(u),px,py+1)}
+ if((now/500|0)&1){const x=Math.min(cx,COLS-1);g.fillStyle="#fff";g.globalAlpha=.6;g.fillRect(x*CW,cy*CH+CH-3,CW,2);g.globalAlpha=1}
+ else dirty=true}
+const $=id=>document.getElementById(id),kb=$("kb");
+function send(s){for(const ch of s)mc.key(ch.charCodeAt(0)&255)}
+document.addEventListener("keydown",e=>{if(!$("asm").hidden||!$("sdp").hidden)return;if(e.metaKey||e.altKey||(e.ctrlKey&&e.key.toLowerCase()=="v"))return;let k=null;
+ if(e.key=="Enter")k=13;else if(e.key=="Backspace")k=8;else if(e.key=="Escape")k=27;else if(e.key=="Tab")k=9;
+ else if(e.ctrlKey&&e.key.length==1&&/[a-z]/i.test(e.key))k=e.key.toUpperCase().charCodeAt(0)-64;
+ else if(!e.ctrlKey&&e.key.length==1&&e.key.charCodeAt(0)<256)k=e.key.charCodeAt(0);
+ if(k!=null){mc.key(k);e.preventDefault()}});
+kb.addEventListener("input",e=>{if(e.data)send(e.data);else if(e.inputType=="deleteContentBackward")mc.key(8);else if(e.inputType=="insertLineBreak")mc.key(13);kb.value=""});
+$("wrap").addEventListener("click",()=>kb.focus());$("bKey").onclick=()=>kb.focus();
+document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>mc.key(+b.dataset.k));
+$("bReset").onclick=()=>{mc.reset();term(13);term(10);"[reset]".split("").forEach(c=>term(c.charCodeAt(0)));term(13);term(10)};
+function pasteText(s){s=s.replace(/\r\n|\n/g,"\r");if(!s)return;mc.setForce(10);send(s);$("st").textContent="Pasted "+s.length+" characters, sent as typed input."}
+document.addEventListener("paste",e=>{if(!$("asm").hidden||!$("sdp").hidden)return;const s=e.clipboardData&&e.clipboardData.getData("text");if(s!=null){e.preventDefault();pasteText(s)}});
+$("bPaste").onclick=async()=>{try{pasteText(await navigator.clipboard.readText())}catch(_){$("st").textContent="Clipboard access blocked here. Use Ctrl/Cmd+V instead."}};
+let hexOut="",asmMem=null;
+function putMap(map){let n=0,skip=0,lo=1e9,hi=-1;for(const[a,v]of map){if(!mc.poke(a,v)){skip++;continue}n++;if(a<lo)lo=a;if(a>hi)hi=a}
+ const h=x=>x.toString(16).toUpperCase().padStart(4,"0");
+ return(n?"Loaded "+n+" bytes into RAM, "+h(lo)+"-"+h(hi)+".":"Nothing loaded.")+(skip?" Skipped "+skip+" bytes outside RAM (4000-FFFF).":"")}
+$("bAsm").onclick=()=>{$("asm").hidden=false;$("aSrc").focus()};
+const SK="mc1802-8k.asm";let asmName="program.txt",clean="",newArm=0;
+try{const v=localStorage.getItem(SK);if(v)$("aSrc").value=v}catch(_){}
+clean=$("aSrc").value;
+const aMsg=s=>{const o=$("aOut");o.className="";o.textContent=s};
+$("aSrc").addEventListener("input",()=>{try{localStorage.setItem(SK,$("aSrc").value)}catch(_){}});
+$("aNew").onclick=()=>{const b=$("aNew"),dirty=$("aSrc").value!==clean;
+ if(dirty&&!newArm){newArm=1;b.textContent="Discard?";setTimeout(()=>{newArm=0;b.textContent="New"},3000);return}
+ newArm=0;b.textContent="New";$("aSrc").value="        ORG 4000h\n";clean=$("aSrc").value;asmName="program.txt";asmMem=null;hexOut="";
+ $("aLoad").disabled=$("aCopy").disabled=true;try{localStorage.setItem(SK,clean)}catch(_){}aMsg("New file. Save keeps your source; it is also kept in this browser automatically.")};
+$("aOpen").onclick=()=>$("aFile").click();
+$("aFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ $("aSrc").value=await f.text();clean=$("aSrc").value;asmName=f.name.replace(/\.[^.]*$/,"")+".txt";
+ try{localStorage.setItem(SK,clean)}catch(_){}aMsg("Loaded "+f.name+" ("+f.size+" bytes). Press Assemble.")};
+$("aSave").onclick=async()=>{const data=$("aSrc").value;if(!data.trim()){aMsg("Nothing to save.");return}
+ let d=null;try{if(window.claude&&claude.use)d=await claude.use("downloads")}catch(_){}
+ try{
+  if(d){await d.save({filename:asmName,data});clean=data;aMsg("Saved "+asmName+". The page can only write .txt; rename it to .asm if you like.")}
+  else if(!window.claude){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"text/plain"}));a.download=asmName.replace(/\.txt$/,".asm");a.click();clean=data;aMsg("Saved "+a.download+".")}
+  else aMsg("Saving files isn't available in this view. Select the source text and copy it instead.")
+ }catch(err){aMsg(err&&err.code=="declined"?"Save cancelled.":"Save failed: "+((err&&err.message)||err))}};
+$("aX").onclick=()=>{$("asm").hidden=true};
+$("aGo").onclick=()=>{const r=assemble($("aSrc").value,0x4000),o=$("aOut"),ok=!r.errs.length&&r.mem.size>0;
+ o.className=ok?"":"err";asmMem=ok?r.mem:null;hexOut=ok?toHex(r.mem):"";
+ o.textContent=(ok?r.mem.size+" bytes assembled.\n\n"+r.list.join("\n"):r.errs.join("\n")||"Nothing to assemble.");
+ $("aLoad").disabled=$("aCopy").disabled=!ok};
+$("aLoad").onclick=()=>{const m=putMap(asmMem);$("st").textContent=m;$("aOut").textContent=m+"\n\n"+$("aOut").textContent.replace(/^[^\n]*\n\n/,"")};
+$("aCopy").onclick=async()=>{try{await navigator.clipboard.writeText(hexOut);$("aOut").textContent="HEX copied.\n\n"+hexOut}catch(_){$("aOut").textContent="Clipboard blocked here. Select and copy the HEX below.\n\n"+hexOut}};
+let a0={tx:0,rx:0},lit={tx:0,rx:0};
+function leds(now){bk.textContent="bank "+mc.bank;if(sd.selected)lsdT=now+90;$("lsd").classList.toggle("on",now<lsdT);for(const k of["tx","rx"]){if(mc.act[k]!==a0[k]){a0[k]=mc.act[k];lit[k]=now+90}$("l"+k).classList.toggle("on",now<lit[k])}}
+$("bHex").onclick=()=>$("fHex").click();
+$("fHex").onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value="";
+ const r=parseHex(await f.text());let n=0,skip=0,lo=1e9,hi=-1;
+ for(const[a,v]of r.data){if(!mc.poke(a,v)){skip++;continue}n++;if(a<lo)lo=a;if(a>hi)hi=a}
+ const h=x=>x.toString(16).toUpperCase().padStart(4,"0");
+ $("st").textContent=(n?"Loaded "+n+" bytes into RAM, "+h(lo)+"-"+h(hi)+".":"Nothing loaded.")+(skip?" Skipped "+skip+" bytes outside RAM (4000-FFFF).":"")+(r.errors.length?" "+r.errors.length+" bad record(s), first: "+r.errors[0]+".":"")};
+const sd=mc.sd,bk=$("bk");let lsdT=0,sdName="",sdSaved=0,sdNote="";
+function sdDraw(){const n=sd.blocks,mb=n*512/1048576,s=sd.st;
+ $("sInfo").textContent=(sdNote?sdNote+"\n":"")+(sd.present?"Card: "+sdName+", "+n+" blocks ("+(mb<10?mb.toFixed(2):mb.toFixed(0))+" MB), "+(sd.cfg.sdhc?"SDHC, block addressing":"SDSC, byte addressing")+".\nCommands "+s.cmds+", block reads "+s.reads+", block writes "+s.writes+", warnings "+s.warns+(s.writes>sdSaved?". Writes since the last load or save are lost on reload unless you press Save image.":"."):"No card. MISO reads high (pull-up), so software sees FF and times out.");
+ $("sLog").textContent=sd.log.slice(-14).join("\n");$("sType").value=sd.cfg.sdhc?"1":"0"}
+function sdIns(buf,name){try{sd.insert(buf);sdName=name;sdSaved=sd.st.writes;sdNote="Inserted "+name+"."}catch(e){sdNote=e.message}sdDraw()}
+$("bSd").onclick=()=>{$("sdp").hidden=false;sdDraw()};$("sX").onclick=()=>{$("sdp").hidden=true};
+setInterval(()=>{if(!$("sdp").hidden)sdDraw()},400);
+$("sNew").onclick=()=>sdIns(new Uint8Array(+$("sSize").value*1048576),"blank "+$("sSize").value+" MB");
+$("sOpen").onclick=()=>$("sFile").click();
+$("sFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;sdIns(new Uint8Array(await f.arrayBuffer()),f.name)};
+$("sEj").onclick=()=>{sd.eject();sdName="";sdNote="Card ejected.";sdDraw()};
+$("sType").onchange=e=>{sd.setType(e.target.value=="1");sdNote="Card type changed and the card was power-cycled: software has to run its init again.";sdDraw()};
+$("sSave").onclick=async()=>{if(!sd.present){sdNote="No card to save.";sdDraw();return}
+ const data=sd.image,nm=(sdName||"card").replace(/\.[^.]*$/,"")+".img";let d=null;try{if(window.claude&&claude.use)d=await claude.use("downloads")}catch(_){}
+ try{if(d){await d.save({filename:nm,data});sdSaved=sd.st.writes;sdNote="Saved "+nm+"."}
+  else if(!window.claude){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/octet-stream"}));a.download=nm;a.click();sdSaved=sd.st.writes;sdNote="Saved "+nm+"."}
+  else sdNote="Saving files isn't available in this view."}catch(err){sdNote=err&&err.code=="declined"?"Save cancelled.":"Save failed: "+((err&&err.message)||err)}sdDraw()};
+$("bBrk").onclick=()=>mc.brk();
+$("bCaps").onclick=e=>{const o=e.target.classList.toggle("on");mc.setUpper(o)};
+$("bTurbo").onclick=e=>{turbo=e.target.classList.toggle("on")};
+$("sBaud").onchange=e=>mc.setBaud(+e.target.value);
+const msg="[MON8K: press Enter once so the ROM can measure the baud rate]\r\n";for(const c of msg)term(c.charCodeAt(0));
+requestAnimationFrame(loop);
+</script></body></html>

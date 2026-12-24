@@ -68,8 +68,8 @@ B1/B2 wired (banks then no longer alias). Code that switches banks must run from
 Reset (the page's Reset button, `reset()` in the API) clears the bank register and sets the SD port to CS deasserted,
 SCK low, MOSI high. RAM and the card's own state are kept. `EF1` is the card's MISO: `B1` branches when MISO is 1.
 
-The older maps are still in `core.js`: `map: 'rom8k'` (8 KiB ROM, one 32 KiB RAM chip at `4000–BFFF`, no ports) and the
-MemberCHIP card map (no `map` option). Unmapped memory on those reads `FF`; writes outside RAM are ignored.
+The older 8K map is still in `core.js` as `map: 'rom8k'` (8 KiB ROM, one 32 KiB RAM chip at `4000–BFFF`, no ports).
+Unmapped memory reads `FF`; writes outside RAM are ignored.
 
 The monitor ROM is loaded at address `0000`. `mon8k.bin` is a 14,336 byte image (`0000–37FF`, padded with `FF`); a shorter image is accepted and the rest of the 14 KiB reads `FF`, and bytes past `37FF` in a longer one are ignored, since the GAL never selects the ROM there.
 
@@ -529,16 +529,8 @@ p2bin sdtest.p sdtest.bin -l 0x00
 
 They are loaded at `8000`; start them with `G 8000` (`sdtest` also has `G 8003`, a single block read).
 
-The included `build.py` is a helper for generating the HTML pages from `tpl.html`, which is not in this repository. The
-SD panel, indicators and the `mini` map were added to the 8K page as patches in `build.py`; the shipped `mc1802-8k.html`
-was produced by running those patches against a `tpl.html` reconstructed from the previous shipped page (the
-reconstruction first rebuilt the previous page byte for byte). Run `build.py` with your own `tpl.html` and it should give
-the same page.
-
-For the 14 KiB ROM change, `mc1802-8k.html` was patched in place instead (its embedded `core.js` and ROM image were
-replaced with the current ones and the three on-page texts that quote the map were edited; `build.py` carries the same
-text changes). The embedded ROM and core were byte-checked against `mon8k.bin` and `core.js`; the page itself has not
-been opened in a browser.
+`build.py` rebuilds `mc1802-8k.html` from `tpl.html` (the page), `core.js`, `asm.js` and `mon8k.bin`. Run it after
+changing any of them.
 
 ## Limitations
 

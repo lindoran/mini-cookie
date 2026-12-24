@@ -8,8 +8,8 @@
 ;               BASIC (pad with FF, which is what an erased EEPROM reads).
 ;               The monitor still only needs RAM 4000-BFFF.
 ;  Clock      : 4 MHz (all serial timing is derived from this by autobaud)
-;  Serial     : bit-banged, Q = TXD, /EF3 = RXD, identical to the MemberCHIP
-;               card (Q high = idle/mark, EF3 = 1 while the line is space)
+;  Serial     : bit-banged, Q = TXD, /EF3 = RXD
+;               (Q high = idle/mark, EF3 = 1 while the line is space)
 ;  Assembler  : Macroassembler AS (asl), tested with V1.42 Beta [Bld 306]:
 ;                 asl -L -cpu 1802 mon8k.asm
 ;                 p2bin mon8k.p mon8k.bin -r 0x0000-0x37FF -l 0xFF

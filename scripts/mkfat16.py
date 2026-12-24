@@ -173,6 +173,8 @@ def directory_entry(name11, data_size, cluster, attr, now):
     struct.pack_into("<H", entry, 14, dos_time)
     struct.pack_into("<H", entry, 16, dos_date)
     struct.pack_into("<H", entry, 18, dos_date)
+    struct.pack_into("<H", entry, 22, dos_time)
+    struct.pack_into("<H", entry, 24, dos_date)
     struct.pack_into("<H", entry, 26, cluster)
     struct.pack_into("<I", entry, 28, data_size)
     return entry
@@ -291,16 +293,10 @@ def main():
 
     spc = args.spc
     if spc is None:
-        if args.size_mib <= 16:
-            spc = 1
-        elif args.size_mib <= 128:
-            spc = 2
-        elif args.size_mib <= 256:
-            spc = 4
-        elif args.size_mib <= 512:
-            spc = 8
-        else:
-            spc = 16
+        # 1 sector up to 16 MiB, then the smallest size that stays within FAT16's cluster limit
+        spc = 1 if args.size_mib <= 16 else 2
+        while args.size_mib * 2048 // spc > 65524:
+            spc *= 2
 
     try:
         file_count, image = build_image(args.output, args.size_mib, spc, args.root_entries,
