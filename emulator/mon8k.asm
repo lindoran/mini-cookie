@@ -990,5 +990,6 @@ LABORT: call    PUTS
         include "sdrom.inc"
         include "fat16.inc"
         include "fpmath.inc"
+        include "fs.inc"
 
         end

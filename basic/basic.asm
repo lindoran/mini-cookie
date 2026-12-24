@@ -1,0 +1,2308 @@
+; ============================================================================
+;  basic.asm - BASIC for the mini-cookie 1802, v0 (RAM image, loaded as .hex at 4000)
+;
+;  Language and number format follow SE BASIC 4 (Microsoft style, 40 bit floats in the
+;  extended Microsoft Binary Format).  This is a new compact interpreter, not a line
+;  by line transcode of the Z80 source (see BASIC-PORT.md for why).
+;
+;    asl -L -cpu 1802 basic.asm ; p2bin basic.p basic.bin -l 0 ; p2hex basic.p basic.hex -F Intel
+;    From the monitor:  L (paste basic.hex)   then   G 4000
+;
+;  Memory (see BASIC-PORT.md): code 4000-5FFF, program 6000-A7EF, variables A800-AD95,
+;  control stack B000-B3FF, expression stack B400-B5FF, CPU stack B600-B7FF (top B7FF),
+;  BASIC state B800-B8FF, line buffers B900-B9FF.  FP work area BD40 and the SD
+;  workspace BB00-BD3F belong to the monitor.
+;
+;  Registers: R2 stack/X, R3 PC, R4 R5 R6 SCRT, R7 = BASIC text pointer (never
+;  touched by the monitor or FP routines).  Everything else is scratch across calls.
+; ============================================================================
+        include "defs.inc"
+
+V_FSMOUNT equ    1700h
+V_FSOPEN equ    1703h
+V_FSGETC equ    1706h
+V_FSPUTC equ    1709h
+V_FSREAD equ    170Ch
+V_FSWRITE equ   170Fh
+V_FSCLOSE equ   1712h
+V_FSDELETE equ  1715h
+V_FSDIRF equ    1718h
+V_FSDIRN equ    171Bh
+V_FSNAME equ    171Eh
+FS_NB   equ     0B437h          ; the ROM's 11 byte file name buffer (fs.inc)
+DBUF    equ     0BA00h          ; directory entry / file name scratch
+FNB     equ     0BA20h          ; 16 byte file name text
+STKTOP  equ     0B7FFh
+PROG    equ     6000h
+PROGLIM equ     0A700h          ; a new record must end below this
+VARS    equ     0A800h
+NVARS   equ     26*11           ; A..Z, A0..A9 -> 286 variables, 5 bytes each
+CSTK    equ     0AE00h          ; AE00-AFFF; B000-B5FF belongs to the ROM file layer (fs.inc)
+ESTK    equ     0B500h
+BS      equ     0B840h
+PEND    equ     BS+00h          ; 2 address of the end marker record (FF FF)
+CURL    equ     BS+02h          ; 2 current line record (0 = immediate mode)
+CSP     equ     BS+04h          ; 2 control stack pointer
+ESPV    equ     BS+06h          ; 2 expression stack pointer
+LINENO  equ     BS+08h          ; 2
+VADR    equ     BS+0Bh          ; 2 address of the variable being assigned / FOR variable
+TMPW    equ     BS+0Dh          ; 2
+COL     equ     BS+0Fh
+EPTR    equ     BS+10h          ; 2 control stack entry in use
+PFLAG   equ     BS+12h
+LIMF    equ     BS+13h          ; 5 FOR limit   (LIMF and STEPF must stay adjacent)
+STEPF   equ     BS+18h          ; 5 FOR step
+SAVR7   equ     BS+1Eh          ; 2
+VADR2   equ     BS+20h          ; 2
+LSTLO   equ     BS+22h          ; 2 LIST range
+LSTHI   equ     BS+24h          ; 2
+NEGF    equ     BS+26h
+LNLEN   equ     BS+28h
+LENV    equ     BS+2Ah
+RELM    equ     BS+2Bh
+POWN    equ     BS+2Ch
+OUTMODE equ    BS+2Eh          ; 0 = serial, 1 = file channel 1 (SAVE)
+FERRV   equ     BS+2Fh          ; first file error while saving
+TOKV    equ     BS+2Dh
+TRAMP   equ     BS+30h          ; 3 bytes of RAM code: LBR target
+IBUF    equ     0B900h
+TBUF    equ     0B980h
+
+; tokens
+T_END   equ     80h
+T_FOR   equ     81h
+T_NEXT  equ     82h
+T_INPUT equ     83h
+T_LET   equ     84h
+T_IF    equ     85h
+T_THEN  equ     86h
+T_GOTO  equ     87h
+T_GOSUB equ     88h
+T_RETURN equ    89h
+T_PRINT equ     8Ah
+T_REM   equ     8Bh
+T_STOP  equ     8Ch
+T_LIST  equ     8Dh
+T_RUN   equ     8Eh
+T_NEW   equ     8Fh
+T_POKE  equ     90h
+T_BYE   equ     91h
+T_TO    equ     92h
+T_STEP  equ     93h
+T_AND   equ     94h
+T_OR    equ     95h
+T_NOT   equ     96h
+T_PEEK  equ     97h
+T_ABS   equ     98h
+T_INT   equ     99h
+T_SGN   equ     9Ah
+T_LOAD  equ     9Bh
+T_SAVE  equ     9Ch
+T_FILES equ     9Dh
+T_KILL  equ     9Eh
+T_BLOAD equ     9Fh
+T_BSAVE equ     0A0h
+NTOK    equ     33
+
+lw      macro   dst,addr
+        ldp     r8,addr
+        lda     r8
+        phi     dst
+        ldn     r8
+        plo     dst
+        endm
+sw      macro   src,addr
+        ldp     r8,addr
+        ghi     src
+        str     r8
+        inc     r8
+        glo     src
+        str     r8
+        endm
+
+        org     4000h
+        lbr     START
+
+        include "bfp.inc"
+
+; ---- output ---------------------------------------------------------------------------
+;  OUTC preserves everything except D, R8, R9 (FOUT relies on that).
+OUTC:   plo     r8
+        ldp     r9,OUTMODE
+        ldn     r9
+        lbnz    OFILE
+        glo     r8
+        call    V_PUTC
+        glo     r8
+        xri     CR
+        lbz     OC1
+        glo     r8
+        xri     LF
+        lbz     OCX             ; LF leaves the column alone
+        ldp     r8,COL
+        ldn     r8
+        adi     1
+        str     r8
+        rtn
+OC1:    ldp     r8,COL
+        ldi     0
+        str     r8
+OCX:    rtn
+OFILE:  ghi     ra              ; SAVE: the character goes to channel 1.  The ROM file
+        stxd                    ; calls clobber R8-RD and RF, so save what callers hold.
+        glo     ra
+        stxd
+        ghi     rb
+        stxd
+        glo     rb
+        stxd
+        ghi     rc
+        stxd
+        glo     rc
+        stxd
+        ghi     rd
+        stxd
+        glo     rd
+        stxd
+        ghi     rf
+        stxd
+        glo     rf
+        stxd
+        ldi     1
+        plo     ra
+        glo     r8
+        call    V_FSPUTC
+        plo     r8              ; error code (0 = ok)
+        irx
+        ldx
+        plo     rf
+        irx
+        ldx
+        phi     rf
+        irx
+        ldx
+        plo     rd
+        irx
+        ldx
+        phi     rd
+        irx
+        ldx
+        plo     rc
+        irx
+        ldx
+        phi     rc
+        irx
+        ldx
+        plo     rb
+        irx
+        ldx
+        phi     rb
+        irx
+        ldx
+        plo     ra
+        irx
+        ldx
+        phi     ra
+        glo     r8
+        lbz     OCX
+        ldp     r9,FERRV        ; remember the first error
+        ldn     r9
+        lbnz    OCX
+        glo     r8
+        str     r9
+        rtn
+
+NEWLN:  ldi     CR
+        call    OUTC
+        ldi     LF
+        lbr     OUTC
+PUTOK:  ldp     r8,COL
+        ldn     r8
+        lbz     PK1
+        call    NEWLN
+PK1:    call    V_PUTS
+        db      "OK",CR,LF,0
+        ldp     r8,COL
+        ldi     0
+        str     r8
+        rtn
+
+; PRTW: print the unsigned 16 bit value in RF
+PRTW:   ldp     ra,N32
+        ldi     0
+        str     ra
+        inc     ra
+        str     ra
+        inc     ra
+        ghi     rf
+        str     ra
+        inc     ra
+        glo     rf
+        str     ra
+PRTN:   ldi     0
+        plo     rb              ; digit count
+PW1:    call    DIV10
+        adi     '0'
+        stxd
+        inc     rb
+        ldp     ra,N32
+        ldn     ra
+        inc     ra
+        str     rsp
+        ldn     ra
+        or
+        inc     ra
+        str     rsp
+        ldn     ra
+        or
+        inc     ra
+        str     rsp
+        ldn     ra
+        or
+        lbnz    PW1
+PW2:    irx
+        ldx
+        call    OUTC
+        dec     rb
+        glo     rb
+        lbnz    PW2
+        rtn
+
+; ---- errors ----------------------------------------------------------------------------
+SYNERR: call    V_PUTS
+        db      CR,LF,"?SYNTAX ERROR",0
+        lbr     ERRTAIL
+ILLQ:   call    V_PUTS
+        db      CR,LF,"?ILLEGAL QUANTITY",0
+        lbr     ERRTAIL
+UNDEF:  call    V_PUTS
+        db      CR,LF,"?UNDEFINED LINE",0
+        lbr     ERRTAIL
+RETERR: call    V_PUTS
+        db      CR,LF,"?RETURN WITHOUT GOSUB",0
+        lbr     ERRTAIL
+NXERR:  call    V_PUTS
+        db      CR,LF,"?NEXT WITHOUT FOR",0
+        lbr     ERRTAIL
+DIVZ:   call    V_PUTS
+        db      CR,LF,"?DIVISION BY ZERO",0
+        lbr     ERRTAIL
+OMERR:  call    V_PUTS
+        db      CR,LF,"?OUT OF MEMORY",0
+        lbr     ERRTAIL
+BREAK:  call    V_PUTS
+        db      CR,LF,"BREAK",0
+ERRTAIL: call    CLOSEALL
+        lw      ra,CURL
+        ghi     ra
+        lbnz    ET1
+        glo     ra
+        lbz     ET2
+ET1:    call    V_PUTS
+        db      " IN ",0
+        lw      ra,CURL
+        lda     ra
+        phi     rf
+        ldn     ra
+        plo     rf
+        call    PRTW
+ET2:    call    V_PUTS
+        db      CR,LF,0
+        ldp     r8,COL
+        ldi     0
+        str     r8
+        lbr     MAIN
+
+; ---- small helpers -----------------------------------------------------------------------
+; SYNC: wait ~30 bit times so the host's character frame has finished
+SYNC:   ldi     24
+        plo     rc
+SY1:    glo     re
+SY2:    smi     1
+        lbnz    SY2
+        dec     rc
+        glo     rc
+        lbnz    SY1
+        rtn
+
+SKIP:   ldn     r7              ; skip spaces; D = the next character
+        xri     ' '
+        lbnz    SK1
+        inc     r7
+        lbr     SKIP
+SK1:    ldn     r7
+        rtn
+
+EXPCH:  plo     rc              ; D = character that must come next
+        call    SKIP
+        str     rsp
+        glo     rc
+        xor
+        lbnz    SYNERR
+        inc     r7
+        rtn
+
+; PARSEW: R7 at digits -> RF (0..63999), R7 advanced
+PARSEW: ldi     0
+        phi     rf
+        plo     rf
+PWL:    ldn     r7
+        smi     '0'
+        lbnf    PWX
+        smi     10
+        lbdf    PWX
+        adi     10
+        plo     rd
+        ghi     rf
+        smi     19h
+        lbdf    ILLQ
+        ghi     rf
+        phi     ra
+        glo     rf
+        plo     ra
+        glo     ra
+        shl
+        plo     ra
+        ghi     ra
+        shlc
+        phi     ra
+        glo     ra
+        shl
+        plo     ra
+        ghi     ra
+        shlc
+        phi     ra
+        glo     rf
+        str     rsp
+        glo     ra
+        add
+        plo     ra
+        ghi     rf
+        str     rsp
+        ghi     ra
+        adc
+        phi     ra
+        glo     ra
+        shl
+        plo     ra
+        ghi     ra
+        shlc
+        phi     ra
+        glo     rd
+        str     rsp
+        glo     ra
+        add
+        plo     rf
+        ghi     ra
+        adci    0
+        phi     rf
+        inc     r7
+        lbr     PWL
+PWX:    rtn
+
+; GETVAR: R7 at a variable name (letter [digit]) -> RF = address of its 5 bytes
+GETVAR: call    SKIP
+        smi     'A'
+        lbnf    SYNERR
+        smi     26
+        lbdf    SYNERR
+        adi     26
+        plo     rc
+        inc     r7
+        ldn     r7
+        smi     '0'
+        lbnf    GV0
+        smi     10
+        lbdf    GV0
+        adi     11
+        inc     r7
+        lbr     GV1
+GV0:    ldi     0
+GV1:    plo     rd
+        ldi     0
+        phi     rf
+        plo     rf
+GVL:    glo     rc
+        lbz     GVD
+        glo     rf
+        adi     11
+        plo     rf
+        ghi     rf
+        adci    0
+        phi     rf
+        dec     rc
+        lbr     GVL
+GVD:    glo     rd
+        str     rsp
+        glo     rf
+        add
+        plo     rf
+        ghi     rf
+        adci    0
+        phi     rf
+        ghi     rf
+        phi     ra
+        glo     rf
+        plo     ra
+        glo     ra
+        shl
+        plo     ra
+        ghi     ra
+        shlc
+        phi     ra
+        glo     ra
+        shl
+        plo     ra
+        ghi     ra
+        shlc
+        phi     ra
+        glo     rf
+        str     rsp
+        glo     ra
+        add
+        plo     rf
+        ghi     rf
+        str     rsp
+        ghi     ra
+        adc
+        phi     rf
+        glo     rf
+        adi     VARS&0FFh
+        plo     rf
+        ghi     rf
+        adci    VARS>>8
+        phi     rf
+        rtn
+
+; CMPM: compare RF with the word at (R8): D = 0 equal, 1 RF < M, 2 RF > M
+CMPM:   ldn     r8
+        str     rsp
+        ghi     rf
+        sm
+        lbnz    CMX
+        inc     r8
+        ldn     r8
+        str     rsp
+        glo     rf
+        sm
+        lbz     CME
+CMX:    lbnf    CML
+        ldi     2
+        rtn
+CML:    ldi     1
+        rtn
+CME:    ldi     0
+        rtn
+
+; memory moves: RA = source, RB = destination, RC = count
+MEMDN:  ghi     rc
+        lbnz    MD2
+        glo     rc
+        lbz     MDX
+MD2:    lda     ra
+        str     rb
+        inc     rb
+        dec     rc
+        lbr     MEMDN
+MDX:    rtn
+; MEMUP: RA = source end, RB = destination end (both exclusive), RC = count; copies backwards
+MEMUP:  ghi     rc
+        lbnz    MU2
+        glo     rc
+        lbz     MUX
+MU2:    dec     ra
+        dec     rb
+        ldn     ra
+        str     rb
+        dec     rc
+        lbr     MEMUP
+MUX:    rtn
+
+; FINDLN: RF = line number.  D = 0: RA = its record.  D = 1: RA = where it would go.
+FINDLN: ldp     ra,PROG
+FL1:    ldn     ra
+        xri     0FFh
+        lbz     FLGT
+        ghi     rf
+        str     rsp
+        ldn     ra
+        sm
+        lbnz    FL2
+        inc     ra
+        glo     rf
+        str     rsp
+        ldn     ra
+        sm
+        dec     ra
+        lbz     FLEQ
+FL2:    lbdf    FLGT            ; record > target: insert point
+        inc     ra              ; record < target: next record
+        inc     ra
+        ldn     ra
+        plo     rc
+        dec     ra
+        dec     ra
+        ldi     0
+        phi     rc
+        glo     ra
+        str     rsp
+        glo     rc
+        add
+        plo     ra
+        ghi     ra
+        adci    0
+        phi     ra
+        lbr     FL1
+FLEQ:   ldi     0
+        rtn
+FLGT:   ldi     1
+        rtn
+
+; ---- line input --------------------------------------------------------------------------
+GETLINE: ldp    ra,LNLEN
+        ldi     0
+        str     ra
+GL1:    call    V_GETC
+        plo     r8
+        xri     CR
+        lbz     GLCR
+        glo     r8
+        xri     LF
+        lbz     GL1
+        glo     r8
+        xri     8
+        lbz     GLBS
+        glo     r8
+        xri     7Fh
+        lbz     GLBS
+        glo     r8
+        xri     ESC
+        lbz     GLESC
+        glo     r8
+        xri     3
+        lbz     GLESC
+        glo     r8
+        smi     ' '
+        lbnf    GL1
+        ldp     ra,LNLEN
+        ldn     ra
+        smi     118
+        lbdf    GL1
+        ldn     ra
+        adi     IBUF&0FFh
+        plo     rb
+        ldi     IBUF>>8
+        phi     rb
+        glo     r8
+        str     rb
+        ldn     ra
+        adi     1
+        str     ra
+        glo     r8
+        call    OUTC
+        lbr     GL1
+GLBS:   ldp     ra,LNLEN
+        ldn     ra
+        lbz     GL1
+        smi     1
+        str     ra
+        ldi     8
+        call    OUTC
+        ldi     ' '
+        call    OUTC
+        ldi     8
+        call    OUTC
+        lbr     GL1
+GLESC:  ldp     ra,LNLEN
+        ldi     0
+        str     ra
+GLCR:   ldp     ra,LNLEN
+        ldn     ra
+        adi     IBUF&0FFh
+        plo     rb
+        ldi     IBUF>>8
+        phi     rb
+        ldi     0
+        str     rb
+        lbr     NEWLN
+
+; ---- tokenizer: RA = source text (0 terminated), RB = destination -----------------------------
+TOKENIZE:
+TZ0:    ldn     ra
+        lbz     TZEND
+        plo     r8
+        xri     '"'
+        lbz     TZQ
+        glo     r8
+        xri     '?'
+        lbz     TZPR
+        glo     r8
+        smi     'a'
+        lbnf    TZ1
+        smi     26
+        lbdf    TZ1
+        glo     r8
+        xri     20h
+        plo     r8
+TZ1:    glo     r8
+        smi     'A'
+        lbnf    TZPL
+        smi     26
+        lbdf    TZPL
+        lbr     TZKW
+TZPL:   ldn     ra              ; (the keyword scan leaves R8 holding whatever it compared last)
+        plo     r8
+        smi     'a'
+        lbnf    TZP1
+        smi     26
+        lbdf    TZP1
+        glo     r8
+        xri     20h
+        plo     r8
+TZP1:   glo     r8
+        str     rb
+        inc     rb
+        inc     ra
+        lbr     TZ0
+TZPR:   ldi     T_PRINT
+        str     rb
+        inc     rb
+        inc     ra
+        lbr     TZ0
+TZQ:    ldi     '"'
+        str     rb
+        inc     rb
+        inc     ra
+TZQ1:   ldn     ra
+        lbz     TZEND
+        str     rb
+        inc     rb
+        inc     ra
+        xri     '"'
+        lbnz    TZQ1
+        lbr     TZ0
+TZKW:   ldp     rf,KWTAB
+        ldi     T_END
+        plo     rd
+TZK1:   ldn     rf
+        lbz     TZPL
+        ghi     ra
+        phi     rc
+        glo     ra
+        plo     rc
+TZK2:   lda     rf
+        plo     r9
+        ldn     rc
+        plo     r8
+        smi     'a'
+        lbnf    TZK3
+        smi     26
+        lbdf    TZK3
+        glo     r8
+        xri     20h
+        plo     r8
+TZK3:   glo     r9
+        ani     7Fh
+        str     rsp
+        glo     r8
+        xor
+        lbnz    TZKN
+        glo     r9
+        shl
+        lbdf    TZKM
+        inc     rc
+        lbr     TZK2
+TZKN:   glo     r9
+        shl
+        lbdf    TZKN2
+TZKN1:  lda     rf
+        shl
+        lbnf    TZKN1
+TZKN2:  inc     rd
+        lbr     TZK1
+TZKM:   inc     rc
+        ghi     rc
+        phi     ra
+        glo     rc
+        plo     ra
+        glo     rd
+        str     rb
+        inc     rb
+        xri     T_REM
+        lbnz    TZ0
+TZR:    lda     ra
+        str     rb
+        inc     rb
+        lbnz    TZR
+        rtn
+TZEND:  ldi     0
+        str     rb
+        rtn
+
+KWTAB:  db      "EN",'D'+80h
+        db      "FO",'R'+80h
+        db      "NEX",'T'+80h
+        db      "INPU",'T'+80h
+        db      "LE",'T'+80h
+        db      "I",'F'+80h
+        db      "THE",'N'+80h
+        db      "GOT",'O'+80h
+        db      "GOSU",'B'+80h
+        db      "RETUR",'N'+80h
+        db      "PRIN",'T'+80h
+        db      "RE",'M'+80h
+        db      "STO",'P'+80h
+        db      "LIS",'T'+80h
+        db      "RU",'N'+80h
+        db      "NE",'W'+80h
+        db      "POK",'E'+80h
+        db      "BY",'E'+80h
+        db      "T",'O'+80h
+        db      "STE",'P'+80h
+        db      "AN",'D'+80h
+        db      "O",'R'+80h
+        db      "NO",'T'+80h
+        db      "PEE",'K'+80h
+        db      "AB",'S'+80h
+        db      "IN",'T'+80h
+        db      "SG",'N'+80h
+        db      "LOA",'D'+80h
+        db      "SAV",'E'+80h
+        db      "FILE",'S'+80h
+        db      "KIL",'L'+80h
+        db      "BLOA",'D'+80h
+        db      "BSAV",'E'+80h
+        db      0
+
+; PRKW: print keyword number RC.0
+PRKW:   ldp     rf,KWTAB
+PRK1:   glo     rc
+        lbz     PRK3
+PRK2:   lda     rf
+        shl
+        lbnf    PRK2
+        dec     rc
+        lbr     PRK1
+PRK3:   lda     rf
+        plo     rd
+        ani     7Fh
+        call    OUTC
+        glo     rd
+        shl
+        lbnf    PRK3
+        rtn
+
+; ---- start / main loop ---------------------------------------------------------------------
+NEWP:   ldp     ra,PROG
+        ldi     0FFh
+        str     ra
+        inc     ra
+        str     ra
+        ldp     rf,PROG
+        sw      rf,PEND
+        ; fall into CLEARV via RUNINIT
+RUNINIT: ldp    rf,CSTK
+        sw      rf,CSP
+        ldp     rf,ESTK
+        sw      rf,ESPV
+        ldp     ra,VARS
+        ldi     (NVARS*5)>>8
+        phi     rc
+        ldi     (NVARS*5)&0FFh
+        plo     rc
+CV1:    ldi     0
+        str     ra
+        inc     ra
+        dec     rc
+        ghi     rc
+        lbnz    CV1
+        glo     rc
+        lbnz    CV1
+        ldi     0
+        phi     r1
+        plo     r1
+        rtn
+
+START:  ldp     rsp,STKTOP
+        sex     rsp
+        ldp     r8,COL
+        ldi     0
+        str     r8
+        call    NEWP
+        call    V_PUTS
+        db      CR,LF,"MINI-COOKIE BASIC",CR,LF,0
+        lbr     MAIN0
+
+MAIN:   ldp     rsp,STKTOP
+        sex     rsp
+        ldp     r8,COL
+        ldn     r8
+        lbz     MAIN0
+        call    NEWLN
+MAIN0:  ldp     rf,ESTK
+        sw      rf,ESPV
+        ldp     r8,CURL
+        ldi     0
+        str     r8
+        inc     r8
+        str     r8
+        call    GETLINE
+        ldp     r7,IBUF
+        call    SKIP
+        lbz     MAIN0
+        smi     '0'
+        lbnf    IMMED
+        smi     10
+        lbdf    IMMED
+        call    ENTER
+        lbr     MAIN0
+IMMED:  ldp     ra,IBUF
+        ldp     rb,TBUF
+        call    TOKENIZE
+        ldp     r7,TBUF
+        lbr     XSTMT
+
+; ---- program editing ------------------------------------------------------------------------
+ENTER:  call    PARSEW
+        sw      rf,LINENO
+        call    SKIP
+        ghi     r7
+        phi     ra
+        glo     r7
+        plo     ra
+        ldp     rb,TBUF
+        call    TOKENIZE
+        lw      rf,LINENO
+        call    FINDLN
+        lbnz    ED1
+        ldp     r8,LENV         ; delete the old record
+        inc     ra
+        inc     ra
+        ldn     ra
+        dec     ra
+        dec     ra
+        str     r8
+        ghi     ra
+        phi     rb
+        glo     ra
+        plo     rb
+        ldn     r8
+        str     rsp
+        glo     ra
+        add
+        plo     ra
+        ghi     ra
+        adci    0
+        phi     ra
+        lw      rd,PEND
+        glo     rd
+        adi     2
+        plo     rd
+        ghi     rd
+        adci    0
+        phi     rd
+        glo     ra
+        str     rsp
+        glo     rd
+        sm
+        plo     rc
+        ghi     ra
+        str     rsp
+        ghi     rd
+        smb
+        phi     rc
+        call    MEMDN
+        ldp     r8,LENV
+        ldn     r8
+        plo     rc
+        lw      rd,PEND
+        glo     rc
+        str     rsp
+        glo     rd
+        sm
+        plo     rd
+        ghi     rd
+        smbi    0
+        phi     rd
+        sw      rd,PEND
+ED1:    ldp     ra,TBUF
+        ldn     ra
+        lbz     EDRET
+        ldi     0
+        plo     rd
+EDL:    lda     ra
+        lbz     EDLX
+        inc     rd
+        lbr     EDL
+EDLX:   ldp     r8,LENV
+        glo     rd
+        adi     4
+        str     r8
+        lw      rf,LINENO
+        call    FINDLN
+        sw      ra,TMPW         ; insert position
+        ldp     r8,LENV
+        ldn     r8
+        plo     rc
+        ldi     0
+        phi     rc
+        lw      rb,PEND
+        glo     rb
+        adi     2
+        plo     rb
+        ghi     rb
+        adci    0
+        phi     rb              ; rb = old end (exclusive)
+        ghi     rb
+        phi     rf
+        glo     rb
+        plo     rf
+        glo     rc
+        str     rsp
+        glo     rf
+        add
+        plo     rf
+        ghi     rf
+        adci    0
+        phi     rf              ; rf = new end
+        ghi     rf
+        smi     PROGLIM>>8
+        lbdf    OMERR
+        glo     ra
+        str     rsp
+        glo     rb
+        sm
+        plo     rd
+        ghi     ra
+        str     rsp
+        ghi     rb
+        smb
+        phi     rd              ; rd = bytes to move
+        ghi     rb
+        phi     ra
+        glo     rb
+        plo     ra              ; ra = old end
+        ghi     rf
+        phi     rb
+        glo     rf
+        plo     rb              ; rb = new end
+        ghi     rd
+        phi     rc
+        glo     rd
+        plo     rc
+        call    MEMUP
+        lw      ra,TMPW
+        ldp     r8,LINENO
+        lda     r8
+        str     ra
+        inc     ra
+        ldn     r8
+        str     ra
+        inc     ra
+        ldp     r8,LENV
+        ldn     r8
+        str     ra
+        inc     ra
+        ldp     rb,TBUF
+EDC:    lda     rb
+        str     ra
+        inc     ra
+        lbnz    EDC
+        lw      rd,PEND
+        ldp     r8,LENV
+        ldn     r8
+        str     rsp
+        glo     rd
+        add
+        plo     rd
+        ghi     rd
+        adci    0
+        phi     rd
+        sw      rd,PEND
+EDRET:  rtn
+
+; ---- statement execution -------------------------------------------------------------------------
+XNEXT:  call    SKIP
+        lbz     XEOL
+        xri     ':'
+        lbnz    SYNERR
+        inc     r7
+XSTMT:  call    SKIP
+        lbz     XEOL
+        xri     ':'
+        lbz     XCOL
+        ldn     r7
+        smi     80h
+        lbdf    XTOK
+        lbr     DOLET
+XCOL:   inc     r7
+        lbr     XSTMT
+XTOK:   smi     NTOK
+        lbdf    SYNERR
+        adi     NTOK
+        shl
+        adi     DTAB&0FFh
+        plo     rf
+        ldi     DTAB>>8
+        adci    0
+        phi     rf
+        ldp     ra,TRAMP
+        ldi     0C0h
+        str     ra
+        inc     ra
+        lda     rf
+        str     ra
+        inc     ra
+        ldn     rf
+        str     ra
+        inc     r7
+        lbr     TRAMP
+XEOL:   lw      ra,CURL
+        ghi     ra
+        lbnz    XE1
+        glo     ra
+        lbz     XDONE
+XE1:    ghi     r1
+        lbnz    XBK
+        glo     r1
+        lbz     XE2
+XBK:    call    SYNC            ; a key arrived while we were printing: break.  (PUTC only
+        ldi     0               ; notices the start bit, so the character itself is lost -
+        phi     r1              ; like the monitor's dump, any key breaks.)
+        plo     r1
+        lbr     BREAK
+XE2:    lw      ra,CURL
+        inc     ra
+        inc     ra
+        ldn     ra
+        plo     rc
+        dec     ra
+        dec     ra
+        ldi     0
+        phi     rc
+        glo     ra
+        str     rsp
+        glo     rc
+        add
+        plo     ra
+        ghi     ra
+        adci    0
+        phi     ra
+        ldn     ra
+        xri     0FFh
+        lbz     XDONE
+        sw      ra,CURL
+        glo     ra
+        adi     3
+        plo     r7
+        ghi     ra
+        adci    0
+        phi     r7
+        lbr     XSTMT
+XDONE:  call    PUTOK
+        lbr     MAIN
+
+DTAB:   dw      XDONE,DOFOR,DONEXT,DOINPUT,DOLET,DOIF,SYNERR,DOGOTO,DOGOSUB,DORET
+        dw      DOPRINT,DOREM,DOSTOP,DOLIST,DORUN,DONEW,DOPOKE,DOBYE,SYNERR,SYNERR
+        dw      SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,SYNERR
+        dw      DOLOAD,DOSAVE,DOFILES,DOKILL,DOBLOAD,DOBSAVE
+
+DOBYE:  lbr     V_WARM
+DONEW:  call    NEWP
+        lbr     MAIN
+DOSTOP: lbr     BREAK
+DOREM:  ldn     r7
+        lbz     XSTMT
+        inc     r7
+        lbr     DOREM
+
+DORUN:  call    RUNINIT
+        ldp     ra,PROG
+        ldn     ra
+        xri     0FFh
+        lbz     XDONE
+        sw      ra,CURL
+        glo     ra
+        adi     3
+        plo     r7
+        ghi     ra
+        adci    0
+        phi     r7
+        lbr     XSTMT
+
+DOLET:  call    GETVAR
+        sw      rf,VADR
+        ldi     '='
+        call    EXPCH
+        call    EEXPR
+        lw      rf,VADR
+        call    F1ST
+        lbr     XNEXT
+
+DOPOKE: call    EEXPR
+        call    FTOI
+        lbnz    ILLQ
+        sw      rf,TMPW
+        ldi     ','
+        call    EXPCH
+        call    EEXPR
+        call    FTOI
+        lbnz    ILLQ
+        glo     rf
+        plo     rc
+        lw      ra,TMPW
+        glo     rc
+        str     ra
+        lbr     XNEXT
+
+DOGOTO: call    SKIP
+        smi     '0'
+        lbnf    SYNERR
+        smi     10
+        lbdf    SYNERR
+        call    PARSEW
+GOTOLN: call    FINDLN
+        lbnz    UNDEF
+        sw      ra,CURL
+        glo     ra
+        adi     3
+        plo     r7
+        ghi     ra
+        adci    0
+        phi     r7
+        lbr     XSTMT
+
+DOGOSUB: call   SKIP
+        smi     '0'
+        lbnf    SYNERR
+        smi     10
+        lbdf    SYNERR
+        call    PARSEW
+        sw      rf,TMPW
+        lw      rf,CSP
+        ghi     rf
+        smi     (CSTK>>8)+2
+        lbdf    OMERR
+        lw      ra,CURL
+        ghi     ra
+        str     rf
+        inc     rf
+        glo     ra
+        str     rf
+        inc     rf
+        ghi     r7
+        str     rf
+        inc     rf
+        glo     r7
+        str     rf
+        inc     rf
+        ldi     1
+        str     rf
+        inc     rf
+        sw      rf,CSP
+        lw      rf,TMPW
+        lbr     GOTOLN
+
+DORET:  lw      rf,CSP
+DR1:    ghi     rf
+        xri     CSTK>>8
+        lbnz    DR2
+        glo     rf
+        lbz     RETERR
+DR2:    dec     rf
+        ldn     rf
+        xri     1
+        lbz     DR3
+        glo     rf              ; a FOR entry on top of the GOSUB: discard it (17 bytes)
+        smi     16
+        plo     rf
+        ghi     rf
+        smbi    0
+        phi     rf
+        lbr     DR1
+DR3:    glo     rf              ; rf = type byte; entry starts 4 bytes before
+        smi     4
+        plo     rf
+        ghi     rf
+        smbi    0
+        phi     rf
+        sw      rf,CSP          ; pop
+        lda     rf
+        phi     ra
+        lda     rf
+        plo     ra
+        sw      ra,CURL
+        lda     rf
+        phi     r7
+        ldn     rf
+        plo     r7
+        lbr     XNEXT
+
+DOIF:   call    EEXPR
+        ldp     ra,FP1
+        ldn     ra
+        lbz     IFF
+        call    SKIP
+        xri     T_THEN
+        lbz     IFT
+        ldn     r7
+        xri     T_GOTO
+        lbnz    SYNERR
+        inc     r7
+        lbr     DOGOTO
+IFT:    inc     r7
+        call    SKIP
+        smi     '0'
+        lbnf    XSTMT
+        smi     10
+        lbdf    XSTMT
+        lbr     DOGOTO
+IFF:    ldn     r7
+        lbz     XSTMT
+        inc     r7
+        lbr     IFF
+
+DOFOR:  call    GETVAR
+        sw      rf,VADR
+        ldi     '='
+        call    EXPCH
+        call    EEXPR
+        lw      rf,VADR
+        call    F1ST
+        ldi     T_TO
+        call    EXPCH
+        call    EEXPR
+        ldp     rf,LIMF
+        call    F1ST
+        call    SKIP
+        xri     T_STEP
+        lbnz    FS1
+        inc     r7
+        call    EEXPR
+        lbr     FS2
+FS1:    ldp     rf,CONE
+        call    F1LD
+FS2:    ldp     rf,STEPF
+        call    F1ST
+        lw      rf,CSP
+        ghi     rf
+        smi     (CSTK>>8)+2
+        lbdf    OMERR
+        lw      ra,VADR
+        ghi     ra
+        str     rf
+        inc     rf
+        glo     ra
+        str     rf
+        inc     rf
+        ghi     rf
+        phi     rb
+        glo     rf
+        plo     rb
+        ldp     ra,LIMF
+        call    MOV5
+        call    MOV5
+        lw      ra,CURL
+        ghi     ra
+        str     rb
+        inc     rb
+        glo     ra
+        str     rb
+        inc     rb
+        ghi     r7
+        str     rb
+        inc     rb
+        glo     r7
+        str     rb
+        inc     rb
+        ldi     2
+        str     rb
+        inc     rb
+        sw      rb,CSP
+        lbr     XNEXT
+
+DONEXT: ldp     ra,VADR2
+        ldi     0
+        str     ra
+        inc     ra
+        str     ra
+        call    SKIP
+        smi     'A'
+        lbnf    NX1
+        smi     26
+        lbdf    NX1
+        call    GETVAR
+        sw      rf,VADR2
+NX1:    lw      rf,CSP
+NX2:    ghi     rf
+        xri     CSTK>>8
+        lbnz    NX3
+        glo     rf
+        lbz     NXERR
+NX3:    dec     rf
+        ldn     rf
+        xri     2
+        lbnz    NXERR
+        glo     rf
+        smi     16
+        plo     rf
+        ghi     rf
+        smbi    0
+        phi     rf              ; rf = start of the FOR entry
+        lw      ra,VADR2
+        ghi     ra
+        lbnz    NX4
+        glo     ra
+        lbz     NX5
+NX4:    ldn     rf
+        str     rsp
+        ghi     ra
+        xor
+        lbnz    NX2
+        inc     rf
+        ldn     rf
+        str     rsp
+        glo     ra
+        xor
+        lbz     NX4B
+        dec     rf
+        lbr     NX2
+NX4B:   dec     rf
+NX5:    sw      rf,EPTR
+        lda     rf
+        phi     ra
+        lda     rf
+        plo     ra
+        sw      ra,VADR
+        ghi     rf
+        phi     ra
+        glo     rf
+        plo     ra
+        ldp     rb,LIMF
+        call    MOV5
+        call    MOV5
+        lw      rf,VADR
+        call    F1LD
+        ldp     rf,STEPF
+        call    F2LD
+        call    V_FADD
+        lw      rf,VADR
+        call    F1ST
+        ldp     rf,LIMF
+        call    F2LD
+        call    FCMP
+        plo     rd
+        ldp     ra,STEPF+1
+        ldn     ra
+        ani     80h
+        lbnz    NXNEG
+        glo     rd
+        smi     2
+        lbz     NXEND
+        lbr     NXLOOP
+NXNEG:  glo     rd
+        smi     1
+        lbz     NXEND
+NXLOOP: lw      rf,EPTR
+        glo     rf
+        adi     12
+        plo     rf
+        ghi     rf
+        adci    0
+        phi     rf
+        lda     rf
+        phi     ra
+        lda     rf
+        plo     ra
+        sw      ra,CURL
+        lda     rf
+        phi     r7
+        ldn     rf
+        plo     r7
+        lbr     XNEXT
+NXEND:  lw      rf,EPTR
+        sw      rf,CSP
+        call    SKIP
+        xri     ','
+        lbnz    XNEXT
+        inc     r7
+        lbr     DONEXT
+
+DOINPUT: call   SKIP
+        xri     '"'
+        lbnz    DI2
+        inc     r7
+        call    PRSTR
+        call    SKIP
+        xri     ';'
+        lbz     DI0
+        ldn     r7
+        xri     ','
+        lbnz    SYNERR
+DI0:    inc     r7
+DI2:    call    GETVAR
+        sw      rf,VADR
+        ldi     '?'
+        call    OUTC
+        ldi     ' '
+        call    OUTC
+        call    GETLINE
+        sw      r7,SAVR7
+        ldp     r7,IBUF
+        call    EEXPR
+        call    SKIP
+        lbnz    SYNERR
+        lw      r7,SAVR7
+        lw      rf,VADR
+        call    F1ST
+        call    SKIP
+        xri     ','
+        lbnz    XNEXT
+        inc     r7
+        lbr     DI2
+
+PRSTR:  ldn     r7
+        lbz     PRSX
+        inc     r7
+        plo     rc
+        xri     '"'
+        lbz     PRSX
+        glo     rc
+        call    OUTC
+        lbr     PRSTR
+PRSX:   rtn
+
+DOPRINT: ldp    ra,PFLAG
+        ldi     0
+        str     ra
+PRL:    call    SKIP
+        lbz     PRE
+        xri     ':'
+        lbz     PRE
+        ldn     r7
+        xri     '"'
+        lbz     PRQ
+        ldn     r7
+        xri     ';'
+        lbz     PRSEM
+        ldn     r7
+        xri     ','
+        lbz     PRCOM
+        call    EEXPR
+        call    FOUT
+        ldi     ' '
+        call    OUTC
+        ldp     ra,PFLAG
+        ldi     0
+        str     ra
+        lbr     PRL
+PRQ:    inc     r7
+        call    PRSTR
+        ldp     ra,PFLAG
+        ldi     0
+        str     ra
+        lbr     PRL
+PRSEM:  inc     r7
+        ldp     ra,PFLAG
+        ldi     1
+        str     ra
+        lbr     PRL
+PRCOM:  inc     r7
+        ldp     ra,PFLAG
+        ldi     1
+        str     ra
+TBZ:    ldi     ' '
+        call    OUTC
+        ldp     ra,COL
+        ldn     ra
+TBM:    smi     14
+        lbdf    TBM
+        adi     14
+        lbnz    TBZ
+        lbr     PRL
+PRE:    ldp     ra,PFLAG
+        ldn     ra
+        lbnz    XNEXT
+        call    NEWLN
+        lbr     XNEXT
+
+DOLIST: ldp     ra,LSTLO
+        ldi     0
+        str     ra
+        inc     ra
+        str     ra
+        inc     ra
+        ldi     0FFh
+        str     ra
+        inc     ra
+        str     ra
+        call    SKIP
+        smi     '0'
+        lbnf    DL1
+        smi     10
+        lbdf    DL1
+        call    PARSEW
+        sw      rf,LSTLO
+        sw      rf,LSTHI
+DL1:    call    SKIP
+        xri     '-'
+        lbnz    DL5
+        inc     r7
+        ldp     ra,LSTHI
+        ldi     0FFh
+        str     ra
+        inc     ra
+        str     ra
+        call    SKIP
+        smi     '0'
+        lbnf    DL5
+        smi     10
+        lbdf    DL5
+        call    PARSEW
+        sw      rf,LSTHI
+DL5:    call    LISTLP
+        lbr     XNEXT
+LISTLP: ldp     ra,PROG
+DL6:    sw      ra,VADR2
+        ldn     ra
+        xri     0FFh
+        lbz     LSTX
+        lda     ra
+        phi     rf
+        ldn     ra
+        plo     rf
+        ldp     r8,LSTLO
+        call    CMPM
+        smi     1
+        lbz     DL9
+        ldp     r8,LSTHI
+        call    CMPM
+        smi     2
+        lbz     LSTX
+        call    PRTW
+        ldi     ' '
+        call    OUTC
+        lw      ra,VADR2
+        glo     ra
+        adi     3
+        plo     ra
+        ghi     ra
+        adci    0
+        phi     ra
+DL7:    lda     ra
+        lbz     DL8
+        plo     rc
+        shl
+        lbdf    DLT
+        glo     rc
+        call    OUTC
+        lbr     DL7
+DLT:    glo     rc
+        smi     80h
+        plo     rc
+        sw      ra,TMPW
+        call    PRKW
+        lw      ra,TMPW
+        lbr     DL7
+DL8:    call    NEWLN
+DL9:    lw      ra,VADR2
+        inc     ra
+        inc     ra
+        ldn     ra
+        plo     rc
+        dec     ra
+        dec     ra
+        ldi     0
+        phi     rc
+        glo     ra
+        str     rsp
+        glo     rc
+        add
+        plo     ra
+        ghi     ra
+        adci    0
+        phi     ra
+        lbr     DL6
+LSTX:   rtn
+
+; ---- expressions: result in FP1 -------------------------------------------------------------------
+PUSHF:  lw      rb,ESPV
+        ghi     rb
+        smi     (ESTK>>8)+1
+        lbdf    OMERR
+        ldp     ra,FP1
+        call    MOV5
+        sw      rb,ESPV
+        rtn
+POPF1:  lw      rb,ESPV
+        glo     rb
+        smi     5
+        plo     rb
+        ghi     rb
+        smbi    0
+        phi     rb
+        sw      rb,ESPV
+        ghi     rb
+        phi     ra
+        glo     rb
+        plo     ra
+        ldp     rb,FP1
+        lbr     MOV5
+
+EEXPR:  call    EAND
+EOR1:   call    SKIP
+        xri     T_OR
+        lbnz    EORX
+        inc     r7
+        call    PUSHF
+        call    EAND
+        call    FTOI
+        lbnz    ILLQ
+        sw      rf,TMPW
+        call    POPF1
+        call    FTOI
+        lbnz    ILLQ
+        lw      rd,TMPW
+        glo     rd
+        str     rsp
+        glo     rf
+        or
+        plo     rf
+        ghi     rd
+        str     rsp
+        ghi     rf
+        or
+        phi     rf
+        call    ITOF
+        lbr     EOR1
+EORX:   rtn
+
+EAND:   call    ENOT
+EAN1:   call    SKIP
+        xri     T_AND
+        lbnz    EANX
+        inc     r7
+        call    PUSHF
+        call    ENOT
+        call    FTOI
+        lbnz    ILLQ
+        sw      rf,TMPW
+        call    POPF1
+        call    FTOI
+        lbnz    ILLQ
+        lw      rd,TMPW
+        glo     rd
+        str     rsp
+        glo     rf
+        and
+        plo     rf
+        ghi     rd
+        str     rsp
+        ghi     rf
+        and
+        phi     rf
+        call    ITOF
+        lbr     EAN1
+EANX:   rtn
+
+ENOT:   call    SKIP
+        xri     T_NOT
+        lbnz    EREL
+        inc     r7
+        call    ENOT
+        call    FTOI
+        lbnz    ILLQ
+        glo     rf
+        xri     0FFh
+        plo     rf
+        ghi     rf
+        xri     0FFh
+        phi     rf
+        lbr     ITOF
+
+EREL:   call    EADD
+        ldp     ra,RELM
+        ldi     0
+        str     ra
+ER1:    call    SKIP
+        xri     '<'
+        lbnz    ER2
+        ldi     1
+        lbr     ERB
+ER2:    ldn     r7
+        xri     '='
+        lbnz    ER3
+        ldi     2
+        lbr     ERB
+ER3:    ldn     r7
+        xri     '>'
+        lbnz    ERX
+        ldi     4
+ERB:    plo     rc
+        ldp     ra,RELM
+        glo     rc
+        str     rsp
+        ldn     ra
+        or
+        str     ra
+        inc     r7
+        lbr     ER1
+ERX:    ldp     ra,RELM
+        ldn     ra
+        lbz     ERRET
+        stxd                    ; keep the operator mask on the stack: the right side may nest
+        call    PUSHF
+        call    EADD
+        call    F1TO2
+        call    POPF1
+        call    FCMP
+        lbnz    ER4
+        ldi     2
+        lbr     ER6
+ER4:    smi     1
+        lbnz    ER5
+        ldi     1
+        lbr     ER6
+ER5:    ldi     4
+ER6:    plo     rc
+        irx
+        ldx
+        str     rsp
+        glo     rc
+        and
+        lbz     ERF
+        ldp     rf,CNEG1
+        lbr     F1LD
+ERF:    lbr     FZERO1
+ERRET:  rtn
+
+EADD:   call    EMUL
+EA1:    call    SKIP
+        xri     '+'
+        lbz     EA2
+        ldn     r7
+        xri     '-'
+        lbnz    EAX
+EA2:    ldn     r7
+        stxd
+        inc     r7
+        call    PUSHF
+        call    EMUL
+        call    F1TO2
+        call    POPF1
+        irx
+        ldx
+        xri     '+'
+        lbz     EA3
+        call    V_FSUB
+        lbr     EA1
+EA3:    call    V_FADD
+        lbr     EA1
+EAX:    rtn
+
+EMUL:   call    EUN
+EM1:    call    SKIP
+        xri     '*'
+        lbz     EM2
+        ldn     r7
+        xri     '/'
+        lbnz    EMX
+EM2:    ldn     r7
+        stxd
+        inc     r7
+        call    PUSHF
+        call    EUN
+        call    F1TO2
+        call    POPF1
+        irx
+        ldx
+        xri     '*'
+        lbz     EM3
+        ldp     ra,FP2
+        ldn     ra
+        lbz     DIVZ
+        call    V_FDIV
+        lbr     EM1
+EM3:    call    V_FMUL
+        lbr     EM1
+EMX:    rtn
+
+EUN:    call    SKIP
+        xri     '-'
+        lbnz    EU1
+        inc     r7
+        call    EUN
+        lbr     FNEG
+EU1:    ldn     r7
+        xri     '+'
+        lbnz    EPOW
+        inc     r7
+        lbr     EUN
+
+EPOW:   call    EPRIM
+EP1:    call    SKIP
+        xri     '^'
+        lbnz    EPX
+        inc     r7
+        call    PUSHF
+        call    EUN
+        call    FTOI
+        lbnz    ILLQ
+        sw      rf,TMPW
+        call    POPF1
+        lw      rf,TMPW
+        ldp     ra,NEGF
+        ghi     rf
+        ani     80h
+        str     ra
+        ghi     rf
+        ani     80h
+        lbz     EPA
+        glo     rf
+        sdi     0
+        plo     rf
+        ghi     rf
+        sdbi    0
+        phi     rf
+EPA:    ghi     rf
+        lbnz    ILLQ
+        ldp     ra,POWN
+        glo     rf
+        str     ra
+        ldp     rf,TMPF
+        call    F1ST
+        ldp     rf,CONE
+        call    F1LD
+EPL:    ldp     ra,POWN
+        ldn     ra
+        lbz     EPD
+        smi     1
+        str     ra
+        ldp     rf,TMPF
+        call    F2LD
+        call    V_FMUL
+        lbr     EPL
+EPD:    ldp     ra,NEGF
+        ldn     ra
+        lbz     EP1
+        call    F1TO2
+        ldp     ra,FP2
+        ldn     ra
+        lbz     DIVZ
+        ldp     rf,CONE
+        call    F1LD
+        call    V_FDIV
+        lbr     EP1
+EPX:    rtn
+
+EPRIM:  call    SKIP
+        lbz     SYNERR
+        plo     rc
+        xri     '('
+        lbz     EPAR
+        glo     rc
+        xri     '.'
+        lbz     EPNUM
+        glo     rc
+        smi     '0'
+        lbnf    EPT
+        smi     10
+        lbnf    EPNUM
+EPT:    glo     rc
+        smi     80h
+        lbdf    EPFN
+        call    GETVAR
+        lbr     F1LD
+EPNUM:  lbr     ATOF
+EPAR:   inc     r7
+        call    EEXPR
+        ldi     ')'
+        lbr     EXPCH
+EPFN:   ldn     r7
+        stxd                    ; function token (nested calls must not disturb it)
+        inc     r7
+        ldi     '('
+        call    EXPCH
+        call    EEXPR
+        ldi     ')'
+        call    EXPCH
+        irx
+        ldx
+        plo     rc
+        xri     T_ABS
+        lbz     FNABS
+        glo     rc
+        xri     T_INT
+        lbz     FINT
+        glo     rc
+        xri     T_SGN
+        lbz     FNSGN
+        glo     rc
+        xri     T_PEEK
+        lbz     FNPEEK
+        lbr     SYNERR
+FNABS:  ldp     ra,FP1+1
+        ldn     ra
+        ani     7Fh
+        str     ra
+        rtn
+FNSGN:  ldp     ra,FP1
+        ldn     ra
+        lbz     FNSX
+        ldp     ra,SGNF
+        ldp     rb,FP1+1
+        ldn     rb
+        ani     80h
+        str     ra
+        ldp     rf,CONE
+        call    F1LD
+        ldp     ra,SGNF
+        ldn     ra
+        str     rsp
+        ldp     ra,FP1+1
+        ldn     ra
+        or
+        str     ra
+FNSX:   rtn
+FNPEEK: call    FTOI
+        lbnz    ILLQ
+        ldn     rf
+        plo     rf
+        ldi     0
+        phi     rf
+        lbr     ITOF
+
+; ---- file statements (ROM file layer, see emulator/fs.inc) ------------------------------------------------
+CLOSEALL: ldi   0
+        plo     ra
+        call    V_FSCLOSE
+        ldi     1
+        plo     ra
+        call    V_FSCLOSE
+        rtn
+; FILERR: D = file layer error code
+FILERR: plo     rc
+        ldp     ra,TOKV
+        glo     rc
+        str     ra
+        call    CLOSEALL
+        ldp     ra,OUTMODE
+        ldi     0
+        str     ra
+        ldp     ra,TOKV
+        ldn     ra
+        xri     3
+        lbz     FE3
+        ldn     ra
+        xri     6
+        lbz     FE6
+        ldn     ra
+        xri     7
+        lbz     FE6
+        call    V_PUTS
+        db      CR,LF,"?FILE ERROR ",0
+        ldp     ra,TOKV
+        ldn     ra
+        call    V_PHEX2
+        lbr     ERRTAIL
+FE3:    call    V_PUTS
+        db      CR,LF,"?FILE NOT FOUND",0
+        lbr     ERRTAIL
+FE6:    call    V_PUTS
+        db      CR,LF,"?DISK FULL",0
+        lbr     ERRTAIL
+
+; GETFN: R7 at "name".  D = 1: add .BAS when the name has no extension.  Returns RF = 11 byte name (FS_NB)
+GETFN:  plo     rc
+        ldp     ra,TOKV
+        glo     rc
+        str     ra
+        ldi     '"'
+        call    EXPCH
+        ldp     rb,FNB
+        ldi     0
+        plo     rc
+GF1:    ldn     r7
+        lbz     GF9
+        inc     r7
+        plo     rd
+        xri     '"'
+        lbz     GF9
+        glo     rc
+        smi     13
+        lbdf    SYNERR
+        glo     rd
+        str     rb
+        inc     rb
+        inc     rc
+        lbr     GF1
+GF9:    ldi     0
+        str     rb
+        ldp     ra,TOKV
+        ldn     ra
+        lbz     GF5
+        ldp     rb,FNB
+GF2:    ldn     rb
+        lbz     GF3
+        xri     '.'
+        lbz     GF5
+        inc     rb
+        lbr     GF2
+GF3:    ldi     '.'
+        str     rb
+        inc     rb
+        ldi     'B'
+        str     rb
+        inc     rb
+        ldi     'A'
+        str     rb
+        inc     rb
+        ldi     'S'
+        str     rb
+        inc     rb
+        ldi     0
+        str     rb
+GF5:    ldp     rf,FNB
+        call    V_FSNAME
+        lbnz    FILERR
+        rtn
+
+; RDLINE: next non-empty line of channel 0 into IBUF.  D = 0 line ready, 1 end of file
+RDLINE: ldp     ra,LNLEN
+        ldi     0
+        str     ra
+RL1:    ldi     0
+        plo     ra
+        call    V_FSGETC
+        lbdf    RLE
+        plo     rd
+        xri     CR
+        lbz     RLEOL
+        glo     rd
+        xri     LF
+        lbz     RLEOL
+        glo     rd
+        xri     9
+        lbnz    RL2
+        ldi     ' '
+        plo     rd
+RL2:    glo     rd
+        smi     ' '
+        lbnf    RL1
+        ldp     ra,LNLEN
+        ldn     ra
+        smi     118
+        lbdf    RL1
+        ldn     ra
+        adi     IBUF&0FFh
+        plo     rb
+        ldi     IBUF>>8
+        phi     rb
+        glo     rd
+        str     rb
+        ldn     ra
+        adi     1
+        str     ra
+        lbr     RL1
+RLEOL:  ldp     ra,LNLEN
+        ldn     ra
+        lbz     RL1
+        lbr     RLDONE
+RLE:    xri     E_EOF
+        lbnz    RLERR
+        ldp     ra,LNLEN
+        ldn     ra
+        lbz     RLEOF
+RLDONE: ldp     ra,LNLEN
+        ldn     ra
+        adi     IBUF&0FFh
+        plo     rb
+        ldi     IBUF>>8
+        phi     rb
+        ldi     0
+        str     rb
+        rtn
+RLEOF:  ldi     1
+        rtn
+RLERR:  xri     E_EOF
+        lbr     FILERR
+
+E_EOF   equ     8
+
+DOLOAD: ldi     1
+        call    GETFN
+        ldi     0
+        phi     ra
+        plo     ra
+        call    V_FSOPEN
+        lbnz    FILERR
+        call    NEWP
+LD1:    call    RDLINE
+        lbnz    LD9
+        ldp     r7,IBUF
+        call    SKIP
+        smi     '0'
+        lbnf    LD1
+        smi     10
+        lbdf    LD1
+        call    ENTER
+        lbr     LD1
+LD9:    call    CLOSEALL
+        lbr     XDONE
+
+DOSAVE: ldi     1
+        call    GETFN
+        ldi     1
+        phi     ra
+        plo     ra
+        call    V_FSOPEN
+        lbnz    FILERR
+        ldp     ra,FERRV
+        ldi     0
+        str     ra
+        ldp     ra,OUTMODE
+        ldi     1
+        str     ra
+        ldp     ra,LSTLO
+        ldi     0
+        str     ra
+        inc     ra
+        str     ra
+        inc     ra
+        ldi     0FFh
+        str     ra
+        inc     ra
+        str     ra
+        call    LISTLP
+        ldp     ra,OUTMODE
+        ldi     0
+        str     ra
+        ldi     1
+        plo     ra
+        call    V_FSCLOSE
+        lbnz    FILERR
+        ldp     ra,FERRV
+        ldn     ra
+        lbz     XNEXT
+        lbr     FILERR
+
+DOKILL: ldi     0
+        call    GETFN
+        call    V_FSDELETE
+        lbnz    FILERR
+        lbr     XNEXT
+
+DOFILES: call   V_FSDIRF
+        lbnz    FILERR
+DF1:    ldp     rf,DBUF
+        call    V_FSDIRN
+        lbz     DF2
+        xri     E_EOF
+        lbz     XNEXT
+        xri     E_EOF
+        lbr     FILERR
+DF2:    ldp     rb,DBUF
+        ldi     8
+        plo     rc
+DF3:    lda     rb
+        call    OUTC
+        dec     rc
+        glo     rc
+        lbnz    DF3
+        ldi     '.'
+        call    OUTC
+        ldi     3
+        plo     rc
+DF4:    lda     rb
+        call    OUTC
+        dec     rc
+        glo     rc
+        lbnz    DF4
+        ldi     ' '
+        call    OUTC
+        ldi     ' '
+        call    OUTC
+        lda     rb              ; attribute
+        ani     10h
+        lbz     DF5
+        call    V_PUTS
+        db      "<DIR>",0
+        lbr     DF7
+DF5:    ldp     rb,N32
+        ldp     ra,DBUF+12
+        ldi     4
+        plo     rc
+DF6:    lda     ra
+        str     rb
+        inc     rb
+        dec     rc
+        glo     rc
+        lbnz    DF6
+        call    PRTN
+DF7:    call    NEWLN
+        lbr     DF1
+
+; BLOAD "name",addr  /  BSAVE "name",addr,length
+DOBLOAD: ldi    0
+        call    GETFN
+        ldi     ','
+        call    EXPCH
+        call    EEXPR
+        call    FTOU
+        lbnz    ILLQ
+        lbdf    ILLQ
+        sw      rf,TMPW
+        ldp     rf,FS_NB
+        ldi     0
+        phi     ra
+        plo     ra
+        call    V_FSOPEN
+        lbnz    FILERR
+        lw      rf,TMPW
+        ldi     0FFh
+        phi     rc
+        plo     rc
+        ldi     0
+        plo     ra
+        call    V_FSREAD
+        lbnz    FILERR
+        ldi     0
+        plo     ra
+        call    V_FSCLOSE
+        lbnz    FILERR
+        lbr     XNEXT
+DOBSAVE: ldi    0
+        call    GETFN
+        ldi     ','
+        call    EXPCH
+        call    EEXPR
+        call    FTOU
+        lbnz    ILLQ
+        lbdf    ILLQ
+        sw      rf,TMPW
+        ldi     ','
+        call    EXPCH
+        call    EEXPR
+        call    FTOU
+        lbnz    ILLQ
+        lbdf    ILLQ
+        sw      rf,VADR2
+        ldp     rf,FS_NB
+        ldi     1
+        phi     ra
+        plo     ra
+        call    V_FSOPEN
+        lbnz    FILERR
+        lw      rf,TMPW
+        lw      rc,VADR2
+        ldi     1
+        plo     ra
+        call    V_FSWRITE
+        lbnz    FILERR
+        ldi     1
+        plo     ra
+        call    V_FSCLOSE
+        lbnz    FILERR
+        lbr     XNEXT
+
+        end

@@ -1,0 +1,259 @@
+[
+ {
+  "name": "arith precedence",
+  "in": [
+   "PRINT 2+3*4;(2+3)*4;10-4-3;2^10;-2^2"
+  ],
+  "want": " 14  20  3  1024 -4 "
+ },
+ {
+  "name": "decimals",
+  "in": [
+   "PRINT 0.1+0.2;1/3;100/8;1E10;3.14159*2"
+  ],
+  "want": " .3  .333333333  12.5  1E+10  6.28318 "
+ },
+ {
+  "name": "relational",
+  "in": [
+   "PRINT 1<2;2<1;3=3;3<>3;2>=2;1<=0"
+  ],
+  "want": "-1  0 -1  0 -1  0 "
+ },
+ {
+  "name": "logic",
+  "in": [
+   "PRINT 5 AND 3;5 OR 3;NOT 0;1<2 AND 2<3"
+  ],
+  "want": " 1  7 -1 -1 "
+ },
+ {
+  "name": "functions",
+  "in": [
+   "PRINT ABS(-5);INT(3.7);INT(-3.2);SGN(-9);SGN(0);SGN(2.5)"
+  ],
+  "want": " 5  3 -4 -1  0  1 "
+ },
+ {
+  "name": "poke/peek",
+  "in": [
+   "POKE 40000,123",
+   "PRINT PEEK(40000)"
+  ],
+  "want": " 123 "
+ },
+ {
+  "name": "vars",
+  "in": [
+   "A=5:B=A*2:A1=B+1:PRINT A;B;A1"
+  ],
+  "want": " 5  10  11 "
+ },
+ {
+  "name": "program, run",
+  "in": [
+   "10 FOR I=1 TO 5",
+   "20 PRINT I*I;",
+   "30 NEXT I",
+   "40 PRINT",
+   "RUN"
+  ],
+  "want": " 1  4  9  16  25 \nOK"
+ },
+ {
+  "name": "list",
+  "in": [
+   "LIST"
+  ],
+  "want": "10 FOR I=1 TO 5\n20 PRINT I*I;\n30 NEXT I\n40 PRINT\n"
+ },
+ {
+  "name": "list range",
+  "in": [
+   "LIST 20-30"
+  ],
+  "want": "20 PRINT I*I;\n30 NEXT I\nOK"
+ },
+ {
+  "name": "replace and delete line",
+  "in": [
+   "20 PRINT I;",
+   "40",
+   "LIST"
+  ],
+  "want": "10 FOR I=1 TO 5\n20 PRINT I;\n30 NEXT I\nOK"
+ },
+ {
+  "name": "insert between",
+  "in": [
+   "25 PRINT \"X\";",
+   "LIST 20-30"
+  ],
+  "want": "20 PRINT I;\n25 PRINT \"X\";\n30 NEXT I"
+ },
+ {
+  "name": "new",
+  "in": [
+   "NEW",
+   "LIST",
+   "PRINT 1"
+  ],
+  "want": "LIST\n"
+ },
+ {
+  "name": "step & negative",
+  "in": [
+   "10 FOR I=10 TO 1 STEP -3:PRINT I;:NEXT",
+   "RUN"
+  ],
+  "want": " 10  7  4  1 \nOK"
+ },
+ {
+  "name": "gosub",
+  "in": [
+   "NEW",
+   "10 GOSUB 100:GOSUB 100",
+   "20 PRINT \"DONE\":END",
+   "100 PRINT \"SUB\"",
+   "110 RETURN",
+   "RUN"
+  ],
+  "want": "SUB\nSUB\nDONE\nOK"
+ },
+ {
+  "name": "if then stmt",
+  "in": [
+   "NEW",
+   "10 A=0",
+   "20 A=A+1",
+   "30 IF A<3 THEN 20",
+   "40 IF A=3 THEN PRINT \"THREE\"",
+   "50 IF A=9 GOTO 70",
+   "60 PRINT A",
+   "70 END",
+   "RUN"
+  ],
+  "want": "THREE\n 3 \nOK"
+ },
+ {
+  "name": "nested for",
+  "in": [
+   "NEW",
+   "10 FOR I=1 TO 2:FOR J=1 TO 3:PRINT I*10+J;:NEXT J,I",
+   "20 PRINT",
+   "RUN"
+  ],
+  "want": " 11  12  13  21  22  23 \nOK"
+ },
+ {
+  "name": "input",
+  "in": [
+   "NEW",
+   "10 INPUT \"NUM\";N",
+   "20 PRINT N*2",
+   "RUN",
+   "21"
+  ],
+  "want": "NUM? 21\n 42 \nOK"
+ },
+ {
+  "name": "print zones",
+  "in": [
+   "PRINT 1,2,3"
+  ],
+  "want": " 1             2             3 \nOK"
+ },
+ {
+  "name": "undefined line",
+  "in": [
+   "GOTO 999"
+  ],
+  "want": "?UNDEFINED LINE"
+ },
+ {
+  "name": "return error",
+  "in": [
+   "RETURN"
+  ],
+  "want": "?RETURN WITHOUT GOSUB"
+ },
+ {
+  "name": "next error",
+  "in": [
+   "NEXT"
+  ],
+  "want": "?NEXT WITHOUT FOR"
+ },
+ {
+  "name": "div zero",
+  "in": [
+   "PRINT 1/0"
+  ],
+  "want": "?DIVISION BY ZERO"
+ },
+ {
+  "name": "syntax error in line",
+  "in": [
+   "NEW",
+   "10 PRINT 1+",
+   "RUN"
+  ],
+  "want": "?SYNTAX ERROR IN 10"
+ },
+ {
+  "name": "lowercase and ?",
+  "in": [
+   "? 6*7",
+   "print 2+2"
+  ],
+  "want": " 42 \nOK\nprint 2+2\n 4 \nOK"
+ },
+ {
+  "name": "rem and colon",
+  "in": [
+   "NEW",
+   "10 REM HELLO: PRINT 9",
+   "20 PRINT 1:PRINT 2",
+   "RUN"
+  ],
+  "want": " 1 \n 2 \nOK"
+ },
+ {
+  "name": "primes",
+  "in": [
+   "NEW",
+   "10 FOR N=2 TO 30",
+   "20 FOR D=2 TO N-1",
+   "30 IF N/D=INT(N/D) THEN 60",
+   "40 NEXT D",
+   "50 PRINT N;",
+   "60 NEXT N",
+   "RUN"
+  ],
+  "want": " 3  5  7  11  13  17  19  23  29 \nOK"
+ },
+ {
+  "name": "relational with nesting",
+  "in": [
+   "PRINT 2=(2);2=ABS(2);4/2=INT(4/2);ABS(INT(-2.5))=3;1<(2<3)"
+  ],
+  "want": "-1 -1 -1 -1  0 "
+ },
+ {
+  "name": "nested functions",
+  "in": [
+   "PRINT ABS(INT(-2.5));INT(ABS(-7.5)+0.5)"
+  ],
+  "want": " 3  8 "
+ },
+ {
+  "name": "variables named like keywords' first letters",
+  "in": [
+   "NEW",
+   "10 B=3:K=4:L=5:S=6:F=7:A=1:I=2:T=3:N=4",
+   "20 PRINT B;K;L;S;F;A;I;T;N",
+   "RUN"
+  ],
+  "want": " 3  4  5  6  7  1  2  3  4 "
+ }
+]

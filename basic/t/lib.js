@@ -1,0 +1,59 @@
+// test harness: boots the real monitor ROM on the mini-cookie map, loads a BASIC image, runs stubs through G
+const { MC } = require('../../emulator/core.js'), fs = require('fs');
+const rom = fs.readFileSync(__dirname + '/../../emulator/mon8k.bin');
+function mk(baud = 4800, sd) {
+  const o = [];
+  const m = MC(rom, b => o.push(b), { map: 'mini', sd: { sdhc: true } });
+  if (sd) m.sd.insert(sd);
+  m.setForce(10); m.setUpper(false); m.setBaud(baud);
+  const t = { m, o, text: () => Buffer.from(o).toString('latin1') };
+  return t;
+}
+function settle(t, maxIter = 60000) {
+  let quiet = 0, last = -1;
+  for (let i = 0; i < maxIter && quiet < 30; i++) {
+    t.m.run(20000);
+    if (t.o.length === last && t.m.waiting()) quiet++; else quiet = 0;
+    last = t.o.length;
+  }
+}
+function send(t, s) { for (const ch of s) t.m.key(ch.charCodeAt(0)); settle(t); }
+function boot(image, base = 0x4000, sd) {
+  const t = mk(4800, sd); t.m.reset(); send(t, '\r');
+  if (image) for (let i = 0; i < image.length; i++) t.m.poke(base + i, image[i]);
+  return t;
+}
+function syms(lst) {
+  const s = {};
+  for (const l of fs.readFileSync(lst, 'latin1').split('\n')) {
+    const m = l.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:?\s+(?:[A-Z]+\s+)?([0-9A-F]{4,5})\s*(?:\(|$)/);
+  }
+  const txt = fs.readFileSync(lst, 'latin1');
+  const re = /\*?([A-Z_][A-Z0-9_]*) :\s+([0-9A-F]+) C/gi;
+  let m; while ((m = re.exec(txt))) s[m[1].toUpperCase()] = parseInt(m[2], 16);
+  return s;
+}
+const val = b => { if (!b[0]) return 0; const mant = ((BigInt(b[1] | 0x80) << 24n) | (BigInt(b[2]) << 16n) | (BigInt(b[3]) << 8n) | BigInt(b[4])); const v = Number(mant) * Math.pow(2, b[0] - 160); return (b[1] & 0x80) ? -v : v; };
+function pack(x) {
+  if (x === 0) return [0, 0, 0, 0, 0];
+  const s = x < 0 ? 0x80 : 0; x = Math.abs(x);
+  let e = Math.floor(Math.log2(x)) + 1, m = x / Math.pow(2, e);
+  while (m >= 1) { m /= 2; e++; } while (m < 0.5) { m *= 2; e--; }
+  let mant = Math.round(m * 4294967296); if (mant >= 4294967296) { mant /= 2; e++; }
+  return [e + 128, ((mant >>> 24) & 0x7f) | s, (mant >>> 16) & 255, (mant >>> 8) & 255, mant & 255];
+}
+const peekN = (t, a, n) => Array.from({ length: n }, (_, i) => t.m.peek(a + i));
+const pokeN = (t, a, arr) => arr.forEach((v, i) => t.m.poke(a + i, v));
+// call routine `addr` (SCRT) with optional register presets {7:0x1234, 15:..}; returns new output
+function callr(t, addr, regs = {}) {
+  const code = [];
+  for (const [r, v] of Object.entries(regs)) { const n = +r; code.push(0xF8, v >> 8, 0xB0 + n, 0xF8, v & 255, 0xA0 + n); }
+  code.push(0xD4, addr >> 8, addr & 255, 0x52, 0xF8, 0x9E, 0xBA, 0xF8, 0xF0, 0xAA, 0xF8, 0x00, 0x7E, 0x5A, 0x1A,
+            0x8F, 0x5A, 0x1A, 0x9F, 0x5A, 0x1A, 0xF0, 0x5A, 0xD5);
+  pokeN(t, 0x9F00, code);
+  const k = t.o.length; send(t, 'g 9f00\r');
+  const mem = peekN(t, 0x9EF0, 4);
+  callr.d = mem[3]; callr.df = mem[0]; callr.rf = mem[1] | mem[2] << 8;
+  return Buffer.from(t.o.slice(k)).toString('latin1').replace(/^G 9F00\r\n/, '').replace(/> $/, '');
+}
+module.exports = { mk, boot, send, settle, syms, val, pack, peekN, pokeN, callr };
