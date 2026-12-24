@@ -29,6 +29,20 @@ banked.
 | `OUT 7` | SD card: CS, SCK, MOSI (see [SD-INTERFACE.md](SD-INTERFACE.md)) |
 | 1-4 | Free |
 
+## FAT16 disk images
+
+Create an SD card image with only the Python standard library:
+
+```sh
+python3 scripts/mkfat16.py -o card.img basic/basic.bin --partition
+python3 scripts/mkfat16.py -o card.img --file BASIC.BIN=basic/basic.bin --file README.TXT=README.md
+```
+
+The tool creates superfloppy FAT16 images by default. `--partition` adds an MBR FAT16 partition at LBA 2048,
+matching the ROM's partition support. Use `--size-mib`, `--spc`, `--root-entries`, or `--label` for layout options;
+source directories copy their top-level files. The mini-cookie ROM uses the root directory and 8.3 names, so an explicit
+`--file SOURCE=NAME.EXT` target name is useful for files with dots or long host names.
+
 Serial uses `Q` (out) and `EF3` (in). `EF1` is the SD card's MISO.
 
 > **Emulator:** the browser emulator models this map: the second RAM chip, the bank register (`OUT 5`) and the SD
