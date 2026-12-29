@@ -1,24 +1,12 @@
 ; fpmath.inc - 40 bit floating point (8 bit exponent bias 128, 32 bit mantissa,
 ; sign in the mantissa MSB; exponent 0 = zero). FP1 = FP1 op FP2.
 ; D = 0 ok, 1 overflow, 2 divide by zero. Uses R8, R10-R13.
-MW      equ     0BD40h
-FP1     equ     MW+0
-FP2     equ     MW+8
-XS      equ     MW+16           ; unpacked: sign, exp, 4 mantissa, guard
-XE      equ     MW+17
-XM      equ     MW+18
-XG      equ     MW+22
-YS      equ     MW+24
-YE      equ     MW+25
-YM      equ     MW+26
-MM      equ     MW+32           ; 5 bytes: multiplicand / remainder
 
 at      macro   reg,addr        ; point reg at addr inside the MW page
         ldi     (addr)&0FFh
         plo     reg
         endm
 
-        org     1300h
 
 FSETUP: ldi     MW>>8
         phi     10

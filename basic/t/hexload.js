@@ -1,16 +1,21 @@
-// loads basic.hex through the monitor's L command (the real user path), then runs a program and breaks it with ESC
+// the recovery path: no card, so basic.hex goes in through the boot ROM; then a program, broken with ESC
 const L = require('./lib.js'), fs = require('fs');
 const t = L.boot(null);
 const hex = fs.readFileSync(__dirname + '/../basic.hex', 'latin1').split(/\r?\n/).filter(Boolean);
-L.send(t, 'l\r');
+const out = k => Buffer.from(t.o.slice(k || 0)).toString('latin1');
+let fails = 0;
+const chk = (n, ok) => { if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (ok ? '' : '  ' + JSON.stringify(out().slice(-120)))); };
+chk('no card is reported', out().includes('NO SD CARD\r\nENTER = TRY AGAIN'));
 let k = t.o.length;
+L.send(t, hex[0].slice(0, -2) + '00\r'); L.send(t, hex[hex.length - 1] + '\r');
+chk('bad checksum is reported, not run', out(k).includes('HEX ERRORS: 01') && !out(k).includes('BASIC\r\n'));
+k = t.o.length;
 for (const line of hex) L.send(t, line + '\r');
-const out = () => Buffer.from(t.o.slice(k)).toString('latin1');
-console.log('load tail:', JSON.stringify(out().slice(-60)));
-L.send(t, 'g 4000\r'); k = t.o.length;
+chk('hex load starts BASIC', out(k).endsWith('MINI-COOKIE BASIC\r\nOK\r\n'));
+t.m.eraseRom(); k = t.o.length;
 L.send(t, '10 PRINT "LOOP";\r20 GOTO 10\r');
 for (const ch of 'RUN\r') t.m.key(ch.charCodeAt(0)); t.m.run(3000000); t.m.key(0x1b); L.settle(t);
-console.log(JSON.stringify(out().slice(-60)));
-L.send(t, 'PRINT 1+1\r'); console.log(JSON.stringify(out().slice(-20)));
-let ok = /BREAK IN 20|BREAK IN 10/.test(out()) && out().endsWith(' 2 \r\nOK\r\n');
-console.log(ok ? 'hex load + break: ok' : 'hex load + break: FAIL'); process.exit(ok ? 0 : 1);
+chk('ESC breaks the program', /BREAK IN (10|20)/.test(out(k)));
+L.send(t, 'PRINT 1+1\r');
+chk('still alive', out().endsWith(' 2 \r\nOK\r\n'));
+console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

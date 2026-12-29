@@ -1,53 +1,9 @@
-; ============================================================================
-;  bfp.inc - number helpers for BASIC, on top of the ROM's FADD/FSUB/FMUL/FDIV
-;  (fpmath.inc).  Format: 5 bytes, [exp][sign|m1][m2][m3][m4], exp 0 = zero,
-;  value = (-1)^s * 0.1m1m2m3m4(binary) * 2^(exp-128).  This is the extended
-;  Microsoft Binary Format SE BASIC uses, so BASIC data files stay compatible.
-;
-;  Everything here may clobber R8-RD, RF and D.  R7 (text pointer), R2 (stack,
-;  X = 2), R4-R6 and RE.0 are preserved.  The ROM FP routines work on FP1 and
-;  FP2 (BD40 / BD48); results come back in FP1.
-; ============================================================================
-
-; ---- ROM vectors ------------------------------------------------------------
-V_PUTC  equ     0010h
-V_GETC  equ     0013h
-V_PHEX2 equ     0016h
-V_PUTS  equ     0019h
-V_CRLF  equ     001Ch
-V_WARM  equ     001Fh
-V_FADD  equ     0031h
-V_FSUB  equ     0034h
-V_FMUL  equ     0037h
-V_FDIV  equ     003Ah
-
-FP1     equ     0BD40h
-FP2     equ     0BD48h
-
-ldp     macro   reg,addr
-        ldi     (addr)>>8
-        phi     reg
-        ldi     (addr)&0FFh
-        plo     reg
-        endm
-
-; ---- workspace (fixed RAM, chip A) --------------------------------------------
-BV      equ     0B800h
-ACC     equ     BV+00h          ; 5  accumulator for ATOF
-N32     equ     BV+05h          ; 4  big endian 32 bit work value
-DIGS    equ     BV+09h          ; 10 decimal digits, most significant first
-KEXP    equ     BV+13h          ; decimal exponent bookkeeping (signed byte)
-SGNF    equ     BV+14h          ; sign flag (00 / 80)
-NDIG    equ     BV+15h          ; number of significant digits
-IDX     equ     BV+16h          ; loop index
-EXPV    equ     BV+17h          ; E exponent (signed byte)
-NETV    equ     BV+18h          ; net power of ten (signed byte)
-DGT     equ     BV+19h          ; digit being accumulated
-FLG     equ     BV+1Ah          ; scratch flags
-SAVTP   equ     BV+1Bh          ; 2  saved text pointer
-OBUF    equ     BV+20h          ; 24  number text under construction
-TMPF    equ     BV+38h          ; 5   scratch FP value
-
+; numlib.inc - number library, part of the BASIC image (basic.asm includes it).
+;  Text to number, number to text, integer conversion and compare, on top of
+;  FADD/FSUB/FMUL/FDIV (fpmath.inc).  5 byte numbers: [exp][sign|m1][m2][m3][m4],
+;  exp 0 = zero.  Clobbers R8-RD, RF and D; keeps R7, R2 (X=2), R4-R6, RE.0.
+;  FOUT prints through NUMOUT, a RAM jump the caller must set: LBR <print D>.
+        db      "NUM1"             ; signature BASIC checks
 ; ---- constants -----------------------------------------------------------------
 C10:    db      84h,20h,00h,00h,00h
 C1E9:   db      9Eh,6Eh,6Bh,28h,00h
@@ -251,26 +207,26 @@ FTIO:   ldi     1
 FCMP:   ldp     ra,FP1
         ldp     rb,FP2
         ldn     ra
-        lbnz    FC1
+        lbnz    NFC1
         ldn     rb
         lbz     FCEQ            ; both zero
-        lbr     FC2             ; FP1 zero: sign of FP2 decides
-FC1:    ldn     rb
-        lbnz    FC3
-FC2:    ldn     rb              ; one is zero: compare as 0 vs other
-        lbz     FC2B
+        lbr     NFC2             ; FP1 zero: sign of FP2 decides
+NFC1:    ldn     rb
+        lbnz    NFC3
+NFC2:    ldn     rb              ; one is zero: compare as 0 vs other
+        lbz     NFC2B
         ; FP1 = 0, FP2 != 0
         inc     rb
         ldn     rb
         ani     80h
         lbz     FCLT            ; 0 < positive
         lbr     FCGT
-FC2B:   inc     ra              ; FP2 = 0, FP1 != 0
+NFC2B:   inc     ra              ; FP2 = 0, FP1 != 0
         ldn     ra
         ani     80h
         lbz     FCGT
         lbr     FCLT
-FC3:    inc     ra
+NFC3:    inc     ra
         inc     rb
         ldn     ra
         ani     80h
@@ -280,20 +236,20 @@ FC3:    inc     ra
         str     rsp
         ghi     rc
         xor
-        lbz     FC4             ; same sign
+        lbz     NFC4             ; same sign
         ghi     rc
         lbz     FCGT            ; FP1 positive, FP2 negative
         lbr     FCLT
-FC4:    dec     ra
+NFC4:    dec     ra
         dec     rb
         ldn     rb              ; compare exponents
         str     rsp
         ldn     ra
         sm                      ; D = FP1.e - FP2.e
-        lbz     FC5
+        lbz     NFC5
         lbnf    FCLTM           ; magnitude FP1 < FP2
         lbr     FCGTM
-FC5:    inc     ra
+NFC5:    inc     ra
         inc     rb
         ldn     ra
         ani     7Fh
@@ -303,21 +259,21 @@ FC5:    inc     ra
         str     rsp
         glo     rc
         sm
-        lbnz    FC6
+        lbnz    NFC6
         ldi     3               ; remaining 3 mantissa bytes
         plo     rc
-FC5L:   inc     ra
+NFC5L:   inc     ra
         inc     rb
         ldn     rb
         str     rsp
         ldn     ra
         sm
-        lbnz    FC6
+        lbnz    NFC6
         dec     rc
         glo     rc
-        lbnz    FC5L
+        lbnz    NFC5L
         lbr     FCEQ
-FC6:    lbnf    FCLTM
+NFC6:    lbnf    FCLTM
 FCGTM:  ghi     rc              ; magnitude FP1 > FP2: negative flips it
         lbnz    FCLT
         lbr     FCGT
@@ -390,7 +346,7 @@ FIND:   ghi     rc              ; negative with a fraction: subtract 1 more
         lbz     FINX
         ldp     rf,CNEG1
         call    F2LD
-        lbr     V_FADD
+        lbr     FADD
 FINX:   rtn
 FIN0:   ldp     ra,FP1+1        ; |x| < 1
         ldn     ra
@@ -621,7 +577,7 @@ ASP1:   ldp     ra,IDX
         str     ra
         ldp     rf,C10
         call    F2LD
-        call    V_FMUL
+        call    FMUL
         lbr     ASP1
 ASP2:   call    F1TO2           ; FP2 = 10^n
         ldp     rf,TMPF
@@ -630,9 +586,9 @@ ASP2:   call    F1TO2           ; FP2 = 10^n
         ldn     ra
         ani     80h
         lbnz    ASDIV
-        call    V_FMUL
+        call    FMUL
         rtn
-ASDIV:  call    V_FDIV
+ASDIV:  call    FDIV
         rtn
 ASDONE: rtn
 
@@ -645,7 +601,7 @@ ACCDIG: plo     rd
         call    F1LD
         ldp     rf,C10
         call    F2LD
-        call    V_FMUL
+        call    FMUL
         ldp     ra,DGT
         ldn     ra
         plo     rc              ; d
@@ -660,12 +616,12 @@ ACCDIG: plo     rd
         adci    0
         phi     rf
         call    F2LD
-        call    V_FADD
+        call    FADD
         ldp     rf,ACC
         lbr     F1ST
 
 ; ---- decimal output --------------------------------------------------------------------------------------
-PCH:    lbr     OUTC            ; print D (OUTC is defined by the including program)
+PCH:    lbr     NUMOUT            ; print D (OUTC is defined by the including program)
 
 ; ROWADDR: RF = address of scaling row number M(IDX)
 ROWADDR: ldp     ra,IDX
@@ -817,26 +773,26 @@ FTL2:   ghi     rc
 ; ---- FOUT: print FP1 as a BASIC number (sign or space first, no trailing space) ---------------------------------
 FOUT:   ldp     ra,FP1
         ldn     ra
-        lbnz    FO1
+        lbnz    NFO1
         ldi     ' '
         call    PCH
         ldi     '0'
         lbr     PCH
-FO1:    inc     ra
+NFO1:    inc     ra
         ldn     ra
         ani     80h
         plo     rd
         ldp     rb,SGNF
         glo     rd
         str     rb
-        lbz     FO2
+        lbz     NFO2
         ldn     ra              ; make FP1 positive (the caller's copy is its own)
         ani     7Fh
         str     ra
         ldi     '-'
-        lbr     FO3
-FO2:    ldi     ' '
-FO3:    call    PCH
+        lbr     NFO3
+NFO2:    ldi     ' '
+NFO3:    call    PCH
         ; integer fast path: 129 <= e <= 160, no fraction bits, value < 1e9
         ldp     ra,FP1
         ldn     ra
@@ -888,7 +844,7 @@ FDP1:   call    ROWADDR         ; division pass, p = 8,4,2,1
         adci    0
         phi     rf
         call    F2LD
-        call    V_FDIV
+        call    FDIV
         lbr     FDP1
 FDP2:   ldp     ra,IDX
         ldn     ra
@@ -926,7 +882,7 @@ FMP1:   call    ROWADDR         ; multiplication pass
         adci    0
         phi     rf
         call    F2LD
-        call    V_FMUL
+        call    FMUL
         lbr     FMP1
 FMP2:   ldp     ra,IDX
         ldn     ra
@@ -936,7 +892,7 @@ FMP2:   ldp     ra,IDX
         lbnz    FMP1
 FOG3:   ldp     rf,CHALF        ; round to nearest
         call    F2LD
-        call    V_FADD
+        call    FADD
         call    FTOL
         call    N32LT
         lbnz    FOG4

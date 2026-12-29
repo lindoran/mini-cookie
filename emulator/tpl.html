@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>1802 mini-cookie Emulator: banked RAM and SD card</title>
-<meta name="claude:search" content="Browser emulator of a hand-wired RCA CDP1802 (COSMAC) board with 14K ROM at 0000-37FF, a 2K expansion window at 3800-3FFF, a second 32K RAM chip banked into 4000-7FFF by OUT 5, 32K RAM at 8000-FFFF and a bit-banged SPI SD card on OUT 7 and EF1. Runs the MON8K serial ROM monitor on an ANSI terminal: dump, examine, deposit, go, Intel HEX load. Load or create a raw SD image from the SD button.">
+<html lang="en"><head><meta charset="utf-8"><title>1802 mini-cookie Emulator: BASIC from an SD card</title>
+<meta name="claude:search" content="Browser emulator of a hand-wired RCA CDP1802 (COSMAC) computer that boots BASIC from an emulated FAT16 SD card over an 80 column serial terminal. Includes a small 1802 assembler and SD card image load and save.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f4f2;--fg:#1d1d1b;--bd:#c9c9c4;--btn:#fff;--ac:#0b6b3a}
@@ -26,29 +26,28 @@ small{display:block;margin-top:8px;opacity:.75}
 #ltx.on{background:#f5a524;box-shadow:0 0 6px #f5a524}#lrx.on{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
 #lsd.on{background:#4aa8ff;box-shadow:0 0 6px #4aa8ff}#sInfo{margin:6px 0;white-space:pre-wrap}#bk{margin-left:8px;font:12px ui-monospace,Menlo,Consolas,monospace}
 </style></head><body>
-<h1>1802 mini-cookie: 14K ROM, banked 32K + fixed 32K RAM, SD port — MON8K</h1>
+<h1>1802 mini-cookie: BASIC from an SD card</h1>
 <div class="bar">
 <button id="bReset">Reset</button><button id="bBrk">Break</button>
 <button id="bCaps" class="on">Caps</button><button id="bTurbo">Turbo</button>
 <select id="sBaud"><option>300</option><option>600</option><option>1200</option><option>2400</option><option selected>4800</option><option>9600</option></select>
-<button id="bHex">Load HEX</button><button id="bPaste">Paste</button><button id="bAsm">Assembler</button><button id="bSd">SD</button><span><span class="led" id="ltx"></span>TX<span class="led" id="lrx"></span>RX<span class="led" id="lsd"></span>SD</span><span id="bk">bank 0</span><input type="file" id="fHex" accept=".hex,.ihx,.h86,.txt,text/plain" hidden>
+<button id="bHex">Send HEX</button><button id="bPaste">Paste</button><button id="bAsm">Assembler</button><button id="bSd">SD</button><span><span class="led" id="ltx"></span>TX<span class="led" id="lrx"></span>RX<span class="led" id="lsd"></span>SD</span><span id="bk">bank 0</span><input type="file" id="fHex" accept=".hex,.ihx,.h86,.txt,text/plain" hidden>
 </div>
 <div id="st" role="status" style="margin:0 0 8px;min-height:1.4em"></div>
 <div id="wrap"><canvas id="cv"></canvas></div>
 <div class="bar" style="margin-top:8px"><button data-k="13">Enter</button><button data-k="27">Esc</button><button data-k="3">Ctrl-C</button><button data-k="8">Bksp</button><button id="bKey">Keyboard</button></div>
-<small>Click the terminal and press Enter to start. 4 MHz clock assumed. Reset keeps RAM. At 4 MHz, 300 baud gives garbage. Memory: ROM 0000-37FF (14K), 3800-3FFF reads FF (expansion window, nothing fitted), RAM 4000-FFFF. OUT 5 picks which half of chip B shows at 4000-7FFF; 8000-FFFF never banks. OUT 7 / EF1 drive the SD card: use the SD button to load or create a raw image.</small>
+<small>Click the terminal and press Enter: the boot ROM measures the baud rate and loads BASIC.BIN from the card. 4 MHz clock assumed; 300 baud gives garbage. Reset keeps RAM, but BASIC starts with an empty program. The card lives in this page: SAVE writes to it, and SD → Save image keeps it. Send HEX types a file over the serial line to the ROM's recovery prompt (eject the card, then Reset, to get there). Memory: ROM 0000-37FF, program 4000-79FF, BASIC 8000 up, strings above it.</small>
 <div id="asm" hidden><div class="pn">
-<div class="bar"><b>1802 assembler</b><button id="aNew">New</button><button id="aOpen">Load</button><button id="aSave">Save</button><input type="file" id="aFile" accept=".asm,.s,.a18,.txt,text/plain" hidden><button id="aGo">Assemble</button><button id="aLoad" disabled>To RAM</button><button id="aCopy" disabled>Copy HEX</button><button id="aX">Close</button></div>
-<textarea id="aSrc" spellcheck="false" autocapitalize="off" autocorrect="off">        ORG 4000h
-; Demo for the MON8K monitor: print a string through the monitor's PUTS
-; service (SCRT call to vector 0019h, string follows the DW) and return.
-; Assemble, Load into RAM, then type  G 4000  at the monitor prompt.
+<div class="bar"><b>1802 assembler</b><button id="aNew">New</button><button id="aOpen">Load</button><button id="aSave">Save</button><input type="file" id="aFile" accept=".asm,.s,.a18,.txt,text/plain" hidden><button id="aGo">Assemble</button><button id="aLoad" disabled>To RAM</button><button id="aRun" disabled>Run</button><button id="aCopy" disabled>Copy HEX</button><button id="aX">Close</button></div>
+<textarea id="aSrc" spellcheck="false" autocapitalize="off" autocorrect="off">        ORG 0F230h
+; Machine code that uses BASIC's fixed entry table (basic/entry.inc).
+; F230-F2FF is free. Boot BASIC, then Assemble, To RAM and Run.
         SEP R4
-        DW  0019h
-        DB  "HELLO FROM RAM AT 4000",13,10,0
-        SEP R5
+        DW  8012h          ; CONPUTS: print the string that follows
+        DB  "HELLO FROM MACHINE CODE",13,10,0
+        LBR 8003h          ; warm start BASIC, keeping your program
 </textarea>
-<pre id="aOut">Assemble to see the listing. Origin defaults to 4000h. Directives: ORG, DB, DW, DS, EQU. Numbers: 12, 0Ch, $0C, 0x0C, 'A'. HIGH(x), LOW(x). Registers R0-RF.</pre>
+<pre id="aOut">Assemble to see the listing. Origin defaults to F230h. Run is an emulator shortcut: BASIC has no statement that calls machine code yet. Directives: ORG, DB, DW, DS, EQU. Numbers: 12, 0Ch, $0C, 0x0C, 'A'. HIGH(x), LOW(x). Registers R0-RF.</pre>
 </div></div>
 <div id="sdp" hidden><div class="pn">
 <div class="bar"><b>SD card</b><button id="sNew">New blank</button><select id="sSize"><option value="1">1 MB</option><option value="8" selected>8 MB</option><option value="32">32 MB</option></select><button id="sOpen">Load image</button><button id="sSave">Save image</button><button id="sEj">Eject</button><select id="sType"><option value="1">SDHC</option><option value="0">SDSC</option></select><input type="file" id="sFile" hidden><button id="sX">Close</button></div>
@@ -123,15 +122,15 @@ function putMap(map){let n=0,skip=0,lo=1e9,hi=-1;for(const[a,v]of map){if(!mc.po
  const h=x=>x.toString(16).toUpperCase().padStart(4,"0");
  return(n?"Loaded "+n+" bytes into RAM, "+h(lo)+"-"+h(hi)+".":"Nothing loaded.")+(skip?" Skipped "+skip+" bytes outside RAM (4000-FFFF).":"")}
 $("bAsm").onclick=()=>{$("asm").hidden=false;$("aSrc").focus()};
-const SK="mc1802-8k.asm";let asmName="program.txt",clean="",newArm=0;
+const SK="mc1802-8k.basic.asm";let asmName="program.txt",clean="",newArm=0;
 try{const v=localStorage.getItem(SK);if(v)$("aSrc").value=v}catch(_){}
 clean=$("aSrc").value;
 const aMsg=s=>{const o=$("aOut");o.className="";o.textContent=s};
 $("aSrc").addEventListener("input",()=>{try{localStorage.setItem(SK,$("aSrc").value)}catch(_){}});
 $("aNew").onclick=()=>{const b=$("aNew"),dirty=$("aSrc").value!==clean;
  if(dirty&&!newArm){newArm=1;b.textContent="Discard?";setTimeout(()=>{newArm=0;b.textContent="New"},3000);return}
- newArm=0;b.textContent="New";$("aSrc").value="        ORG 4000h\n";clean=$("aSrc").value;asmName="program.txt";asmMem=null;hexOut="";
- $("aLoad").disabled=$("aCopy").disabled=true;try{localStorage.setItem(SK,clean)}catch(_){}aMsg("New file. Save keeps your source; it is also kept in this browser automatically.")};
+ newArm=0;b.textContent="New";$("aSrc").value="        ORG 0F230h\n";clean=$("aSrc").value;asmName="program.txt";asmMem=null;hexOut="";
+ $("aLoad").disabled=$("aRun").disabled=$("aCopy").disabled=true;try{localStorage.setItem(SK,clean)}catch(_){}aMsg("New file. Save keeps your source; it is also kept in this browser automatically.")};
 $("aOpen").onclick=()=>$("aFile").click();
 $("aFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
  $("aSrc").value=await f.text();clean=$("aSrc").value;asmName=f.name.replace(/\.[^.]*$/,"")+".txt";
@@ -144,20 +143,21 @@ $("aSave").onclick=async()=>{const data=$("aSrc").value;if(!data.trim()){aMsg("N
   else aMsg("Saving files isn't available in this view. Select the source text and copy it instead.")
  }catch(err){aMsg(err&&err.code=="declined"?"Save cancelled.":"Save failed: "+((err&&err.message)||err))}};
 $("aX").onclick=()=>{$("asm").hidden=true};
-$("aGo").onclick=()=>{const r=assemble($("aSrc").value,0x4000),o=$("aOut"),ok=!r.errs.length&&r.mem.size>0;
- o.className=ok?"":"err";asmMem=ok?r.mem:null;hexOut=ok?toHex(r.mem):"";
+$("aGo").onclick=()=>{const r=assemble($("aSrc").value,0xF230),o=$("aOut"),ok=!r.errs.length&&r.mem.size>0;
+ o.className=ok?"":"err";asmMem=ok?r.mem:null;asmAt=ok?r.mem.keys().next().value:0xF230;hexOut=ok?toHex(r.mem):"";
  o.textContent=(ok?r.mem.size+" bytes assembled.\n\n"+r.list.join("\n"):r.errs.join("\n")||"Nothing to assemble.");
- $("aLoad").disabled=$("aCopy").disabled=!ok};
+ $("aLoad").disabled=$("aRun").disabled=$("aCopy").disabled=!ok};
+let asmAt=0xF230;
 $("aLoad").onclick=()=>{const m=putMap(asmMem);$("st").textContent=m;$("aOut").textContent=m+"\n\n"+$("aOut").textContent.replace(/^[^\n]*\n\n/,"")};
+$("aRun").onclick=()=>{const c=mc.c,up=mc.peek(0x8000)==0xC0&&mc.waiting()&&c.r[3]>=0x8000;
+ if(!up){$("aOut").textContent="Run needs BASIC at its prompt. Close this, press Enter until you see OK, then try again.";return}
+ putMap(asmMem);c.p=3;c.r[3]=asmAt;c.idle=0;$("asm").hidden=true};
 $("aCopy").onclick=async()=>{try{await navigator.clipboard.writeText(hexOut);$("aOut").textContent="HEX copied.\n\n"+hexOut}catch(_){$("aOut").textContent="Clipboard blocked here. Select and copy the HEX below.\n\n"+hexOut}};
 let a0={tx:0,rx:0},lit={tx:0,rx:0};
 function leds(now){bk.textContent="bank "+mc.bank;if(sd.selected)lsdT=now+90;$("lsd").classList.toggle("on",now<lsdT);for(const k of["tx","rx"]){if(mc.act[k]!==a0[k]){a0[k]=mc.act[k];lit[k]=now+90}$("l"+k).classList.toggle("on",now<lit[k])}}
 $("bHex").onclick=()=>$("fHex").click();
 $("fHex").onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value="";
- const r=parseHex(await f.text());let n=0,skip=0,lo=1e9,hi=-1;
- for(const[a,v]of r.data){if(!mc.poke(a,v)){skip++;continue}n++;if(a<lo)lo=a;if(a>hi)hi=a}
- const h=x=>x.toString(16).toUpperCase().padStart(4,"0");
- $("st").textContent=(n?"Loaded "+n+" bytes into RAM, "+h(lo)+"-"+h(hi)+".":"Nothing loaded.")+(skip?" Skipped "+skip+" bytes outside RAM (4000-FFFF).":"")+(r.errors.length?" "+r.errors.length+" bad record(s), first: "+r.errors[0]+".":"")};
+ pasteText(await f.text()+"\n");$("st").textContent="Sending "+f.name+" over the serial line. The ROM accepts it at its recovery prompt."};
 const sd=mc.sd,bk=$("bk");let lsdT=0,sdName="",sdSaved=0,sdNote="";
 function sdDraw(){const n=sd.blocks,mb=n*512/1048576,s=sd.st;
  $("sInfo").textContent=(sdNote?sdNote+"\n":"")+(sd.present?"Card: "+sdName+", "+n+" blocks ("+(mb<10?mb.toFixed(2):mb.toFixed(0))+" MB), "+(sd.cfg.sdhc?"SDHC, block addressing":"SDSC, byte addressing")+".\nCommands "+s.cmds+", block reads "+s.reads+", block writes "+s.writes+", warnings "+s.warns+(s.writes>sdSaved?". Writes since the last load or save are lost on reload unless you press Save image.":"."):"No card. MISO reads high (pull-up), so software sees FF and times out.");
@@ -179,6 +179,10 @@ $("bBrk").onclick=()=>mc.brk();
 $("bCaps").onclick=e=>{const o=e.target.classList.toggle("on");mc.setUpper(o)};
 $("bTurbo").onclick=e=>{turbo=e.target.classList.toggle("on")};
 $("sBaud").onchange=e=>mc.setBaud(+e.target.value);
-const msg="[MON8K: press Enter once so the ROM can measure the baud rate]\r\n";for(const c of msg)term(c.charCodeAt(0));
+// the starting card: BASIC.BIN on an 8 MB FAT16 image, stored as its non-zero sectors
+{const[n,...rest]="/*CARD*/".split(":"),parts=rest.join(":").split(","),img=new Uint8Array(+n*512);
+ for(const p of parts){const[i,b]=p.split(":");img.set(Uint8Array.from(atob(b),c=>c.charCodeAt(0)),i*512)}
+ sdIns(img,"BASIC card");sdNote="";}
+const msg="[press Enter: the boot ROM measures the baud rate, then loads BASIC]\r\n";for(const c of msg)term(c.charCodeAt(0));
 requestAnimationFrame(loop);
 </script></body></html>

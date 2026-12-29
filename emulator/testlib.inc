@@ -1,28 +1,23 @@
+;============================================================================
+;  testlib.inc - shared by banktest.asm and sdtest.asm (mini-cookie board tests)
+;  Assemble with asl, then p2bin / p2hex.  To run: reset with no bootable card,
+;  press Enter, and send the .hex at the boot ROM's recovery prompt.  It loads at
+;  8000 (chip A, never banked) and starts by itself.  The console routines are
+;  the program's own copy (console.inc), so no ROM addresses are used.
 ; ============================================================================
-;  testlib.inc - shared by banktest.asm and sdtest.asm (mini-cookie, MON8K)
-;  Programs are assembled with  asl -L -cpu 1802 x.asm  and p2bin, loaded at
-;  8000 (chip A, never banked) and started with  G 8000  from the monitor.
-; ============================================================================
-        cpu     1802
+        include "../basic/defs.inc"
 
-PUTC    equ     0010h           ; MON8K service vectors, SCRT calls
-PHEX2   equ     0016h
-PUTS    equ     0019h
-CRLF    equ     001Ch
-
-rSP     equ     2
-rCALL   equ     4
-rRET    equ     5
-rLNK    equ     6
-
-call    macro   target
-        sep     rCALL
-        db      (target>>8)&0FFh, target&0FFh
-        endm
-
-rtn     macro
-        sep     rRET
-        endm
+PUTC    equ     CONOUT
+PHEX2   equ     CONHEX2
+PUTS    equ     CONPUTS
+CRLF:   ldi     CR
+        call    CONOUT
+        ldi     LF
+        lbr     CONOUT
+DONE:   call    PUTS
+        db      "DONE - RESET TO CONTINUE",13,10,0
+STOP:   call    CONIN
+        lbr     STOP
 
 ; ---- CHK: D = 0 passes.  Inline name follows the call:  call CHK / db "text",13,10,0
 ;  Prints "ok   " or "FAIL " first, then tail-jumps into PUTS, which prints the

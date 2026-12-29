@@ -1,6 +1,6 @@
-// test harness: boots the real monitor ROM on the mini-cookie map, loads a BASIC image, runs stubs through G
-const { MC } = require('../../emulator/core.js'), fs = require('fs');
-const rom = fs.readFileSync(__dirname + '/../../emulator/mon8k.bin');
+// test harness: the real boot ROM on the mini-cookie map; the BASIC image is poked into RAM and entered directly
+const { basicMC: MC, layout: M } = require('../../emulator/stackwater.js'), fs = require('fs');
+const rom = fs.readFileSync(__dirname + '/../../emulator/bootrom.bin');
 function mk(baud = 4800, sd) {
   const o = [];
   const m = MC(rom, b => o.push(b), { map: 'mini', sd: { sdhc: true } });
@@ -18,11 +18,15 @@ function settle(t, maxIter = 60000) {
   }
 }
 function send(t, s) { for (const ch of s) t.m.key(ch.charCodeAt(0)); settle(t); }
-function boot(image, base = 0x4000, sd) {
-  const t = mk(4800, sd); t.m.reset(); send(t, '\r');
+// reset, press Enter; with no card the ROM ends up at its recovery prompt.  A card is inserted afterwards.
+function boot(image, base = M.BASORG, sd) {
+  const t = mk(4800); t.m.reset(); send(t, '\r');
+  if (sd) t.m.sd.insert(sd);
   if (image) for (let i = 0; i < image.length; i++) t.m.poke(base + i, image[i]);
   return t;
 }
+// jump to addr (P = 3, as the boot ROM does), then wait for quiet
+function go(t, addr) { t.m.c.p = 3; t.m.c.r[3] = addr; t.m.c.idle = 0; settle(t); }
 function syms(lst) {
   const s = {};
   for (const l of fs.readFileSync(lst, 'latin1').split('\n')) {
@@ -48,12 +52,13 @@ const pokeN = (t, a, arr) => arr.forEach((v, i) => t.m.poke(a + i, v));
 function callr(t, addr, regs = {}) {
   const code = [];
   for (const [r, v] of Object.entries(regs)) { const n = +r; code.push(0xF8, v >> 8, 0xB0 + n, 0xF8, v & 255, 0xA0 + n); }
-  code.push(0xD4, addr >> 8, addr & 255, 0x52, 0xF8, 0x9E, 0xBA, 0xF8, 0xF0, 0xAA, 0xF8, 0x00, 0x7E, 0x5A, 0x1A,
-            0x8F, 0x5A, 0x1A, 0x9F, 0x5A, 0x1A, 0xF0, 0x5A, 0xD5);
-  pokeN(t, 0x9F00, code);
-  const k = t.o.length; send(t, 'g 9f00\r');
-  const mem = peekN(t, 0x9EF0, 4);
+  code.push(0xD4, addr >> 8, addr & 255, 0x52, 0xF8, 0x6E, 0xBA, 0xF8, 0xF0, 0xAA, 0xF8, 0x00, 0x7E, 0x5A, 0x1A,
+            0x8F, 0x5A, 0x1A, 0x9F, 0x5A, 0x1A, 0xF0, 0x5A, 0x00);      // ends with IDL
+  pokeN(t, 0x6F00, code);
+  const k = t.o.length, c = t.m.c; c.x = 2; c.r[2] = M.STKTOP; go(t, 0x6F00);
+  if (!c.idle) throw new Error('callr: routine did not return');
+  const mem = peekN(t, 0x6EF0, 4);
   callr.d = mem[3]; callr.df = mem[0]; callr.rf = mem[1] | mem[2] << 8;
-  return Buffer.from(t.o.slice(k)).toString('latin1').replace(/^G 9F00\r\n/, '').replace(/> $/, '');
+  return Buffer.from(t.o.slice(k)).toString('latin1');
 }
-module.exports = { mk, boot, send, settle, syms, val, pack, peekN, pokeN, callr };
+module.exports = { M, mk, boot, go, send, settle, syms, val, pack, peekN, pokeN, callr };

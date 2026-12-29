@@ -1,6 +1,6 @@
 # BASIC for the mini-cookie (SE BASIC 4 port) - status
 
-`basic.asm` is a RAM image that loads at 4000h through the monitor's `L` command and starts with `G 4000`.
+`basic.asm` is a RAM image at 8000h. The boot ROM loads it from the card as `BASIC.BIN`, or takes `basic.hex` over serial.
 `./build.sh` assembles it (asl) and runs the emulator tests (`t/`).
 
 ## Why it is a re-implementation and not a transcode
@@ -12,48 +12,92 @@ number format (40-bit extended Microsoft Binary Format), so numbers and later da
 interpreter itself is new and small. If you would rather port specific SE BASIC routines (its string
 functions, say), the tokenizer and expression evaluator are laid out to take them.
 
-## Done and tested in the emulator (29 program cases, the FP tests and the hex load path)
-- Direct mode and numbered lines, insert/replace/delete, `LIST [n[-m]]`, `NEW`, `RUN`, `BYE` (back to monitor)
+## Done and tested in the emulator (`t/`)
+- Direct mode and numbered lines, insert/replace/delete, `LIST [n[-m]]`, `NEW`, `RUN`, `BYE` (restart, as reset)
 - `PRINT` (`;` `,` 14-column zones, `?` shortcut), `LET`, `INPUT ["prompt";] var[,var]`, `IF .. THEN line|stmt`,
   `IF .. GOTO`, `GOTO`, `GOSUB`/`RETURN`, `FOR/TO/STEP/NEXT` (incl. `NEXT J,I`), `REM`, `END`, `STOP`, `POKE`
 - Expressions: `+ - * / ^` (integer exponents), unary minus, comparisons, `AND OR NOT` (16-bit), `ABS INT SGN PEEK`
 - 286 numeric variables: `A`-`Z` and `A0`-`A9` .. `Z9`
-- Number conversion in both directions (`bfp.inc`): ATOF, FOUT (9 digits, fixed or E notation), ITOF, FTOI, FCMP, FINT
-- Any key typed while a program is printing breaks it (`BREAK IN 10`); PUTC only notices the start bit, so
-  the character itself is lost, same as the monitor's dump
+- Number conversion in both directions (`emulator/numlib.inc`): ATOF, FOUT (9 digits, fixed or E notation), ITOF, FTOI, FCMP, FINT
+- Any key typed while a program is printing breaks it (`BREAK IN 10`); the serial routine only notices the start
+  bit, so the character itself is lost. A key that arrives while nothing is being sent is missed: in a program that
+  computes more than it prints, press again
 
-## Size
-Whole image 7349 bytes (4000-5CB4): number helpers 2080, tokenizer 300, editor 350, statements 1660,
-expression evaluator 690, the rest I/O and errors. 0.8K is left in the 4000-5FFF window; after that the program area would have to start later, or the number helpers move to ROM.
+## Size and layout
+The image is 17427 bytes (8000-C412) and calls nothing in ROM. It holds the entry table, the interpreter, SCRT and
+the serial console (`console.inc`, one page), the SD driver, floating point, the FAT16 file layer and the number
+library. `asl` stops the build if less than 4K is left for strings.
 
-## Memory map (BASIC owns chip A's upper area, the monitor's SD workspace is untouched)
+`BYE` restarts the machine as reset does: the boot ROM waits for ENTER and loads BASIC again. BASIC takes one thing
+from the ROM, the baud constant in RE.0.
+
+## Machine code
+`entry.inc` lists fixed entry points at the bottom of the image (cold and warm start, console, SD, files,
+floating point) and the registers to preserve. Addresses never move; new entries go at the end. `F230-F2FF` is not used
+by the ROM or BASIC and is free for small routines (`BLOAD "NAME.BIN",62000`).
+
+**There is no statement that calls machine code yet**, so a loaded routine cannot be started from BASIC. `t/entry.js`
+enters one directly in the emulator. A routine returns with `LBR 8003h`. One that overwrites the image cannot come back:
+reset and boot again.
+
+Console: `CONOUT`, `CONIN`, `CONBRK`, `CONCLR` in `console.inc`. A display and keyboard driver replaces that file.
+
+## Memory map (all addresses are in ../memlayout.inc)
 | range | use |
 |---|---|
-| 4000-5FFF | code |
-| 6000-A6FF | program text, records `[line hi][line lo][len][tokens..][00]`, end marker FF FF |
-| A800-AD95 | variables |
-| AE00-AFFF | control stack (GOSUB 5 bytes, FOR 17 bytes, type byte last) |
-| B000-B49F | **ROM file layer**: two 512 byte buffers, state, channel blocks |
-| B500-B5FF | expression stack (5 byte values) |
-| B600-B7FF | CPU stack (top B7FF) |
-| B800-B87F, B840-B88F | number work area, interpreter state |
-| B900 / B980 | input line / tokenised line |
-| BB00-BD7F | monitor SD buffer, FAT workspace, FP1/FP2 (shared with the FP ROM routines) |
+| 4000 up | program text, records `[line hi][line lo][len][tokens..][00]`, end marker FF FF |
+| up to 79FF | arrays (numeric and string descriptors), growing down towards the program |
+| 7A00-7F95 | numeric variables (7F96-7FFF spare) |
+| 8000-C412 | image |
+| C500-EAFF | strings, 9728 bytes (starts at the first page after the image) |
+| EB00-EFFF | string descriptors, temporary string stack, string state, `VAL` buffer |
+| F000-F22F | number work area, interpreter state, input buffers |
+| F230-F2FF | free for machine code (`USERML`) |
+| F300-F79F | **file layer**: two 512 byte buffers, state, channel blocks |
+| F800-FA5F | SD buffer and workspace, FP1/FP2 |
+| FB00-FCFF | control stack (GOSUB 5 bytes, FOR 17 bytes, type byte last) |
+| FD00-FDFF | expression stack (5 byte values) |
+| FE00-FFFF | CPU stack |
 
-## File commands (need the ROM with `fs.inc`, see ../FILESYSTEM.md)
+Program and arrays share 4000-79FF (14.8K), in bank 0 of chip B; BASIC selects bank 0 at cold and warm start.
+If a line being entered needs space that arrays occupy, all variables and arrays are cleared and the line is stored.
+Strings have their own space, so a large `DIM` no longer takes any from them (a string array's descriptors are in
+the program window, its text is in the string heap).
+
+## File commands (file layer: see ../FILESYSTEM.md)
 `LOAD "NAME"` (replaces the program, takes any text file, LF or CRLF, lower case, tabs), `SAVE "NAME"` (plain text, CRLF),
 `FILES`, `KILL "NAME"`, `BLOAD "NAME",addr`, `BSAVE "NAME",addr,len`. `LOAD`/`SAVE` add `.BAS` when no extension is given.
 Errors print `?FILE NOT FOUND`, `?DISK FULL` or `?FILE ERROR nn`; every error closes both channels.
 `LOAD` feeds each line through the same editor as typing, so a bad line stops the load with the usual message.
 
+## Strings
+`A$`-`Z$` and `A0$`-`Z9$` (separate from the numeric names), up to 255 characters, `+`, all six comparisons,
+`LEFT$ RIGHT$ MID$ LEN CHR$ ASC STR$ VAL`, `PRINT`, `LET` and `INPUT` (the whole line is the value, commas
+included; surrounding quotes are removed). `STR$` keeps the leading space of a positive number. `MID$` is a
+function only (no assignment to it). Errors: `?TYPE MISMATCH`, `?STRING TOO LONG`, `?OUT OF STRING SPACE`,
+`?FORMULA TOO COMPLEX`. Code is in `strings.inc`; `t/strings.js` tests it. Each heap block carries a
+back-pointer to its descriptor, so garbage collection is one pass.
+
+## Arrays
+`DIM A(n)` / `DIM A$(n,m)`, up to 4 dimensions, subscripts from 0; used without `DIM`, every dimension is 0-10.
+Numbers take 5 bytes an element, strings 3 plus their text. `RUN` and `NEW` discard arrays. A `FOR` variable
+cannot be an array element. Errors: `?BAD SUBSCRIPT`, `?REDIM'D ARRAY`, `?OUT OF MEMORY`. Code is in
+`arrays.inc`; `t/arrays.js` tests it.
+
+## DATA, READ, RESTORE
+`DATA` items are stored as typed. Strings may be quoted (needed for `,` or `:`) or bare, with surrounding
+spaces trimmed; an empty numeric item reads as 0. `RESTORE` or `RESTORE line`. A bad item reports the `DATA`
+line. Editing the program, `RUN` and `NEW` rewind. Code is in `data.inc`; `t/data.js` tests it.
+
 ## Not done yet (in the order I would do them)
-1. **Strings** (`A$`, `+`, `LEFT$ MID$ RIGHT$ LEN CHR$ ASC STR$ VAL`) and `DIM` arrays - the biggest missing piece
+1. (done) `DIM` arrays, numeric and string
 2. (done) file layer and LOAD / SAVE / FILES / KILL / BLOAD / BSAVE. Still missing: `OPEN/PRINT#/INPUT#` data files, `CHAIN`/`RUN "name"`, subdirectories
 3. `SQR SIN COS ATN LOG EXP RND`, non-integer `^`, `DATA/READ/RESTORE`, `ON..GOTO`, `ELSE`, `CLS`, `TAB()`
-4. Moving the number helpers and then the interpreter into the spare ROM; they are written to be relocatable
-   except for the RAM addresses above
+4. Moving the interpreter into ROM (only about 1.7K is free now, so it would not all fit)
 
 ## Known limits
+- Reading a string variable makes a temporary copy, so an expression needs that much free heap. With the heap
+  completely full, free something first (`A0$=""`)
 - A syntax error inside `INPUT` aborts the program instead of asking again
 - A loop with no output cannot be broken with a key (break is noticed only while printing); reset is the way out
 - 9-digit output of very large or very small numbers can be off in the last digit (repeated scaling by 10)

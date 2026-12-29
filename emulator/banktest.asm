@@ -2,7 +2,7 @@
 ;  banktest.asm - mini-cookie GAL #2 memory map and bank register (OUT 5)
 ;  Runs from chip A (8000), so the OUT 5 code is never banked away.
 ;  Expects chip B = 32 KB (pages 0/1; B1/B2 not connected, so page n aliases n&1).
-;  Entry 8000: run all checks, print results, return to the monitor.
+;  Entry 8000: run all checks, print results, stop.
 ; ============================================================================
         cpu     1802
 
@@ -33,7 +33,7 @@ START:  ldi     FAILS>>8
         ldi     WINTOP>>8
         phi     0Dh
         ldi     WINTOP&0FFh
-        plo     0Dh             ; RD = 7FFF (R9 is the monitor's serial scratch)
+        plo     0Dh             ; RD = 7FFF (R9 is the console's serial scratch)
         ldi     FIXV>>8
         phi     0Ah
         ldi     FIXV&0FFh
@@ -151,7 +151,7 @@ START:  ldi     FAILS>>8
         ldn     0Fh
         call    PHEX2
         call    CRLF
-        rtn
+        lbr     DONE
 
 ; SETB: D = bank value; latches D2..D0 into the bank register (OUT 5).
 ;  R2 (X) points at a free byte; OUT increments it, hence the DEC.
@@ -162,4 +162,6 @@ SETB:   str     2
 
 FIXV:   db      0
 FAILS:  db      0
+
+        include "../basic/console.inc"
         end

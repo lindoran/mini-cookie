@@ -1,22 +1,9 @@
-; fat16.inc - load BASIC.BIN from the root of a FAT16 volume to 4000h and run it.
+; fat16.inc - load BASIC.BIN from the root of a FAT16 volume to BASORG (8000h) and run it.
 ; Read only. 8.3 name, fragmented files OK, partitioned or unpartitioned card.
-; Uses SDREAD from sdrom.inc. Entry: LBR FBOOT (vector 002Eh). D = error on exit:
+; Uses SDREAD from sdrom.inc. Entry: LBR FBOOT. On failure: LBR BOOTERR with D =
 ;   E1 no boot signature  E2 not FAT16/512  E3 file not found
 ;   E4 file empty/too big  E5 chain ends early   (other codes: SD driver)
-FLOAD   equ     4000h
-FMAX    equ     7Bh             ; high byte of the largest file (4000h-BAFFh)
-FW      equ     0BD20h          ; workspace, above the SD driver's BD00-BD0F
-FPART   equ     FW+0            ; 4 byte block numbers, big endian
-FFAT    equ     FW+4
-FDATA   equ     FW+8
-FROOT   equ     FW+12
-FSPC    equ     FW+16           ; sectors per cluster
-FCLU    equ     FW+17           ; 2 bytes, big endian
-FSEC    equ     FW+19           ; sectors still to load
-FDST    equ     FW+20           ; 2 bytes
-FCNT    equ     FW+22           ; root sectors left / sectors left in cluster
 
-        org     1000h
 FNAME:  db      "BASIC   BIN"
 
 FBOOT:  ldptr   10,FPART
@@ -309,16 +296,9 @@ FE3:    sex     rSP
 FE4:    ldi     0E4h
         lbr     FERR
 FE5:    ldi     0E5h
-FERR:   plo     15
-        call    PUTS
-        db      "BOOT ERR ",0
-        glo     15
-        call    PHEX2
-        call    CRLF
-        lbr     WARM
+FERR:   lbr     BOOTERR         ; D = code; the includer reports it
 
 ; ---- helpers. Inline bytes are offsets into the FW page --------------------
-SDLBAW  equ     FW+24           ; block number being built
 RDBUF:  ldptr   15,SDBUF
         lbr     SDREAD          ; returns to our caller
 ; CPY4 src,dst : copy a 4 byte number inside FW

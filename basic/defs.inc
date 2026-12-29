@@ -27,3 +27,10 @@ call    macro   target
 rtn     macro
         sep     rret
         endm
+
+ldp     macro   reg,addr
+        ldi     (addr)>>8
+        phi     reg
+        ldi     (addr)&0FFh
+        plo     reg
+        endm

@@ -1,4 +1,4 @@
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 1 - 12/19/26 17:22:46
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 1 - 12/29/26 22:11:20
 
 
        1/   0 :                         ; ============================================================================
@@ -15,92 +15,136 @@
       12/   0 :                         ;  Runs from chip A (8000-FFFF).  The sector buffer (4000) is in the banked window.
       13/   0 :                         ;  Registers: R7 = command pointer, R8 = OUT table, R9.0 shift out, RA.0 shift in,
       14/   0 :                         ;  RB.0 bit count, RC counter, RD scratch (R1 / token), RF buffer pointer.
-      15/   0 :                         ;  The monitor services clobber R9 and RF.0, so nothing lives there across a print.
+      15/   0 :                         ;  The console routines clobber R9 and RF.0, so nothing lives there across a print.
       16/   0 :                         ; ============================================================================
       17/   0 :                                 cpu     1802
       18/   0 :                         
       19/   0 : =4000H                  BUFP    equ     4000h           ; 512-byte sector buffer in the chip B window
       20/   0 :                         
       21/8000 :                                 org     8000h
-      22/8000 : C0 83 29                        lbr     START           ; 8000: full test
+      22/8000 : C0 83 2B                        lbr     START           ; 8000: full test
       23/8003 : C0 83 0C                        lbr     READ1           ; 8003: single block read
       24/8006 :                                 include "testlib.inc"   ; CHK
-(1)    1/8006 :                         ; ============================================================================
-(1)    2/8006 :                         ;  testlib.inc - shared by banktest.asm and sdtest.asm (mini-cookie, MON8K)
-(1)    3/8006 :                         ;  Programs are assembled with  asl -L -cpu 1802 x.asm  and p2bin, loaded at
-(1)    4/8006 :                         ;  8000 (chip A, never banked) and started with  G 8000  from the monitor.
-(1)    5/8006 :                         ; ============================================================================
-(1)    6/8006 :                                 cpu     1802
-(1)    7/8006 :                         
-(1)    8/8006 : =10H                    PUTC    equ     0010h           ; MON8K service vectors, SCRT calls
-(1)    9/8006 : =16H                    PHEX2   equ     0016h
-(1)   10/8006 : =19H                    PUTS    equ     0019h
-(1)   11/8006 : =1CH                    CRLF    equ     001Ch
-(1)   12/8006 :                         
-(1)   13/8006 : =2H                     rSP     equ     2
-(1)   14/8006 : =4H                     rCALL   equ     4
-(1)   15/8006 : =5H                     rRET    equ     5
-(1)   16/8006 : =6H                     rLNK    equ     6
-(1)   17/8006 :                         
-(1)   18/8006 :                         call    macro   target
-(1)   19/8006 :                                 sep     rCALL
-(1)   20/8006 :                                 db      (target>>8)&0FFh, target&0FFh
-(1)   21/8006 :                                 endm
-(1)   22/8006 :                         
-(1)   23/8006 :                         rtn     macro
-(1)   24/8006 :                                 sep     rRET
-(1)   25/8006 :                                 endm
-(1)   26/8006 :                         
-(1)   27/8006 :                         ; ---- CHK: D = 0 passes.  Inline name follows the call:  call CHK / db "text",13,10,0
-(1)   28/8006 :                         ;  Prints "ok   " or "FAIL " first, then tail-jumps into PUTS, which prints the
-(1)   29/8006 :                         ;  inline name (R6 still points at it) and returns to our caller.  Counts FAILS.
-(1)   30/8006 : CA 80 15                CHK:    lbnz    CHKF
-(1)   31/8009 : (MACRO)[0]                      call    PUTS
-(1)   31/8009 : D4                              sep     rCALL
-(1)   31/800A : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
-(1)   32/800C : 6F 6B 20 20 20 00               db      "ok   ",0
-(1)   33/8012 : C0 80 28                        lbr     CHKN
-(1)   34/8015 : F8 8F                   CHKF:   ldi     FAILS>>8
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm(testlib.inc) - Page 2 - 12/19/26 17:22:46
+(1)    1/8006 :                         ;============================================================================
+(1)    2/8006 :                         ;  testlib.inc - shared by banktest.asm and sdtest.asm (mini-cookie board tests)
+(1)    3/8006 :                         ;  Assemble with asl, then p2bin / p2hex.  To run: reset with no bootable card,
+(1)    4/8006 :                         ;  press Enter, and send the .hex at the boot ROM's recovery prompt.  It loads at
+(1)    5/8006 :                         ;  8000 (chip A, never banked) and starts by itself.  The console routines are
+(1)    6/8006 :                         ;  the program's own copy (console.inc), so no ROM addresses are used.
+(1)    7/8006 :                         ; ============================================================================
+(1)    8/8006 :                                 include "../basic/defs.inc"
+(2)    1/8006 :                         ; defs.inc - registers and SCRT macros shared by the BASIC sources
+(2)    2/8006 :                                 cpu     1802
+(2)    3/8006 : =0H                     r0      equ     0
+(2)    4/8006 : =1H                     r1      equ     1
+(2)    5/8006 : =2H                     rsp     equ     2
+(2)    6/8006 : =3H                     rpc     equ     3
+(2)    7/8006 : =4H                     rcall   equ     4
+(2)    8/8006 : =5H                     rret    equ     5
+(2)    9/8006 : =6H                     rlnk    equ     6
+(2)   10/8006 : =7H                     r7      equ     7
+(2)   11/8006 : =8H                     r8      equ     8
+(2)   12/8006 : =9H                     r9      equ     9
+(2)   13/8006 : =0AH                    ra      equ     0Ah
+(2)   14/8006 : =0BH                    rb      equ     0Bh
+(2)   15/8006 : =0CH                    rc      equ     0Ch
+(2)   16/8006 : =0DH                    rd      equ     0Dh
+(2)   17/8006 : =0EH                    re      equ     0Eh
+(2)   18/8006 : =0FH                    rf      equ     0Fh
+(2)   19/8006 : =0DH                    CR      equ     0Dh
+(2)   20/8006 : =0AH                    LF      equ     0Ah
+(2)   21/8006 : =1BH                    ESC     equ     1Bh
+(2)   22/8006 :                         
+(2)   23/8006 :                         call    macro   target
+(2)   24/8006 :                                 sep     rcall
+(2)   25/8006 :                                 db      (target>>8)&0FFh, target&0FFh
+(2)   26/8006 :                                 endm
+(2)   27/8006 :                         rtn     macro
+(2)   28/8006 :                                 sep     rret
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm(defs.inc) - Page 2 - 12/29/26 22:11:20
 
 
-(1)   35/8017 : BF                              phi     0Fh
-(1)   36/8018 : F8 1D                           ldi     FAILS&0FFh
-(1)   37/801A : AF                              plo     0Fh
-(1)   38/801B : 0F                              ldn     0Fh
-(1)   39/801C : FC 01                           adi     1
-(1)   40/801E : 5F                              str     0Fh
-(1)   41/801F : (MACRO)[1]                      call    PUTS
-(1)   41/801F : D4                              sep     rCALL
-(1)   41/8020 : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
-(1)   42/8022 : 46 41 49 4C 20 00               db      "FAIL ",0
-(1)   43/8028 : C0 00 19                CHKN:   lbr     PUTS
-(1)   44/802B :                         
-      25/802B :                         
-      26/802B :                         ldvar   macro   v               ; RF = address of a variable
-      27/802B :                                 ldi     (v)>>8
-      28/802B :                                 phi     0Fh
-      29/802B :                                 ldi     (v)&0FFh
-      30/802B :                                 plo     0Fh
-      31/802B :                                 endm
-      32/802B :                         
-      33/802B :                         savr1   macro   v               ; store RD.0 (R1 left there by SDCMD) in a variable
-      34/802B :                                 ldvar   v
-      35/802B :                                 glo     0Dh
-      36/802B :                                 str     0Fh
-      37/802B :                                 endm
-      38/802B :                         
-      39/802B :                         cmdptr  macro   v               ; R7 = command table
-      40/802B :                                 ldi     (v)>>8
-      41/802B :                                 phi     7
-      42/802B :                                 ldi     (v)&0FFh
-      43/802B :                                 plo     7
-      44/802B :                                 endm
-      45/802B :                         
-      46/802B :                         ; ---------------------------------------------------------------------------
-      47/802B :                         ;  SDBYTE: D = byte to send, returns D = byte received.  CS stays asserted.
-      48/802B :                         ;  Kept on one page: B1 is a short branch.
-      49/802B :                         ; ---------------------------------------------------------------------------
+(2)   29/8006 :                                 endm
+(2)   30/8006 :                         
+(2)   31/8006 :                         ldp     macro   reg,addr
+(2)   32/8006 :                                 ldi     (addr)>>8
+(2)   33/8006 :                                 phi     reg
+(2)   34/8006 :                                 ldi     (addr)&0FFh
+(2)   35/8006 :                                 plo     reg
+(2)   36/8006 :                                 endm
+(2)   37/8006 :                         
+(1)    9/8006 :                         
+(1)   10/8006 : =9121H                  PUTC    equ     CONOUT
+(1)   11/8006 : =91C7H                  PHEX2   equ     CONHEX2
+(1)   12/8006 : =91BCH                  PUTS    equ     CONPUTS
+(1)   13/8006 : F8 0D                   CRLF:   ldi     CR
+(1)   14/8008 : (MACRO)[0]                      call    CONOUT
+(1)   14/8008 : D4                              sep     rcall
+(1)   14/8009 : 91 21                           db      (CONOUT>>8)&0FFh, CONOUT&0FFh
+(1)   15/800B : F8 0A                           ldi     LF
+(1)   16/800D : C0 91 21                        lbr     CONOUT
+(1)   17/8010 : (MACRO)[1]              DONE:   call    PUTS
+(1)   17/8010 : D4                              sep     rcall
+(1)   17/8011 : 91 BC                           db      (PUTS>>8)&0FFh, PUTS&0FFh
+(1)   18/8013 : 44 4F 4E 45 20 2D 20 52         db      "DONE - RESET TO CONTINUE",13,10,0
+         801B : 45 53 45 54 20 54 4F 20
+         8023 : 43 4F 4E 54 49 4E 55 45
+         802B : 0D 0A 00               
+(1)   19/802E : (MACRO)[2]              STOP:   call    CONIN
+(1)   19/802E : D4                              sep     rcall
+(1)   19/802F : 91 61                           db      (CONIN>>8)&0FFh, CONIN&0FFh
+(1)   20/8031 : C0 80 2E                        lbr     STOP
+(1)   21/8034 :                         
+(1)   22/8034 :                         ; ---- CHK: D = 0 passes.  Inline name follows the call:  call CHK / db "text",13,10,0
+(1)   23/8034 :                         ;  Prints "ok   " or "FAIL " first, then tail-jumps into PUTS, which prints the
+(1)   24/8034 :                         ;  inline name (R6 still points at it) and returns to our caller.  Counts FAILS.
+(1)   25/8034 : CA 80 43                CHK:    lbnz    CHKF
+(1)   26/8037 : (MACRO)[3]                      call    PUTS
+(1)   26/8037 : D4                              sep     rcall
+(1)   26/8038 : 91 BC                           db      (PUTS>>8)&0FFh, PUTS&0FFh
+(1)   27/803A : 6F 6B 20 20 20 00               db      "ok   ",0
+(1)   28/8040 : C0 80 56                        lbr     CHKN
+(1)   29/8043 : F8 8F                   CHKF:   ldi     FAILS>>8
+(1)   30/8045 : BF                              phi     0Fh
+(1)   31/8046 : F8 1D                           ldi     FAILS&0FFh
+(1)   32/8048 : AF                              plo     0Fh
+(1)   33/8049 : 0F                              ldn     0Fh
+(1)   34/804A : FC 01                           adi     1
+(1)   35/804C : 5F                              str     0Fh
+(1)   36/804D : (MACRO)[4]                      call    PUTS
+(1)   36/804D : D4                              sep     rcall
+(1)   36/804E : 91 BC                           db      (PUTS>>8)&0FFh, PUTS&0FFh
+(1)   37/8050 : 46 41 49 4C 20 00               db      "FAIL ",0
+(1)   38/8056 : C0 91 BC                CHKN:   lbr     PUTS
+(1)   39/8059 :                         
+      25/8059 :                         
+      26/8059 :                         ldvar   macro   v               ; RF = address of a variable
+      27/8059 :                                 ldi     (v)>>8
+      28/8059 :                                 phi     0Fh
+      29/8059 :                                 ldi     (v)&0FFh
+      30/8059 :                                 plo     0Fh
+      31/8059 :                                 endm
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 3 - 12/29/26 22:11:20
+
+
+      32/8059 :                         
+      33/8059 :                         savr1   macro   v               ; store RD.0 (R1 left there by SDCMD) in a variable
+      34/8059 :                                 ldvar   v
+      35/8059 :                                 glo     0Dh
+      36/8059 :                                 str     0Fh
+      37/8059 :                                 endm
+      38/8059 :                         
+      39/8059 :                         cmdptr  macro   v               ; R7 = command table
+      40/8059 :                                 ldi     (v)>>8
+      41/8059 :                                 phi     7
+      42/8059 :                                 ldi     (v)&0FFh
+      43/8059 :                                 plo     7
+      44/8059 :                                 endm
+      45/8059 :                         
+      46/8059 :                         ; ---------------------------------------------------------------------------
+      47/8059 :                         ;  SDBYTE: D = byte to send, returns D = byte received.  CS stays asserted.
+      48/8059 :                         ;  Kept on one page: B1 is a short branch.
+      49/8059 :                         ; ---------------------------------------------------------------------------
       50/8100 :                                 org     8100h
       51/8100 : A9                      SDBYTE: plo     9               ; R9.0 = outgoing byte
       52/8101 : F8 00                           ldi     0
@@ -124,9 +168,6 @@
       70/8119 : F9 02                           ori     02h             ; same, SCK high
       71/811B : 58                              str     8
       72/811C : 28                              dec     8
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 3 - 12/19/26 17:22:46
-
-
       73/811D : E8                              sex     8
       74/811E : 67                              out     7               ; SCK low, MOSI = bit  (R8++)
       75/811F : 67                              out     7               ; SCK high: card samples MOSI, MISO now valid
@@ -143,9 +184,12 @@
       86/812E : 8B                              glo     0Bh
       87/812F : CA 81 0A                        lbnz    SDB1
       88/8132 : 8A                              glo     0Ah
-      89/8133 : (MACRO)[2]                      rtn
-      89/8133 : D5                              sep     rRET
+      89/8133 : (MACRO)[5]                      rtn
+      89/8133 : D5                              sep     rret
       90/8134 :                         
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 4 - 12/29/26 22:11:20
+
+
       91/8134 :                         ; ---------------------------------------------------------------------------
       92/8134 :                         ;  SDCLK: D = number of clocks sent with CS deasserted and MOSI high; leaves
       93/8134 :                         ;  the port at 04 (deselected, SCK low, MOSI high).
@@ -174,8 +218,8 @@
      116/8151 : 52                              str     rSP
      117/8152 : 67                              out     7
      118/8153 : 22                              dec     rSP
-     119/8154 : (MACRO)[3]                      rtn
-     119/8154 : D5                              sep     rRET
+     119/8154 : (MACRO)[6]                      rtn
+     119/8154 : D5                              sep     rret
      120/8155 :                         
      121/8155 :                         ; SDDESEL: deselect the card and clock one idle byte.
      122/8155 : F8 04                   SDDESEL: ldi    04h
@@ -183,14 +227,11 @@
      124/8158 : 67                              out     7
      125/8159 : 22                              dec     rSP
      126/815A : F8 08                           ldi     8
-     127/815C : (MACRO)[4]                      call    SDCLK
-     127/815C : D4                              sep     rCALL
+     127/815C : (MACRO)[7]                      call    SDCLK
+     127/815C : D4                              sep     rcall
      127/815D : 81 34                           db      (SDCLK>>8)&0FFh, SDCLK&0FFh
-     128/815F : (MACRO)[5]                      rtn
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 4 - 12/19/26 17:22:46
-
-
-     128/815F : D5                              sep     rRET
+     128/815F : (MACRO)[8]                      rtn
+     128/815F : D5                              sep     rret
      129/8160 :                         
      130/8160 :                         ; ---------------------------------------------------------------------------
      131/8160 :                         ;  SDCMD: R7 -> 6-byte command.  Returns D = R1 (FF = no response in 16 bytes),
@@ -199,8 +240,8 @@
      134/8160 : F8 06                   SDCMD:  ldi     6
      135/8162 : AC                              plo     0Ch
      136/8163 : 47                      SDC1:   lda     7
-     137/8164 : (MACRO)[6]                      call    SDBYTE
-     137/8164 : D4                              sep     rCALL
+     137/8164 : (MACRO)[9]                      call    SDBYTE
+     137/8164 : D4                              sep     rcall
      137/8165 : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
      138/8167 : 2C                              dec     0Ch
      139/8168 : 8C                              glo     0Ch
@@ -208,8 +249,11 @@
      141/816C : F8 10                           ldi     16
      142/816E : AC                              plo     0Ch
      143/816F : F8 FF                   SDC2:   ldi     0FFh
-     144/8171 : (MACRO)[7]                      call    SDBYTE
-     144/8171 : D4                              sep     rCALL
+     144/8171 : (MACRO)[10]                     call    SDBYTE
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 5 - 12/29/26 22:11:20
+
+
+     144/8171 : D4                              sep     rcall
      144/8172 : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
      145/8174 : AD                              plo     0Dh
      146/8175 : FA 80                           ani     80h
@@ -218,26 +262,26 @@
      149/817B : 8C                              glo     0Ch
      150/817C : CA 81 6F                        lbnz    SDC2
      151/817F : 8D                      SDC3:   glo     0Dh
-     152/8180 : (MACRO)[8]                      rtn
-     152/8180 : D5                              sep     rRET
+     152/8180 : (MACRO)[11]                     rtn
+     152/8180 : D5                              sep     rret
      153/8181 :                         
      154/8181 :                         ; SDRN: read D bytes into M(R7)++ (clocking FF).
      155/8181 : AC                      SDRN:   plo     0Ch
      156/8182 : F8 FF                   SDN1:   ldi     0FFh
-     157/8184 : (MACRO)[9]                      call    SDBYTE
-     157/8184 : D4                              sep     rCALL
+     157/8184 : (MACRO)[12]                     call    SDBYTE
+     157/8184 : D4                              sep     rcall
      157/8185 : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
      158/8187 : 57                              str     7
      159/8188 : 17                              inc     7
      160/8189 : 2C                              dec     0Ch
      161/818A : 8C                              glo     0Ch
      162/818B : CA 81 82                        lbnz    SDN1
-     163/818E : (MACRO)[10]                     rtn
-     163/818E : D5                              sep     rRET
+     163/818E : (MACRO)[13]                     rtn
+     163/818E : D5                              sep     rret
      164/818F :                         
      165/818F :                         ; SDBLD: D = command byte; builds [cmd, BLK(4), 01] in CMDB and points R7 at it.
      166/818F : AD                      SDBLD:  plo     0Dh
-     167/8190 : (MACRO)[11]                     cmdptr  CMDB
+     167/8190 : (MACRO)[14]                     cmdptr  CMDB
      167/8190 : F8 8F                           ldi     (CMDB)>>8
      167/8192 : B7                              phi     7
      167/8193 : F8 04                           ldi     (CMDB)&0FFh
@@ -250,9 +294,6 @@
      173/819C : F8 0A                           ldi     BLK&0FFh
      174/819E : A8                              plo     8
      175/819F : 48                              lda     8
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 5 - 12/19/26 17:22:46
-
-
      176/81A0 : 57                              str     7
      177/81A1 : 17                              inc     7
      178/81A2 : 48                              lda     8
@@ -266,100 +307,103 @@
      186/81AA : 17                              inc     7
      187/81AB : F8 01                           ldi     01h
      188/81AD : 57                              str     7
-     189/81AE : (MACRO)[12]                     cmdptr  CMDB
+     189/81AE : (MACRO)[15]                     cmdptr  CMDB
      189/81AE : F8 8F                           ldi     (CMDB)>>8
      189/81B0 : B7                              phi     7
      189/81B1 : F8 04                           ldi     (CMDB)&0FFh
      189/81B3 : A7                              plo     7
-     190/81B4 : (MACRO)[13]                     rtn
-     190/81B4 : D5                              sep     rRET
+     190/81B4 : (MACRO)[16]                     rtn
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 6 - 12/29/26 22:11:20
+
+
+     190/81B4 : D5                              sep     rret
      191/81B5 :                         
      192/81B5 :                         ; SDINIT: 80 clocks, CMD0, CMD8, CMD55+ACMD41 until ready, CMD58.  Results in R1A.. / RESP8 / OCR.
      193/81B5 : F8 50                   SDINIT: ldi     80
-     194/81B7 : (MACRO)[14]                     call    SDCLK
-     194/81B7 : D4                              sep     rCALL
+     194/81B7 : (MACRO)[17]                     call    SDCLK
+     194/81B7 : D4                              sep     rcall
      194/81B8 : 81 34                           db      (SDCLK>>8)&0FFh, SDCLK&0FFh
-     195/81BA : (MACRO)[15]                     cmdptr  C_CMD0
+     195/81BA : (MACRO)[18]                     cmdptr  C_CMD0
      195/81BA : F8 90                           ldi     (C_CMD0)>>8
      195/81BC : B7                              phi     7
      195/81BD : F8 4C                           ldi     (C_CMD0)&0FFh
      195/81BF : A7                              plo     7
-     196/81C0 : (MACRO)[16]                     call    SDCMD
-     196/81C0 : D4                              sep     rCALL
+     196/81C0 : (MACRO)[19]                     call    SDCMD
+     196/81C0 : D4                              sep     rcall
      196/81C1 : 81 60                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
-     197/81C3 : (MACRO)[17]                     savr1   R1A
-     197/81C3 :  (MACRO-2)[18]                  ldvar   R1A
+     197/81C3 : (MACRO)[20]                     savr1   R1A
+     197/81C3 :  (MACRO-2)[21]                  ldvar   R1A
      197/81C3 : F8 8F                           ldi     (R1A)>>8
      197/81C5 : BF                              phi     0Fh
      197/81C6 : F8 18                           ldi     (R1A)&0FFh
      197/81C8 : AF                              plo     0Fh
      197/81C9 : 8D                              glo     0Dh
      197/81CA : 5F                              str     0Fh
-     198/81CB : (MACRO)[19]                     call    SDDESEL
-     198/81CB : D4                              sep     rCALL
+     198/81CB : (MACRO)[22]                     call    SDDESEL
+     198/81CB : D4                              sep     rcall
      198/81CC : 81 55                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
-     199/81CE : (MACRO)[20]                     cmdptr  C_CMD8
+     199/81CE : (MACRO)[23]                     cmdptr  C_CMD8
      199/81CE : F8 90                           ldi     (C_CMD8)>>8
      199/81D0 : B7                              phi     7
      199/81D1 : F8 52                           ldi     (C_CMD8)&0FFh
      199/81D3 : A7                              plo     7
-     200/81D4 : (MACRO)[21]                     call    SDCMD
-     200/81D4 : D4                              sep     rCALL
+     200/81D4 : (MACRO)[24]                     call    SDCMD
+     200/81D4 : D4                              sep     rcall
      200/81D5 : 81 60                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
-     201/81D7 : (MACRO)[22]                     savr1   R1B
-     201/81D7 :  (MACRO-2)[23]                  ldvar   R1B
+     201/81D7 : (MACRO)[25]                     savr1   R1B
+     201/81D7 :  (MACRO-2)[26]                  ldvar   R1B
      201/81D7 : F8 8F                           ldi     (R1B)>>8
      201/81D9 : BF                              phi     0Fh
      201/81DA : F8 19                           ldi     (R1B)&0FFh
      201/81DC : AF                              plo     0Fh
      201/81DD : 8D                              glo     0Dh
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 6 - 12/19/26 17:22:46
-
-
      201/81DE : 5F                              str     0Fh
-     202/81DF : (MACRO)[24]                     cmdptr  RESP8
+     202/81DF : (MACRO)[27]                     cmdptr  RESP8
      202/81DF : F8 8F                           ldi     (RESP8)>>8
      202/81E1 : B7                              phi     7
      202/81E2 : F8 0E                           ldi     (RESP8)&0FFh
      202/81E4 : A7                              plo     7
      203/81E5 : F8 04                           ldi     4
-     204/81E7 : (MACRO)[25]                     call    SDRN
-     204/81E7 : D4                              sep     rCALL
+     204/81E7 : (MACRO)[28]                     call    SDRN
+     204/81E7 : D4                              sep     rcall
      204/81E8 : 81 81                           db      (SDRN>>8)&0FFh, SDRN&0FFh
-     205/81EA : (MACRO)[26]                     call    SDDESEL
-     205/81EA : D4                              sep     rCALL
+     205/81EA : (MACRO)[29]                     call    SDDESEL
+     205/81EA : D4                              sep     rcall
      205/81EB : 81 55                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
-     206/81ED : (MACRO)[27]             INI2:   cmdptr  C_CMD55
+     206/81ED : (MACRO)[30]             INI2:   cmdptr  C_CMD55
      206/81ED : F8 90                           ldi     (C_CMD55)>>8
      206/81EF : B7                              phi     7
      206/81F0 : F8 58                           ldi     (C_CMD55)&0FFh
      206/81F2 : A7                              plo     7
-     207/81F3 : (MACRO)[28]                     call    SDCMD
-     207/81F3 : D4                              sep     rCALL
+     207/81F3 : (MACRO)[31]                     call    SDCMD
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 7 - 12/29/26 22:11:20
+
+
+     207/81F3 : D4                              sep     rcall
      207/81F4 : 81 60                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
-     208/81F6 : (MACRO)[29]                     call    SDDESEL
-     208/81F6 : D4                              sep     rCALL
+     208/81F6 : (MACRO)[32]                     call    SDDESEL
+     208/81F6 : D4                              sep     rcall
      208/81F7 : 81 55                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
-     209/81F9 : (MACRO)[30]                     cmdptr  C_ACMD41
+     209/81F9 : (MACRO)[33]                     cmdptr  C_ACMD41
      209/81F9 : F8 90                           ldi     (C_ACMD41)>>8
      209/81FB : B7                              phi     7
      209/81FC : F8 5E                           ldi     (C_ACMD41)&0FFh
      209/81FE : A7                              plo     7
-     210/81FF : (MACRO)[31]                     call    SDCMD
-     210/81FF : D4                              sep     rCALL
+     210/81FF : (MACRO)[34]                     call    SDCMD
+     210/81FF : D4                              sep     rcall
      210/8200 : 81 60                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
-     211/8202 : (MACRO)[32]                     savr1   R1C
-     211/8202 :  (MACRO-2)[33]                  ldvar   R1C
+     211/8202 : (MACRO)[35]                     savr1   R1C
+     211/8202 :  (MACRO-2)[36]                  ldvar   R1C
      211/8202 : F8 8F                           ldi     (R1C)>>8
      211/8204 : BF                              phi     0Fh
      211/8205 : F8 1A                           ldi     (R1C)&0FFh
      211/8207 : AF                              plo     0Fh
      211/8208 : 8D                              glo     0Dh
      211/8209 : 5F                              str     0Fh
-     212/820A : (MACRO)[34]                     call    SDDESEL
-     212/820A : D4                              sep     rCALL
+     212/820A : (MACRO)[37]                     call    SDDESEL
+     212/820A : D4                              sep     rcall
      212/820B : 81 55                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
-     213/820D : (MACRO)[35]                     ldvar   TRIES
+     213/820D : (MACRO)[38]                     ldvar   TRIES
      213/820D : F8 8F                           ldi     (TRIES)>>8
      213/820F : BF                              phi     0Fh
      213/8210 : F8 1C                           ldi     (TRIES)&0FFh
@@ -369,61 +413,61 @@
      216/8216 : 5F                              str     0Fh
      217/8217 : FF C8                           smi     200
      218/8219 : C2 82 26                        lbz     INI3            ; give up after 200 tries
-     219/821C : (MACRO)[36]                     ldvar   R1C
+     219/821C : (MACRO)[39]                     ldvar   R1C
      219/821C : F8 8F                           ldi     (R1C)>>8
      219/821E : BF                              phi     0Fh
      219/821F : F8 1A                           ldi     (R1C)&0FFh
      219/8221 : AF                              plo     0Fh
      220/8222 : 0F                              ldn     0Fh
      221/8223 : CA 81 ED                        lbnz    INI2            ; still idle: ask again
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 7 - 12/19/26 17:22:46
-
-
-     222/8226 : (MACRO)[37]             INI3:   cmdptr  C_CMD58
+     222/8226 : (MACRO)[40]             INI3:   cmdptr  C_CMD58
      222/8226 : F8 90                           ldi     (C_CMD58)>>8
      222/8228 : B7                              phi     7
      222/8229 : F8 64                           ldi     (C_CMD58)&0FFh
      222/822B : A7                              plo     7
-     223/822C : (MACRO)[38]                     call    SDCMD
-     223/822C : D4                              sep     rCALL
+     223/822C : (MACRO)[41]                     call    SDCMD
+     223/822C : D4                              sep     rcall
      223/822D : 81 60                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
-     224/822F : (MACRO)[39]                     savr1   R1D
-     224/822F :  (MACRO-2)[40]                  ldvar   R1D
+     224/822F : (MACRO)[42]                     savr1   R1D
+     224/822F :  (MACRO-2)[43]                  ldvar   R1D
      224/822F : F8 8F                           ldi     (R1D)>>8
      224/8231 : BF                              phi     0Fh
      224/8232 : F8 1B                           ldi     (R1D)&0FFh
      224/8234 : AF                              plo     0Fh
      224/8235 : 8D                              glo     0Dh
      224/8236 : 5F                              str     0Fh
-     225/8237 : (MACRO)[41]                     cmdptr  OCR
+     225/8237 : (MACRO)[44]                     cmdptr  OCR
      225/8237 : F8 8F                           ldi     (OCR)>>8
      225/8239 : B7                              phi     7
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 8 - 12/29/26 22:11:20
+
+
      225/823A : F8 12                           ldi     (OCR)&0FFh
      225/823C : A7                              plo     7
      226/823D : F8 04                           ldi     4
-     227/823F : (MACRO)[42]                     call    SDRN
-     227/823F : D4                              sep     rCALL
+     227/823F : (MACRO)[45]                     call    SDRN
+     227/823F : D4                              sep     rcall
      227/8240 : 81 81                           db      (SDRN>>8)&0FFh, SDRN&0FFh
-     228/8242 : (MACRO)[43]                     call    SDDESEL
-     228/8242 : D4                              sep     rCALL
+     228/8242 : (MACRO)[46]                     call    SDDESEL
+     228/8242 : D4                              sep     rcall
      228/8243 : 81 55                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
-     229/8245 : (MACRO)[44]                     rtn
-     229/8245 : D5                              sep     rRET
+     229/8245 : (MACRO)[47]                     rtn
+     229/8245 : D5                              sep     rret
      230/8246 :                         
      231/8246 :                         ; SDREAD: block number in BLK (HC cards: block number).  Reads 512 bytes to BUFP, CRC16 to CRCB.  D = 0 ok.
      232/8246 : F8 51                   SDREAD: ldi     51h
-     233/8248 : (MACRO)[45]                     call    SDBLD
-     233/8248 : D4                              sep     rCALL
+     233/8248 : (MACRO)[48]                     call    SDBLD
+     233/8248 : D4                              sep     rcall
      233/8249 : 81 8F                           db      (SDBLD>>8)&0FFh, SDBLD&0FFh
-     234/824B : (MACRO)[46]                     call    SDCMD
-     234/824B : D4                              sep     rCALL
+     234/824B : (MACRO)[49]                     call    SDCMD
+     234/824B : D4                              sep     rcall
      234/824C : 81 60                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
      235/824E : CA 82 8D                        lbnz    SDRE
      236/8251 : F8 FF                           ldi     255
      237/8253 : AC                              plo     0Ch
      238/8254 : F8 FF                   SDR1:   ldi     0FFh
-     239/8256 : (MACRO)[47]                     call    SDBYTE
-     239/8256 : D4                              sep     rCALL
+     239/8256 : (MACRO)[50]                     call    SDBYTE
+     239/8256 : D4                              sep     rcall
      239/8257 : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
      240/8259 : AD                              plo     0Dh
      241/825A : FB FE                           xri     0FEh
@@ -438,56 +482,56 @@
      250/826C : C0 82 8D                        lbr     SDRE
      251/826F : F8 F1                   SDRT:   ldi     0F1h
      252/8271 : C0 82 8D                        lbr     SDRE
-     253/8274 : (MACRO)[48]             SDR2:   ldvar   BUFP
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 8 - 12/19/26 17:22:46
-
-
+     253/8274 : (MACRO)[51]             SDR2:   ldvar   BUFP
      253/8274 : F8 40                           ldi     (BUFP)>>8
      253/8276 : BF                              phi     0Fh
      253/8277 : F8 00                           ldi     (BUFP)&0FFh
      253/8279 : AF                              plo     0Fh
-     254/827A : (MACRO)[49]                     call    SDF256          ; data phase: unrolled read loop, 2 x 256 bytes
-     254/827A : D4                              sep     rCALL
+     254/827A : (MACRO)[52]                     call    SDF256          ; data phase: unrolled read loop, 2 x 256 bytes
+     254/827A : D4                              sep     rcall
      254/827B : 90 00                           db      (SDF256>>8)&0FFh, SDF256&0FFh
-     255/827D : (MACRO)[50]                     call    SDF256
-     255/827D : D4                              sep     rCALL
+     255/827D : (MACRO)[53]                     call    SDF256
+     255/827D : D4                              sep     rcall
      255/827E : 90 00                           db      (SDF256>>8)&0FFh, SDF256&0FFh
-     256/8280 : (MACRO)[51]                     cmdptr  CRCB
+     256/8280 : (MACRO)[54]                     cmdptr  CRCB
      256/8280 : F8 8F                           ldi     (CRCB)>>8
      256/8282 : B7                              phi     7
      256/8283 : F8 16                           ldi     (CRCB)&0FFh
      256/8285 : A7                              plo     7
      257/8286 : F8 02                           ldi     2
-     258/8288 : (MACRO)[52]                     call    SDRN
-     258/8288 : D4                              sep     rCALL
+     258/8288 : (MACRO)[55]                     call    SDRN
+     258/8288 : D4                              sep     rcall
      258/8289 : 81 81                           db      (SDRN>>8)&0FFh, SDRN&0FFh
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 9 - 12/29/26 22:11:20
+
+
      259/828B : F8 00                           ldi     0
      260/828D : AD                      SDRE:   plo     0Dh
-     261/828E : (MACRO)[53]                     call    SDDESEL
-     261/828E : D4                              sep     rCALL
+     261/828E : (MACRO)[56]                     call    SDDESEL
+     261/828E : D4                              sep     rcall
      261/828F : 81 55                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
      262/8291 : 8D                              glo     0Dh
-     263/8292 : (MACRO)[54]                     rtn
-     263/8292 : D5                              sep     rRET
+     263/8292 : (MACRO)[57]                     rtn
+     263/8292 : D5                              sep     rret
      264/8293 :                         
      265/8293 :                         ; SDWRITE: writes the 512 bytes at BUFP to block BLK.  D = 0 ok.
      266/8293 : F8 58                   SDWRITE: ldi    58h
-     267/8295 : (MACRO)[55]                     call    SDBLD
-     267/8295 : D4                              sep     rCALL
+     267/8295 : (MACRO)[58]                     call    SDBLD
+     267/8295 : D4                              sep     rcall
      267/8296 : 81 8F                           db      (SDBLD>>8)&0FFh, SDBLD&0FFh
-     268/8298 : (MACRO)[56]                     call    SDCMD
-     268/8298 : D4                              sep     rCALL
+     268/8298 : (MACRO)[59]                     call    SDCMD
+     268/8298 : D4                              sep     rcall
      268/8299 : 81 60                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
      269/829B : CA 82 8D                        lbnz    SDRE
      270/829E : F8 FF                           ldi     0FFh
-     271/82A0 : (MACRO)[57]                     call    SDBYTE          ; one idle byte
-     271/82A0 : D4                              sep     rCALL
+     271/82A0 : (MACRO)[60]                     call    SDBYTE          ; one idle byte
+     271/82A0 : D4                              sep     rcall
      271/82A1 : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
      272/82A3 : F8 FE                           ldi     0FEh
-     273/82A5 : (MACRO)[58]                     call    SDBYTE          ; data token
-     273/82A5 : D4                              sep     rCALL
+     273/82A5 : (MACRO)[61]                     call    SDBYTE          ; data token
+     273/82A5 : D4                              sep     rcall
      273/82A6 : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
-     274/82A8 : (MACRO)[59]                     ldvar   BUFP
+     274/82A8 : (MACRO)[62]                     ldvar   BUFP
      274/82A8 : F8 40                           ldi     (BUFP)>>8
      274/82AA : BF                              phi     0Fh
      274/82AB : F8 00                           ldi     (BUFP)&0FFh
@@ -497,37 +541,37 @@
      277/82B1 : F8 00                           ldi     0
      278/82B3 : AC                              plo     0Ch
      279/82B4 : 4F                      SDW1:   lda     0Fh
-     280/82B5 : (MACRO)[60]                     call    SDBYTE
-     280/82B5 : D4                              sep     rCALL
+     280/82B5 : (MACRO)[63]                     call    SDBYTE
+     280/82B5 : D4                              sep     rcall
      280/82B6 : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
      281/82B8 : 2C                              dec     0Ch
      282/82B9 : 8C                              glo     0Ch
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 9 - 12/19/26 17:22:46
-
-
      283/82BA : CA 82 B4                        lbnz    SDW1
      284/82BD : 9C                              ghi     0Ch
      285/82BE : CA 82 B4                        lbnz    SDW1
      286/82C1 : F8 FF                           ldi     0FFh
-     287/82C3 : (MACRO)[61]                     call    SDBYTE
-     287/82C3 : D4                              sep     rCALL
+     287/82C3 : (MACRO)[64]                     call    SDBYTE
+     287/82C3 : D4                              sep     rcall
      287/82C4 : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
      288/82C6 : F8 FF                           ldi     0FFh
-     289/82C8 : (MACRO)[62]                     call    SDBYTE          ; two dummy CRC bytes
-     289/82C8 : D4                              sep     rCALL
+     289/82C8 : (MACRO)[65]                     call    SDBYTE          ; two dummy CRC bytes
+     289/82C8 : D4                              sep     rcall
      289/82C9 : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
      290/82CB : F8 FF                           ldi     0FFh
-     291/82CD : (MACRO)[63]                     call    SDBYTE          ; data response xxx00101
-     291/82CD : D4                              sep     rCALL
+     291/82CD : (MACRO)[66]                     call    SDBYTE          ; data response xxx00101
+     291/82CD : D4                              sep     rcall
      291/82CE : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
      292/82D0 : FA 1F                           ani     1Fh
      293/82D2 : FB 05                           xri     05h
      294/82D4 : CA 82 F1                        lbnz    SDWE
      295/82D7 : F8 FF                           ldi     255
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 10 - 12/29/26 22:11:20
+
+
      296/82D9 : AC                              plo     0Ch
      297/82DA : F8 FF                   SDW2:   ldi     0FFh
-     298/82DC : (MACRO)[64]                     call    SDBYTE
-     298/82DC : D4                              sep     rCALL
+     298/82DC : (MACRO)[67]                     call    SDBYTE
+     298/82DC : D4                              sep     rcall
      298/82DD : 81 00                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
      299/82DF : CA 82 EC                        lbnz    SDW3            ; card released DO: done
      300/82E2 : 2C                              dec     0Ch
@@ -544,12 +588,12 @@
      311/82F6 : 52                      SETB:   str     rSP
      312/82F7 : 65                              out     5
      313/82F8 : 22                              dec     rSP
-     314/82F9 : (MACRO)[65]                     rtn
-     314/82F9 : D5                              sep     rRET
+     314/82F9 : (MACRO)[68]                     rtn
+     314/82F9 : D5                              sep     rret
      315/82FA :                         
      316/82FA :                         ; SETBLK: D = block number (0-255); BLK = 00 00 00 D
      317/82FA : AD                      SETBLK: plo     0Dh
-     318/82FB : (MACRO)[66]                     ldvar   BLK
+     318/82FB : (MACRO)[69]                     ldvar   BLK
      318/82FB : F8 8F                           ldi     (BLK)>>8
      318/82FD : BF                              phi     0Fh
      318/82FE : F8 0A                           ldi     (BLK)&0FFh
@@ -563,487 +607,485 @@
      325/8308 : 1F                              inc     0Fh
      326/8309 : 8D                              glo     0Dh
      327/830A : 5F                              str     0Fh
-     328/830B : (MACRO)[67]                     rtn
-     328/830B : D5                              sep     rRET
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 10 - 12/19/26 17:22:46
-
-
+     328/830B : (MACRO)[70]                     rtn
+     328/830B : D5                              sep     rret
      329/830C :                         
      330/830C :                         ; ---------------------------------------------------------------------------
      331/830C : F8 03                   READ1:  ldi     3
-     332/830E : (MACRO)[68]                     call    SETBLK
-     332/830E : D4                              sep     rCALL
+     332/830E : (MACRO)[71]                     call    SETBLK
+     332/830E : D4                              sep     rcall
      332/830F : 82 FA                           db      (SETBLK>>8)&0FFh, SETBLK&0FFh
-     333/8311 : (MACRO)[69]                     call    SDREAD
-     333/8311 : D4                              sep     rCALL
+     333/8311 : (MACRO)[72]                     call    SDREAD
+     333/8311 : D4                              sep     rcall
      333/8312 : 82 46                           db      (SDREAD>>8)&0FFh, SDREAD&0FFh
      334/8314 : AD                              plo     0Dh
-     335/8315 : (MACRO)[70]                     call    PUTS
-     335/8315 : D4                              sep     rCALL
-     335/8316 : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
+     335/8315 : (MACRO)[73]                     call    PUTS
+     335/8315 : D4                              sep     rcall
+     335/8316 : 91 BC                           db      (PUTS>>8)&0FFh, PUTS&0FFh
      336/8318 : 52 45 41 44 31 20 52 3D         db      "READ1 R=",0
          8320 : 00                     
      337/8321 : 8D                              glo     0Dh
-     338/8322 : (MACRO)[71]                     call    PHEX2
-     338/8322 : D4                              sep     rCALL
-     338/8323 : 00 16                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
-     339/8325 : (MACRO)[72]                     call    CRLF
-     339/8325 : D4                              sep     rCALL
-     339/8326 : 00 1C                           db      (CRLF>>8)&0FFh, CRLF&0FFh
-     340/8328 : (MACRO)[73]                     rtn
-     340/8328 : D5                              sep     rRET
-     341/8329 :                         
-     342/8329 : (MACRO)[74]             START:  ldvar   FAILS
-     342/8329 : F8 8F                           ldi     (FAILS)>>8
-     342/832B : BF                              phi     0Fh
-     342/832C : F8 1D                           ldi     (FAILS)&0FFh
-     342/832E : AF                              plo     0Fh
-     343/832F : F8 00                           ldi     0
-     344/8331 : 5F                              str     0Fh
-     345/8332 : (MACRO)[75]                     ldvar   TRIES
-     345/8332 : F8 8F                           ldi     (TRIES)>>8
-     345/8334 : BF                              phi     0Fh
-     345/8335 : F8 1C                           ldi     (TRIES)&0FFh
-     345/8337 : AF                              plo     0Fh
-     346/8338 : F8 00                           ldi     0
-     347/833A : 5F                              str     0Fh
-     348/833B : (MACRO)[76]                     call    PUTS
-     348/833B : D4                              sep     rCALL
-     348/833C : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
-     349/833E : 53 44 20 54 45 53 54 0D         db      "SD TEST",13,10,0
-         8346 : 0A 00                  
-     350/8348 : (MACRO)[77]                     call    SDINIT
-     350/8348 : D4                              sep     rCALL
-     350/8349 : 81 B5                           db      (SDINIT>>8)&0FFh, SDINIT&0FFh
-     351/834B :                         
-     352/834B : (MACRO)[78]                     ldvar   R1A
-     352/834B : F8 8F                           ldi     (R1A)>>8
-     352/834D : BF                              phi     0Fh
-     352/834E : F8 18                           ldi     (R1A)&0FFh
-     352/8350 : AF                              plo     0Fh
-     353/8351 : 0F                              ldn     0Fh
-     354/8352 : FF 01                           smi     01h
-     355/8354 : (MACRO)[79]                     call    CHK
-     355/8354 : D4                              sep     rCALL
-     355/8355 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     356/8357 : 43 4D 44 30 20 2D 3E 20         db      "CMD0 -> R1 01 (idle)",13,10,0
-         835F : 52 31 20 30 31 20 28 69
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 11 - 12/19/26 17:22:46
+     338/8322 : (MACRO)[74]                     call    PHEX2
+     338/8322 : D4                              sep     rcall
+     338/8323 : 91 C7                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 11 - 12/29/26 22:11:20
 
 
-         8367 : 64 6C 65 29 0D 0A 00   
-     357/836E : (MACRO)[80]                     ldvar   R1B
-     357/836E : F8 8F                           ldi     (R1B)>>8
-     357/8370 : BF                              phi     0Fh
-     357/8371 : F8 19                           ldi     (R1B)&0FFh
-     357/8373 : AF                              plo     0Fh
-     358/8374 : 0F                              ldn     0Fh
-     359/8375 : FF 01                           smi     01h
-     360/8377 : (MACRO)[81]                     call    CHK
-     360/8377 : D4                              sep     rCALL
-     360/8378 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     361/837A : 43 4D 44 38 20 2D 3E 20         db      "CMD8 -> R1 01",13,10,0
-         8382 : 52 31 20 30 31 0D 0A 00
-     362/838A : (MACRO)[82]                     ldvar   RESP8+2
-     362/838A : F8 8F                           ldi     (RESP8+2)>>8
-     362/838C : BF                              phi     0Fh
-     362/838D : F8 10                           ldi     (RESP8+2)&0FFh
-     362/838F : AF                              plo     0Fh
-     363/8390 : 0F                              ldn     0Fh
-     364/8391 : FF 01                           smi     01h
-     365/8393 : (MACRO)[83]                     call    CHK
-     365/8393 : D4                              sep     rCALL
-     365/8394 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     366/8396 : 43 4D 44 38 20 65 63 68         db      "CMD8 echoes voltage range 01",13,10,0
-         839E : 6F 65 73 20 76 6F 6C 74
-         83A6 : 61 67 65 20 72 61 6E 67
-         83AE : 65 20 30 31 0D 0A 00   
-     367/83B5 : (MACRO)[84]                     ldvar   RESP8+3
-     367/83B5 : F8 8F                           ldi     (RESP8+3)>>8
-     367/83B7 : BF                              phi     0Fh
-     367/83B8 : F8 11                           ldi     (RESP8+3)&0FFh
-     367/83BA : AF                              plo     0Fh
-     368/83BB : 0F                              ldn     0Fh
-     369/83BC : FF AA                           smi     0AAh
-     370/83BE : (MACRO)[85]                     call    CHK
-     370/83BE : D4                              sep     rCALL
-     370/83BF : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     371/83C1 : 43 4D 44 38 20 65 63 68         db      "CMD8 echoes check pattern AA",13,10,0
-         83C9 : 6F 65 73 20 63 68 65 63
-         83D1 : 6B 20 70 61 74 74 65 72
-         83D9 : 6E 20 41 41 0D 0A 00   
-     372/83E0 : (MACRO)[86]                     ldvar   R1C
-     372/83E0 : F8 8F                           ldi     (R1C)>>8
-     372/83E2 : BF                              phi     0Fh
-     372/83E3 : F8 1A                           ldi     (R1C)&0FFh
-     372/83E5 : AF                              plo     0Fh
-     373/83E6 : 0F                              ldn     0Fh
-     374/83E7 : (MACRO)[87]                     call    CHK
-     374/83E7 : D4                              sep     rCALL
-     374/83E8 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     375/83EA : 41 43 4D 44 34 31 20 2D         db      "ACMD41 -> R1 00 (ready)",13,10,0
-         83F2 : 3E 20 52 31 20 30 30 20
-         83FA : 28 72 65 61 64 79 29 0D
-         8402 : 0A 00                  
-     376/8404 : (MACRO)[88]                     ldvar   OCR
-     376/8404 : F8 8F                           ldi     (OCR)>>8
-     376/8406 : BF                              phi     0Fh
-     376/8407 : F8 12                           ldi     (OCR)&0FFh
-     376/8409 : AF                              plo     0Fh
-     377/840A : 0F                              ldn     0Fh
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 12 - 12/19/26 17:22:46
+     339/8325 : (MACRO)[75]                     call    CRLF
+     339/8325 : D4                              sep     rcall
+     339/8326 : 80 06                           db      (CRLF>>8)&0FFh, CRLF&0FFh
+     340/8328 : C0 80 10                        lbr     DONE
+     341/832B :                         
+     342/832B : (MACRO)[76]             START:  ldvar   FAILS
+     342/832B : F8 8F                           ldi     (FAILS)>>8
+     342/832D : BF                              phi     0Fh
+     342/832E : F8 1D                           ldi     (FAILS)&0FFh
+     342/8330 : AF                              plo     0Fh
+     343/8331 : F8 00                           ldi     0
+     344/8333 : 5F                              str     0Fh
+     345/8334 : (MACRO)[77]                     ldvar   TRIES
+     345/8334 : F8 8F                           ldi     (TRIES)>>8
+     345/8336 : BF                              phi     0Fh
+     345/8337 : F8 1C                           ldi     (TRIES)&0FFh
+     345/8339 : AF                              plo     0Fh
+     346/833A : F8 00                           ldi     0
+     347/833C : 5F                              str     0Fh
+     348/833D : (MACRO)[78]                     call    PUTS
+     348/833D : D4                              sep     rcall
+     348/833E : 91 BC                           db      (PUTS>>8)&0FFh, PUTS&0FFh
+     349/8340 : 53 44 20 54 45 53 54 0D         db      "SD TEST",13,10,0
+         8348 : 0A 00                  
+     350/834A : (MACRO)[79]                     call    SDINIT
+     350/834A : D4                              sep     rcall
+     350/834B : 81 B5                           db      (SDINIT>>8)&0FFh, SDINIT&0FFh
+     351/834D :                         
+     352/834D : (MACRO)[80]                     ldvar   R1A
+     352/834D : F8 8F                           ldi     (R1A)>>8
+     352/834F : BF                              phi     0Fh
+     352/8350 : F8 18                           ldi     (R1A)&0FFh
+     352/8352 : AF                              plo     0Fh
+     353/8353 : 0F                              ldn     0Fh
+     354/8354 : FF 01                           smi     01h
+     355/8356 : (MACRO)[81]                     call    CHK
+     355/8356 : D4                              sep     rcall
+     355/8357 : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     356/8359 : 43 4D 44 30 20 2D 3E 20         db      "CMD0 -> R1 01 (idle)",13,10,0
+         8361 : 52 31 20 30 31 20 28 69
+         8369 : 64 6C 65 29 0D 0A 00   
+     357/8370 : (MACRO)[82]                     ldvar   R1B
+     357/8370 : F8 8F                           ldi     (R1B)>>8
+     357/8372 : BF                              phi     0Fh
+     357/8373 : F8 19                           ldi     (R1B)&0FFh
+     357/8375 : AF                              plo     0Fh
+     358/8376 : 0F                              ldn     0Fh
+     359/8377 : FF 01                           smi     01h
+     360/8379 : (MACRO)[83]                     call    CHK
+     360/8379 : D4                              sep     rcall
+     360/837A : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     361/837C : 43 4D 44 38 20 2D 3E 20         db      "CMD8 -> R1 01",13,10,0
+         8384 : 52 31 20 30 31 0D 0A 00
+     362/838C : (MACRO)[84]                     ldvar   RESP8+2
+     362/838C : F8 8F                           ldi     (RESP8+2)>>8
+     362/838E : BF                              phi     0Fh
+     362/838F : F8 10                           ldi     (RESP8+2)&0FFh
+     362/8391 : AF                              plo     0Fh
+     363/8392 : 0F                              ldn     0Fh
+     364/8393 : FF 01                           smi     01h
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 12 - 12/29/26 22:11:20
 
 
-     378/840B : FF C0                           smi     0C0h
-     379/840D : (MACRO)[89]                     call    CHK
-     379/840D : D4                              sep     rCALL
-     379/840E : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     380/8410 : 43 4D 44 35 38 20 4F 43         db      "CMD58 OCR: powered up, CCS = 1 (block addressing)",13,10,0
-         8418 : 52 3A 20 70 6F 77 65 72
-         8420 : 65 64 20 75 70 2C 20 43
-         8428 : 43 53 20 3D 20 31 20 28
-         8430 : 62 6C 6F 63 6B 20 61 64
-         8438 : 64 72 65 73 73 69 6E 67
-         8440 : 29 0D 0A 00            
-     381/8444 :                         
-     382/8444 : F8 00                           ldi     0
-     383/8446 : (MACRO)[90]                     call    SETB            ; page 0 in the window
-     383/8446 : D4                              sep     rCALL
-     383/8447 : 82 F6                           db      (SETB>>8)&0FFh, SETB&0FFh
-     384/8449 : F8 03                           ldi     3
-     385/844B : (MACRO)[91]                     call    SETBLK
-     385/844B : D4                              sep     rCALL
-     385/844C : 82 FA                           db      (SETBLK>>8)&0FFh, SETBLK&0FFh
-     386/844E : (MACRO)[92]                     call    SDREAD
-     386/844E : D4                              sep     rCALL
-     386/844F : 82 46                           db      (SDREAD>>8)&0FFh, SDREAD&0FFh
-     387/8451 : (MACRO)[93]                     call    CHK
-     387/8451 : D4                              sep     rCALL
-     387/8452 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     388/8454 : 43 4D 44 31 37 20 62 6C         db      "CMD17 block 3 -> 512 bytes into 4000",13,10,0
-         845C : 6F 63 6B 20 33 20 2D 3E
-         8464 : 20 35 31 32 20 62 79 74
-         846C : 65 73 20 69 6E 74 6F 20
-         8474 : 34 30 30 30 0D 0A 00   
-     389/847B : (MACRO)[94]                     ldvar   BUFP
-     389/847B : F8 40                           ldi     (BUFP)>>8
-     389/847D : BF                              phi     0Fh
-     389/847E : F8 00                           ldi     (BUFP)&0FFh
-     389/8480 : AF                              plo     0Fh
-     390/8481 : 0F                              ldn     0Fh
-     391/8482 : FF 03                           smi     03h
-     392/8484 : (MACRO)[95]                     call    CHK
-     392/8484 : D4                              sep     rCALL
-     392/8485 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     393/8487 : 62 6C 6F 63 6B 20 33 20         db      "block 3 byte 000 = 03",13,10,0
-         848F : 62 79 74 65 20 30 30 30
-         8497 : 20 3D 20 30 33 0D 0A 00
-     394/849F : (MACRO)[96]                     ldvar   BUFP+1
-     394/849F : F8 40                           ldi     (BUFP+1)>>8
-     394/84A1 : BF                              phi     0Fh
-     394/84A2 : F8 01                           ldi     (BUFP+1)&0FFh
-     394/84A4 : AF                              plo     0Fh
-     395/84A5 : 0F                              ldn     0Fh
-     396/84A6 : FF 04                           smi     04h
-     397/84A8 : (MACRO)[97]                     call    CHK
-     397/84A8 : D4                              sep     rCALL
-     397/84A9 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     398/84AB : 62 6C 6F 63 6B 20 33 20         db      "block 3 byte 001 = 04",13,10,0
-         84B3 : 62 79 74 65 20 30 30 31
-         84BB : 20 3D 20 30 34 0D 0A 00
-     399/84C3 : (MACRO)[98]                     ldvar   BUFP+1FFh
-     399/84C3 : F8 41                           ldi     (BUFP+1FFH)>>8
-     399/84C5 : BF                              phi     0Fh
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 13 - 12/19/26 17:22:46
+     365/8395 : (MACRO)[85]                     call    CHK
+     365/8395 : D4                              sep     rcall
+     365/8396 : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     366/8398 : 43 4D 44 38 20 65 63 68         db      "CMD8 echoes voltage range 01",13,10,0
+         83A0 : 6F 65 73 20 76 6F 6C 74
+         83A8 : 61 67 65 20 72 61 6E 67
+         83B0 : 65 20 30 31 0D 0A 00   
+     367/83B7 : (MACRO)[86]                     ldvar   RESP8+3
+     367/83B7 : F8 8F                           ldi     (RESP8+3)>>8
+     367/83B9 : BF                              phi     0Fh
+     367/83BA : F8 11                           ldi     (RESP8+3)&0FFh
+     367/83BC : AF                              plo     0Fh
+     368/83BD : 0F                              ldn     0Fh
+     369/83BE : FF AA                           smi     0AAh
+     370/83C0 : (MACRO)[87]                     call    CHK
+     370/83C0 : D4                              sep     rcall
+     370/83C1 : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     371/83C3 : 43 4D 44 38 20 65 63 68         db      "CMD8 echoes check pattern AA",13,10,0
+         83CB : 6F 65 73 20 63 68 65 63
+         83D3 : 6B 20 70 61 74 74 65 72
+         83DB : 6E 20 41 41 0D 0A 00   
+     372/83E2 : (MACRO)[88]                     ldvar   R1C
+     372/83E2 : F8 8F                           ldi     (R1C)>>8
+     372/83E4 : BF                              phi     0Fh
+     372/83E5 : F8 1A                           ldi     (R1C)&0FFh
+     372/83E7 : AF                              plo     0Fh
+     373/83E8 : 0F                              ldn     0Fh
+     374/83E9 : (MACRO)[89]                     call    CHK
+     374/83E9 : D4                              sep     rcall
+     374/83EA : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     375/83EC : 41 43 4D 44 34 31 20 2D         db      "ACMD41 -> R1 00 (ready)",13,10,0
+         83F4 : 3E 20 52 31 20 30 30 20
+         83FC : 28 72 65 61 64 79 29 0D
+         8404 : 0A 00                  
+     376/8406 : (MACRO)[90]                     ldvar   OCR
+     376/8406 : F8 8F                           ldi     (OCR)>>8
+     376/8408 : BF                              phi     0Fh
+     376/8409 : F8 12                           ldi     (OCR)&0FFh
+     376/840B : AF                              plo     0Fh
+     377/840C : 0F                              ldn     0Fh
+     378/840D : FF C0                           smi     0C0h
+     379/840F : (MACRO)[91]                     call    CHK
+     379/840F : D4                              sep     rcall
+     379/8410 : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     380/8412 : 43 4D 44 35 38 20 4F 43         db      "CMD58 OCR: powered up, CCS = 1 (block addressing)",13,10,0
+         841A : 52 3A 20 70 6F 77 65 72
+         8422 : 65 64 20 75 70 2C 20 43
+         842A : 43 53 20 3D 20 31 20 28
+         8432 : 62 6C 6F 63 6B 20 61 64
+         843A : 64 72 65 73 73 69 6E 67
+         8442 : 29 0D 0A 00            
+     381/8446 :                         
+     382/8446 : F8 00                           ldi     0
+     383/8448 : (MACRO)[92]                     call    SETB            ; page 0 in the window
+     383/8448 : D4                              sep     rcall
+     383/8449 : 82 F6                           db      (SETB>>8)&0FFh, SETB&0FFh
+     384/844B : F8 03                           ldi     3
+     385/844D : (MACRO)[93]                     call    SETBLK
+     385/844D : D4                              sep     rcall
+     385/844E : 82 FA                           db      (SETBLK>>8)&0FFh, SETBLK&0FFh
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 13 - 12/29/26 22:11:20
 
 
-     399/84C6 : F8 FF                           ldi     (BUFP+1FFH)&0FFh
-     399/84C8 : AF                              plo     0Fh
-     400/84C9 : 0F                              ldn     0Fh
-     401/84CA : FF 02                           smi     02h
-     402/84CC : (MACRO)[99]                     call    CHK
-     402/84CC : D4                              sep     rCALL
-     402/84CD : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     403/84CF : 62 6C 6F 63 6B 20 33 20         db      "block 3 byte 1FF = 02",13,10,0
-         84D7 : 62 79 74 65 20 31 46 46
-         84DF : 20 3D 20 30 32 0D 0A 00
-     404/84E7 :                         
-     405/84E7 : F8 01                           ldi     1
-     406/84E9 : (MACRO)[100]                    call    SETB            ; page 1 now shows in the window
-     406/84E9 : D4                              sep     rCALL
-     406/84EA : 82 F6                           db      (SETB>>8)&0FFh, SETB&0FFh
-     407/84EC : (MACRO)[101]                    ldvar   BUFP
-     407/84EC : F8 40                           ldi     (BUFP)>>8
-     407/84EE : BF                              phi     0Fh
-     407/84EF : F8 00                           ldi     (BUFP)&0FFh
-     407/84F1 : AF                              plo     0Fh
-     408/84F2 : 0F                              ldn     0Fh
-     409/84F3 : FB 03                           xri     03h             ; zero would mean block 3 is still visible
-     410/84F5 : CA 84 FD                        lbnz    P1OK
-     411/84F8 : F8 01                           ldi     1
-     412/84FA : C0 84 FF                        lbr     P1C
-     413/84FD : F8 00                   P1OK:   ldi     0
-     414/84FF : (MACRO)[102]            P1C:    call    CHK
-     414/84FF : D4                              sep     rCALL
-     414/8500 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     415/8502 : 70 61 67 65 20 31 20 73         db      "page 1 shows different RAM at 4000 than page 0",13,10,0
-         850A : 68 6F 77 73 20 64 69 66
-         8512 : 66 65 72 65 6E 74 20 52
-         851A : 41 4D 20 61 74 20 34 30
-         8522 : 30 30 20 74 68 61 6E 20
-         852A : 70 61 67 65 20 30 0D 0A
-         8532 : 00                     
-     416/8533 : F8 04                           ldi     4
-     417/8535 : (MACRO)[103]                    call    SETBLK
-     417/8535 : D4                              sep     rCALL
-     417/8536 : 82 FA                           db      (SETBLK>>8)&0FFh, SETBLK&0FFh
-     418/8538 : (MACRO)[104]                    call    SDREAD          ; fills page 1
-     418/8538 : D4                              sep     rCALL
-     418/8539 : 82 46                           db      (SDREAD>>8)&0FFh, SDREAD&0FFh
-     419/853B : (MACRO)[105]                    call    CHK
-     419/853B : D4                              sep     rCALL
-     419/853C : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     420/853E : 43 4D 44 31 37 20 62 6C         db      "CMD17 block 4 into page 1",13,10,0
-         8546 : 6F 63 6B 20 34 20 69 6E
-         854E : 74 6F 20 70 61 67 65 20
-         8556 : 31 0D 0A 00            
-     421/855A : F8 00                           ldi     0
-     422/855C : (MACRO)[106]                    call    SETB
-     422/855C : D4                              sep     rCALL
-     422/855D : 82 F6                           db      (SETB>>8)&0FFh, SETB&0FFh
-     423/855F : (MACRO)[107]                    ldvar   BUFP
-     423/855F : F8 40                           ldi     (BUFP)>>8
-     423/8561 : BF                              phi     0Fh
-     423/8562 : F8 00                           ldi     (BUFP)&0FFh
-     423/8564 : AF                              plo     0Fh
-     424/8565 : 0F                              ldn     0Fh
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 14 - 12/19/26 17:22:46
+     386/8450 : (MACRO)[94]                     call    SDREAD
+     386/8450 : D4                              sep     rcall
+     386/8451 : 82 46                           db      (SDREAD>>8)&0FFh, SDREAD&0FFh
+     387/8453 : (MACRO)[95]                     call    CHK
+     387/8453 : D4                              sep     rcall
+     387/8454 : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     388/8456 : 43 4D 44 31 37 20 62 6C         db      "CMD17 block 3 -> 512 bytes into 4000",13,10,0
+         845E : 6F 63 6B 20 33 20 2D 3E
+         8466 : 20 35 31 32 20 62 79 74
+         846E : 65 73 20 69 6E 74 6F 20
+         8476 : 34 30 30 30 0D 0A 00   
+     389/847D : (MACRO)[96]                     ldvar   BUFP
+     389/847D : F8 40                           ldi     (BUFP)>>8
+     389/847F : BF                              phi     0Fh
+     389/8480 : F8 00                           ldi     (BUFP)&0FFh
+     389/8482 : AF                              plo     0Fh
+     390/8483 : 0F                              ldn     0Fh
+     391/8484 : FF 03                           smi     03h
+     392/8486 : (MACRO)[97]                     call    CHK
+     392/8486 : D4                              sep     rcall
+     392/8487 : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     393/8489 : 62 6C 6F 63 6B 20 33 20         db      "block 3 byte 000 = 03",13,10,0
+         8491 : 62 79 74 65 20 30 30 30
+         8499 : 20 3D 20 30 33 0D 0A 00
+     394/84A1 : (MACRO)[98]                     ldvar   BUFP+1
+     394/84A1 : F8 40                           ldi     (BUFP+1)>>8
+     394/84A3 : BF                              phi     0Fh
+     394/84A4 : F8 01                           ldi     (BUFP+1)&0FFh
+     394/84A6 : AF                              plo     0Fh
+     395/84A7 : 0F                              ldn     0Fh
+     396/84A8 : FF 04                           smi     04h
+     397/84AA : (MACRO)[99]                     call    CHK
+     397/84AA : D4                              sep     rcall
+     397/84AB : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     398/84AD : 62 6C 6F 63 6B 20 33 20         db      "block 3 byte 001 = 04",13,10,0
+         84B5 : 62 79 74 65 20 30 30 31
+         84BD : 20 3D 20 30 34 0D 0A 00
+     399/84C5 : (MACRO)[100]                    ldvar   BUFP+1FFh
+     399/84C5 : F8 41                           ldi     (BUFP+1FFH)>>8
+     399/84C7 : BF                              phi     0Fh
+     399/84C8 : F8 FF                           ldi     (BUFP+1FFH)&0FFh
+     399/84CA : AF                              plo     0Fh
+     400/84CB : 0F                              ldn     0Fh
+     401/84CC : FF 02                           smi     02h
+     402/84CE : (MACRO)[101]                    call    CHK
+     402/84CE : D4                              sep     rcall
+     402/84CF : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     403/84D1 : 62 6C 6F 63 6B 20 33 20         db      "block 3 byte 1FF = 02",13,10,0
+         84D9 : 62 79 74 65 20 31 46 46
+         84E1 : 20 3D 20 30 32 0D 0A 00
+     404/84E9 :                         
+     405/84E9 : F8 01                           ldi     1
+     406/84EB : (MACRO)[102]                    call    SETB            ; page 1 now shows in the window
+     406/84EB : D4                              sep     rcall
+     406/84EC : 82 F6                           db      (SETB>>8)&0FFh, SETB&0FFh
+     407/84EE : (MACRO)[103]                    ldvar   BUFP
+     407/84EE : F8 40                           ldi     (BUFP)>>8
+     407/84F0 : BF                              phi     0Fh
+     407/84F1 : F8 00                           ldi     (BUFP)&0FFh
+     407/84F3 : AF                              plo     0Fh
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 14 - 12/29/26 22:11:20
 
 
-     425/8566 : FF 03                           smi     03h
-     426/8568 : (MACRO)[108]                    call    CHK
-     426/8568 : D4                              sep     rCALL
-     426/8569 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     427/856B : 70 61 67 65 20 30 20 73         db      "page 0 still holds block 3",13,10,0
-         8573 : 74 69 6C 6C 20 68 6F 6C
-         857B : 64 73 20 62 6C 6F 63 6B
-         8583 : 20 33 0D 0A 00         
-     428/8588 : F8 01                           ldi     1
-     429/858A : (MACRO)[109]                    call    SETB
-     429/858A : D4                              sep     rCALL
-     429/858B : 82 F6                           db      (SETB>>8)&0FFh, SETB&0FFh
-     430/858D : (MACRO)[110]                    ldvar   BUFP
-     430/858D : F8 40                           ldi     (BUFP)>>8
-     430/858F : BF                              phi     0Fh
-     430/8590 : F8 00                           ldi     (BUFP)&0FFh
-     430/8592 : AF                              plo     0Fh
-     431/8593 : 0F                              ldn     0Fh
-     432/8594 : FF 04                           smi     04h
-     433/8596 : (MACRO)[111]                    call    CHK
-     433/8596 : D4                              sep     rCALL
-     433/8597 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     434/8599 : 70 61 67 65 20 31 20 68         db      "page 1 holds block 4",13,10,0
-         85A1 : 6F 6C 64 73 20 62 6C 6F
-         85A9 : 63 6B 20 34 0D 0A 00   
-     435/85B0 :                         
-     436/85B0 : F8 00                           ldi     0
-     437/85B2 : (MACRO)[112]                    call    SETB
-     437/85B2 : D4                              sep     rCALL
-     437/85B3 : 82 F6                           db      (SETB>>8)&0FFh, SETB&0FFh
-     438/85B5 : (MACRO)[113]                    ldvar   BUFP            ; fill with (offset & FF) ^ 5A
-     438/85B5 : F8 40                           ldi     (BUFP)>>8
-     438/85B7 : BF                              phi     0Fh
-     438/85B8 : F8 00                           ldi     (BUFP)&0FFh
-     438/85BA : AF                              plo     0Fh
-     439/85BB : F8 02                           ldi     2
-     440/85BD : BC                              phi     0Ch
-     441/85BE : F8 00                           ldi     0
-     442/85C0 : AC                              plo     0Ch
-     443/85C1 : 8F                      FILL:   glo     0Fh
-     444/85C2 : FB 5A                           xri     5Ah
-     445/85C4 : 5F                              str     0Fh
-     446/85C5 : 1F                              inc     0Fh
-     447/85C6 : 2C                              dec     0Ch
-     448/85C7 : 8C                              glo     0Ch
-     449/85C8 : CA 85 C1                        lbnz    FILL
-     450/85CB : 9C                              ghi     0Ch
-     451/85CC : CA 85 C1                        lbnz    FILL
-     452/85CF : F8 05                           ldi     5
-     453/85D1 : (MACRO)[114]                    call    SETBLK
-     453/85D1 : D4                              sep     rCALL
-     453/85D2 : 82 FA                           db      (SETBLK>>8)&0FFh, SETBLK&0FFh
-     454/85D4 : (MACRO)[115]                    call    SDWRITE
-     454/85D4 : D4                              sep     rCALL
-     454/85D5 : 82 93                           db      (SDWRITE>>8)&0FFh, SDWRITE&0FFh
-     455/85D7 : (MACRO)[116]                    call    CHK
-     455/85D7 : D4                              sep     rCALL
-     455/85D8 : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     456/85DA : 43 4D 44 32 34 20 62 6C         db      "CMD24 block 5 accepted, data response, busy released",13,10,0
-         85E2 : 6F 63 6B 20 35 20 61 63
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 15 - 12/19/26 17:22:46
+     408/84F4 : 0F                              ldn     0Fh
+     409/84F5 : FB 03                           xri     03h             ; zero would mean block 3 is still visible
+     410/84F7 : CA 84 FF                        lbnz    P1OK
+     411/84FA : F8 01                           ldi     1
+     412/84FC : C0 85 01                        lbr     P1C
+     413/84FF : F8 00                   P1OK:   ldi     0
+     414/8501 : (MACRO)[104]            P1C:    call    CHK
+     414/8501 : D4                              sep     rcall
+     414/8502 : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     415/8504 : 70 61 67 65 20 31 20 73         db      "page 1 shows different RAM at 4000 than page 0",13,10,0
+         850C : 68 6F 77 73 20 64 69 66
+         8514 : 66 65 72 65 6E 74 20 52
+         851C : 41 4D 20 61 74 20 34 30
+         8524 : 30 30 20 74 68 61 6E 20
+         852C : 70 61 67 65 20 30 0D 0A
+         8534 : 00                     
+     416/8535 : F8 04                           ldi     4
+     417/8537 : (MACRO)[105]                    call    SETBLK
+     417/8537 : D4                              sep     rcall
+     417/8538 : 82 FA                           db      (SETBLK>>8)&0FFh, SETBLK&0FFh
+     418/853A : (MACRO)[106]                    call    SDREAD          ; fills page 1
+     418/853A : D4                              sep     rcall
+     418/853B : 82 46                           db      (SDREAD>>8)&0FFh, SDREAD&0FFh
+     419/853D : (MACRO)[107]                    call    CHK
+     419/853D : D4                              sep     rcall
+     419/853E : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     420/8540 : 43 4D 44 31 37 20 62 6C         db      "CMD17 block 4 into page 1",13,10,0
+         8548 : 6F 63 6B 20 34 20 69 6E
+         8550 : 74 6F 20 70 61 67 65 20
+         8558 : 31 0D 0A 00            
+     421/855C : F8 00                           ldi     0
+     422/855E : (MACRO)[108]                    call    SETB
+     422/855E : D4                              sep     rcall
+     422/855F : 82 F6                           db      (SETB>>8)&0FFh, SETB&0FFh
+     423/8561 : (MACRO)[109]                    ldvar   BUFP
+     423/8561 : F8 40                           ldi     (BUFP)>>8
+     423/8563 : BF                              phi     0Fh
+     423/8564 : F8 00                           ldi     (BUFP)&0FFh
+     423/8566 : AF                              plo     0Fh
+     424/8567 : 0F                              ldn     0Fh
+     425/8568 : FF 03                           smi     03h
+     426/856A : (MACRO)[110]                    call    CHK
+     426/856A : D4                              sep     rcall
+     426/856B : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     427/856D : 70 61 67 65 20 30 20 73         db      "page 0 still holds block 3",13,10,0
+         8575 : 74 69 6C 6C 20 68 6F 6C
+         857D : 64 73 20 62 6C 6F 63 6B
+         8585 : 20 33 0D 0A 00         
+     428/858A : F8 01                           ldi     1
+     429/858C : (MACRO)[111]                    call    SETB
+     429/858C : D4                              sep     rcall
+     429/858D : 82 F6                           db      (SETB>>8)&0FFh, SETB&0FFh
+     430/858F : (MACRO)[112]                    ldvar   BUFP
+     430/858F : F8 40                           ldi     (BUFP)>>8
+     430/8591 : BF                              phi     0Fh
+     430/8592 : F8 00                           ldi     (BUFP)&0FFh
+     430/8594 : AF                              plo     0Fh
+     431/8595 : 0F                              ldn     0Fh
+     432/8596 : FF 04                           smi     04h
+     433/8598 : (MACRO)[113]                    call    CHK
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 15 - 12/29/26 22:11:20
 
 
-         85EA : 63 65 70 74 65 64 2C 20
-         85F2 : 64 61 74 61 20 72 65 73
-         85FA : 70 6F 6E 73 65 2C 20 62
-         8602 : 75 73 79 20 72 65 6C 65
-         860A : 61 73 65 64 0D 0A 00   
-     457/8611 :                         
-     458/8611 : (MACRO)[117]                    ldvar   BUFP            ; wipe the buffer
-     458/8611 : F8 40                           ldi     (BUFP)>>8
-     458/8613 : BF                              phi     0Fh
-     458/8614 : F8 00                           ldi     (BUFP)&0FFh
-     458/8616 : AF                              plo     0Fh
-     459/8617 : F8 02                           ldi     2
-     460/8619 : BC                              phi     0Ch
-     461/861A : F8 00                           ldi     0
-     462/861C : AC                              plo     0Ch
-     463/861D : F8 00                   WIPE:   ldi     0
-     464/861F : 5F                              str     0Fh
-     465/8620 : 1F                              inc     0Fh
-     466/8621 : 2C                              dec     0Ch
-     467/8622 : 8C                              glo     0Ch
-     468/8623 : CA 86 1D                        lbnz    WIPE
-     469/8626 : 9C                              ghi     0Ch
-     470/8627 : CA 86 1D                        lbnz    WIPE
-     471/862A : (MACRO)[118]                    call    SDREAD          ; still BLK = 5
-     471/862A : D4                              sep     rCALL
-     471/862B : 82 46                           db      (SDREAD>>8)&0FFh, SDREAD&0FFh
-     472/862D : (MACRO)[119]                    call    CHK
-     472/862D : D4                              sep     rCALL
-     472/862E : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     473/8630 : 43 4D 44 31 37 20 62 6C         db      "CMD17 block 5 read back",13,10,0
-         8638 : 6F 63 6B 20 35 20 72 65
-         8640 : 61 64 20 62 61 63 6B 0D
-         8648 : 0A 00                  
-     474/864A :                         
-     475/864A : (MACRO)[120]                    ldvar   BUFP            ; compare all 512 bytes, OR the differences into RA.0
-     475/864A : F8 40                           ldi     (BUFP)>>8
-     475/864C : BF                              phi     0Fh
-     475/864D : F8 00                           ldi     (BUFP)&0FFh
-     475/864F : AF                              plo     0Fh
-     476/8650 : F8 02                           ldi     2
-     477/8652 : BC                              phi     0Ch
-     478/8653 : F8 00                           ldi     0
-     479/8655 : AC                              plo     0Ch
-     480/8656 : AA                              plo     0Ah
-     481/8657 : 8F                      CMPL:   glo     0Fh
-     482/8658 : FB 5A                           xri     5Ah
-     483/865A : 52                              str     rSP
-     484/865B : 0F                              ldn     0Fh
-     485/865C : F7                              sm                      ; D = expected - actual
-     486/865D : 52                              str     rSP
-     487/865E : 8A                              glo     0Ah
-     488/865F : F1                              or
-     489/8660 : AA                              plo     0Ah
-     490/8661 : 1F                              inc     0Fh
-     491/8662 : 2C                              dec     0Ch
-     492/8663 : 8C                              glo     0Ch
-     493/8664 : CA 86 57                        lbnz    CMPL
-     494/8667 : 9C                              ghi     0Ch
-     495/8668 : CA 86 57                        lbnz    CMPL
-     496/866B : 8A                              glo     0Ah
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 16 - 12/19/26 17:22:46
+     433/8598 : D4                              sep     rcall
+     433/8599 : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     434/859B : 70 61 67 65 20 31 20 68         db      "page 1 holds block 4",13,10,0
+         85A3 : 6F 6C 64 73 20 62 6C 6F
+         85AB : 63 6B 20 34 0D 0A 00   
+     435/85B2 :                         
+     436/85B2 : F8 00                           ldi     0
+     437/85B4 : (MACRO)[114]                    call    SETB
+     437/85B4 : D4                              sep     rcall
+     437/85B5 : 82 F6                           db      (SETB>>8)&0FFh, SETB&0FFh
+     438/85B7 : (MACRO)[115]                    ldvar   BUFP            ; fill with (offset & FF) ^ 5A
+     438/85B7 : F8 40                           ldi     (BUFP)>>8
+     438/85B9 : BF                              phi     0Fh
+     438/85BA : F8 00                           ldi     (BUFP)&0FFh
+     438/85BC : AF                              plo     0Fh
+     439/85BD : F8 02                           ldi     2
+     440/85BF : BC                              phi     0Ch
+     441/85C0 : F8 00                           ldi     0
+     442/85C2 : AC                              plo     0Ch
+     443/85C3 : 8F                      FILL:   glo     0Fh
+     444/85C4 : FB 5A                           xri     5Ah
+     445/85C6 : 5F                              str     0Fh
+     446/85C7 : 1F                              inc     0Fh
+     447/85C8 : 2C                              dec     0Ch
+     448/85C9 : 8C                              glo     0Ch
+     449/85CA : CA 85 C3                        lbnz    FILL
+     450/85CD : 9C                              ghi     0Ch
+     451/85CE : CA 85 C3                        lbnz    FILL
+     452/85D1 : F8 05                           ldi     5
+     453/85D3 : (MACRO)[116]                    call    SETBLK
+     453/85D3 : D4                              sep     rcall
+     453/85D4 : 82 FA                           db      (SETBLK>>8)&0FFh, SETBLK&0FFh
+     454/85D6 : (MACRO)[117]                    call    SDWRITE
+     454/85D6 : D4                              sep     rcall
+     454/85D7 : 82 93                           db      (SDWRITE>>8)&0FFh, SDWRITE&0FFh
+     455/85D9 : (MACRO)[118]                    call    CHK
+     455/85D9 : D4                              sep     rcall
+     455/85DA : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     456/85DC : 43 4D 44 32 34 20 62 6C         db      "CMD24 block 5 accepted, data response, busy released",13,10,0
+         85E4 : 6F 63 6B 20 35 20 61 63
+         85EC : 63 65 70 74 65 64 2C 20
+         85F4 : 64 61 74 61 20 72 65 73
+         85FC : 70 6F 6E 73 65 2C 20 62
+         8604 : 75 73 79 20 72 65 6C 65
+         860C : 61 73 65 64 0D 0A 00   
+     457/8613 :                         
+     458/8613 : (MACRO)[119]                    ldvar   BUFP            ; wipe the buffer
+     458/8613 : F8 40                           ldi     (BUFP)>>8
+     458/8615 : BF                              phi     0Fh
+     458/8616 : F8 00                           ldi     (BUFP)&0FFh
+     458/8618 : AF                              plo     0Fh
+     459/8619 : F8 02                           ldi     2
+     460/861B : BC                              phi     0Ch
+     461/861C : F8 00                           ldi     0
+     462/861E : AC                              plo     0Ch
+     463/861F : F8 00                   WIPE:   ldi     0
+     464/8621 : 5F                              str     0Fh
+     465/8622 : 1F                              inc     0Fh
+     466/8623 : 2C                              dec     0Ch
+     467/8624 : 8C                              glo     0Ch
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 16 - 12/29/26 22:11:20
 
 
-     497/866C : (MACRO)[121]                    call    CHK
-     497/866C : D4                              sep     rCALL
-     497/866D : 80 06                           db      (CHK>>8)&0FFh, CHK&0FFh
-     498/866F : 62 6C 6F 63 6B 20 35 20         db      "block 5 read back identical to what was written",13,10,0
-         8677 : 72 65 61 64 20 62 61 63
-         867F : 6B 20 69 64 65 6E 74 69
-         8687 : 63 61 6C 20 74 6F 20 77
-         868F : 68 61 74 20 77 61 73 20
-         8697 : 77 72 69 74 74 65 6E 0D
-         869F : 0A 00                  
-     499/86A1 :                         
-     500/86A1 : (MACRO)[122]                    call    PUTS
-     500/86A1 : D4                              sep     rCALL
-     500/86A2 : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
-     501/86A4 : 4F 43 52 3D 00                  db      "OCR=",0
-     502/86A9 : (MACRO)[123]                    ldvar   OCR
-     502/86A9 : F8 8F                           ldi     (OCR)>>8
-     502/86AB : BF                              phi     0Fh
-     502/86AC : F8 12                           ldi     (OCR)&0FFh
-     502/86AE : AF                              plo     0Fh
-     503/86AF : 0F                              ldn     0Fh
-     504/86B0 : (MACRO)[124]                    call    PHEX2
-     504/86B0 : D4                              sep     rCALL
-     504/86B1 : 00 16                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
-     505/86B3 : (MACRO)[125]                    ldvar   OCR+1
-     505/86B3 : F8 8F                           ldi     (OCR+1)>>8
-     505/86B5 : BF                              phi     0Fh
-     505/86B6 : F8 13                           ldi     (OCR+1)&0FFh
-     505/86B8 : AF                              plo     0Fh
-     506/86B9 : 0F                              ldn     0Fh
-     507/86BA : (MACRO)[126]                    call    PHEX2
-     507/86BA : D4                              sep     rCALL
-     507/86BB : 00 16                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
-     508/86BD : (MACRO)[127]                    ldvar   OCR+2
-     508/86BD : F8 8F                           ldi     (OCR+2)>>8
-     508/86BF : BF                              phi     0Fh
-     508/86C0 : F8 14                           ldi     (OCR+2)&0FFh
-     508/86C2 : AF                              plo     0Fh
-     509/86C3 : 0F                              ldn     0Fh
-     510/86C4 : (MACRO)[128]                    call    PHEX2
-     510/86C4 : D4                              sep     rCALL
-     510/86C5 : 00 16                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
-     511/86C7 : (MACRO)[129]                    ldvar   OCR+3
-     511/86C7 : F8 8F                           ldi     (OCR+3)>>8
-     511/86C9 : BF                              phi     0Fh
-     511/86CA : F8 15                           ldi     (OCR+3)&0FFh
-     511/86CC : AF                              plo     0Fh
-     512/86CD : 0F                              ldn     0Fh
-     513/86CE : (MACRO)[130]                    call    PHEX2
-     513/86CE : D4                              sep     rCALL
-     513/86CF : 00 16                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
-     514/86D1 : (MACRO)[131]                    call    PUTS
-     514/86D1 : D4                              sep     rCALL
-     514/86D2 : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
-     515/86D4 : 20 41 43 4D 44 34 31 20         db      " ACMD41 tries=",0
-         86DC : 74 72 69 65 73 3D 00   
-     516/86E3 : (MACRO)[132]                    ldvar   TRIES
-     516/86E3 : F8 8F                           ldi     (TRIES)>>8
-     516/86E5 : BF                              phi     0Fh
-     516/86E6 : F8 1C                           ldi     (TRIES)&0FFh
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 17 - 12/19/26 17:22:46
+     468/8625 : CA 86 1F                        lbnz    WIPE
+     469/8628 : 9C                              ghi     0Ch
+     470/8629 : CA 86 1F                        lbnz    WIPE
+     471/862C : (MACRO)[120]                    call    SDREAD          ; still BLK = 5
+     471/862C : D4                              sep     rcall
+     471/862D : 82 46                           db      (SDREAD>>8)&0FFh, SDREAD&0FFh
+     472/862F : (MACRO)[121]                    call    CHK
+     472/862F : D4                              sep     rcall
+     472/8630 : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     473/8632 : 43 4D 44 31 37 20 62 6C         db      "CMD17 block 5 read back",13,10,0
+         863A : 6F 63 6B 20 35 20 72 65
+         8642 : 61 64 20 62 61 63 6B 0D
+         864A : 0A 00                  
+     474/864C :                         
+     475/864C : (MACRO)[122]                    ldvar   BUFP            ; compare all 512 bytes, OR the differences into RA.0
+     475/864C : F8 40                           ldi     (BUFP)>>8
+     475/864E : BF                              phi     0Fh
+     475/864F : F8 00                           ldi     (BUFP)&0FFh
+     475/8651 : AF                              plo     0Fh
+     476/8652 : F8 02                           ldi     2
+     477/8654 : BC                              phi     0Ch
+     478/8655 : F8 00                           ldi     0
+     479/8657 : AC                              plo     0Ch
+     480/8658 : AA                              plo     0Ah
+     481/8659 : 8F                      CMPL:   glo     0Fh
+     482/865A : FB 5A                           xri     5Ah
+     483/865C : 52                              str     rSP
+     484/865D : 0F                              ldn     0Fh
+     485/865E : F7                              sm                      ; D = expected - actual
+     486/865F : 52                              str     rSP
+     487/8660 : 8A                              glo     0Ah
+     488/8661 : F1                              or
+     489/8662 : AA                              plo     0Ah
+     490/8663 : 1F                              inc     0Fh
+     491/8664 : 2C                              dec     0Ch
+     492/8665 : 8C                              glo     0Ch
+     493/8666 : CA 86 59                        lbnz    CMPL
+     494/8669 : 9C                              ghi     0Ch
+     495/866A : CA 86 59                        lbnz    CMPL
+     496/866D : 8A                              glo     0Ah
+     497/866E : (MACRO)[123]                    call    CHK
+     497/866E : D4                              sep     rcall
+     497/866F : 80 34                           db      (CHK>>8)&0FFh, CHK&0FFh
+     498/8671 : 62 6C 6F 63 6B 20 35 20         db      "block 5 read back identical to what was written",13,10,0
+         8679 : 72 65 61 64 20 62 61 63
+         8681 : 6B 20 69 64 65 6E 74 69
+         8689 : 63 61 6C 20 74 6F 20 77
+         8691 : 68 61 74 20 77 61 73 20
+         8699 : 77 72 69 74 74 65 6E 0D
+         86A1 : 0A 00                  
+     499/86A3 :                         
+     500/86A3 : (MACRO)[124]                    call    PUTS
+     500/86A3 : D4                              sep     rcall
+     500/86A4 : 91 BC                           db      (PUTS>>8)&0FFh, PUTS&0FFh
+     501/86A6 : 4F 43 52 3D 00                  db      "OCR=",0
+     502/86AB : (MACRO)[125]                    ldvar   OCR
+     502/86AB : F8 8F                           ldi     (OCR)>>8
+     502/86AD : BF                              phi     0Fh
+     502/86AE : F8 12                           ldi     (OCR)&0FFh
+     502/86B0 : AF                              plo     0Fh
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 17 - 12/29/26 22:11:20
 
 
-     516/86E8 : AF                              plo     0Fh
-     517/86E9 : 0F                              ldn     0Fh
-     518/86EA : (MACRO)[133]                    call    PHEX2
-     518/86EA : D4                              sep     rCALL
-     518/86EB : 00 16                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
-     519/86ED : (MACRO)[134]                    call    PUTS
-     519/86ED : D4                              sep     rCALL
-     519/86EE : 00 19                           db      (PUTS>>8)&0FFh, PUTS&0FFh
-     520/86F0 : 20 46 41 49 4C 53 3D 00         db      " FAILS=",0
-     521/86F8 : (MACRO)[135]                    ldvar   FAILS
-     521/86F8 : F8 8F                           ldi     (FAILS)>>8
-     521/86FA : BF                              phi     0Fh
-     521/86FB : F8 1D                           ldi     (FAILS)&0FFh
-     521/86FD : AF                              plo     0Fh
-     522/86FE : 0F                              ldn     0Fh
-     523/86FF : (MACRO)[136]                    call    PHEX2
-     523/86FF : D4                              sep     rCALL
-     523/8700 : 00 16                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
-     524/8702 : (MACRO)[137]                    call    CRLF
-     524/8702 : D4                              sep     rCALL
-     524/8703 : 00 1C                           db      (CRLF>>8)&0FFh, CRLF&0FFh
-     525/8705 : (MACRO)[138]                    rtn
-     525/8705 : D5                              sep     rRET
-     526/8706 :                         
-     527/8706 :                         ; ---- SDF256: read 256 data bytes to M(RF)++ with MOSI held high (the data phase of CMD17).
-     528/8706 :                         ;  Per bit: OUT (SCK low), OUT (SCK high), SHL, then OR in MISO via BN1.  Table SDTBL = 05 07 x 8
-     529/8706 :                         ;  walks R8 through the 16 OUTs of one byte.  Sits on its own page: BN1/BNZ are short branches.
-     530/8706 :                         bitm    macro
-     531/8706 :                                 out     7
-     532/8706 :                                 out     7
-     533/8706 :                                 shl
-     534/8706 :                                 bn1     $+4
-     535/8706 :                                 ori     01h
-     536/8706 :                                 endm
-     537/8706 :                         
+     503/86B1 : 0F                              ldn     0Fh
+     504/86B2 : (MACRO)[126]                    call    PHEX2
+     504/86B2 : D4                              sep     rcall
+     504/86B3 : 91 C7                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+     505/86B5 : (MACRO)[127]                    ldvar   OCR+1
+     505/86B5 : F8 8F                           ldi     (OCR+1)>>8
+     505/86B7 : BF                              phi     0Fh
+     505/86B8 : F8 13                           ldi     (OCR+1)&0FFh
+     505/86BA : AF                              plo     0Fh
+     506/86BB : 0F                              ldn     0Fh
+     507/86BC : (MACRO)[128]                    call    PHEX2
+     507/86BC : D4                              sep     rcall
+     507/86BD : 91 C7                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+     508/86BF : (MACRO)[129]                    ldvar   OCR+2
+     508/86BF : F8 8F                           ldi     (OCR+2)>>8
+     508/86C1 : BF                              phi     0Fh
+     508/86C2 : F8 14                           ldi     (OCR+2)&0FFh
+     508/86C4 : AF                              plo     0Fh
+     509/86C5 : 0F                              ldn     0Fh
+     510/86C6 : (MACRO)[130]                    call    PHEX2
+     510/86C6 : D4                              sep     rcall
+     510/86C7 : 91 C7                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+     511/86C9 : (MACRO)[131]                    ldvar   OCR+3
+     511/86C9 : F8 8F                           ldi     (OCR+3)>>8
+     511/86CB : BF                              phi     0Fh
+     511/86CC : F8 15                           ldi     (OCR+3)&0FFh
+     511/86CE : AF                              plo     0Fh
+     512/86CF : 0F                              ldn     0Fh
+     513/86D0 : (MACRO)[132]                    call    PHEX2
+     513/86D0 : D4                              sep     rcall
+     513/86D1 : 91 C7                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+     514/86D3 : (MACRO)[133]                    call    PUTS
+     514/86D3 : D4                              sep     rcall
+     514/86D4 : 91 BC                           db      (PUTS>>8)&0FFh, PUTS&0FFh
+     515/86D6 : 20 41 43 4D 44 34 31 20         db      " ACMD41 tries=",0
+         86DE : 74 72 69 65 73 3D 00   
+     516/86E5 : (MACRO)[134]                    ldvar   TRIES
+     516/86E5 : F8 8F                           ldi     (TRIES)>>8
+     516/86E7 : BF                              phi     0Fh
+     516/86E8 : F8 1C                           ldi     (TRIES)&0FFh
+     516/86EA : AF                              plo     0Fh
+     517/86EB : 0F                              ldn     0Fh
+     518/86EC : (MACRO)[135]                    call    PHEX2
+     518/86EC : D4                              sep     rcall
+     518/86ED : 91 C7                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+     519/86EF : (MACRO)[136]                    call    PUTS
+     519/86EF : D4                              sep     rcall
+     519/86F0 : 91 BC                           db      (PUTS>>8)&0FFh, PUTS&0FFh
+     520/86F2 : 20 46 41 49 4C 53 3D 00         db      " FAILS=",0
+     521/86FA : (MACRO)[137]                    ldvar   FAILS
+     521/86FA : F8 8F                           ldi     (FAILS)>>8
+     521/86FC : BF                              phi     0Fh
+     521/86FD : F8 1D                           ldi     (FAILS)&0FFh
+     521/86FF : AF                              plo     0Fh
+     522/8700 : 0F                              ldn     0Fh
+     523/8701 : (MACRO)[138]                    call    PHEX2
+     523/8701 : D4                              sep     rcall
+     523/8702 : 91 C7                           db      (PHEX2>>8)&0FFh, PHEX2&0FFh
+     524/8704 : (MACRO)[139]                    call    CRLF
+     524/8704 : D4                              sep     rcall
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 18 - 12/29/26 22:11:20
+
+
+     524/8705 : 80 06                           db      (CRLF>>8)&0FFh, CRLF&0FFh
+     525/8707 : C0 80 10                        lbr     DONE
+     526/870A :                         
+     527/870A :                         ; ---- SDF256: read 256 data bytes to M(RF)++ with MOSI held high (the data phase of CMD17).
+     528/870A :                         ;  Per bit: OUT (SCK low), OUT (SCK high), SHL, then OR in MISO via BN1.  Table SDTBL = 05 07 x 8
+     529/870A :                         ;  walks R8 through the 16 OUTs of one byte.  Sits on its own page: BN1/BNZ are short branches.
+     530/870A :                         bitm    macro
+     531/870A :                                 out     7
+     532/870A :                                 out     7
+     533/870A :                                 shl
+     534/870A :                                 bn1     $+4
+     535/870A :                                 ori     01h
+     536/870A :                                 endm
+     537/870A :                         
      538/9000 :                                 org     9000h
      539/9000 : F8 8F                   SDF256: ldi     SDTBL>>8
      540/9002 : B8                              phi     8
@@ -1053,52 +1095,52 @@
      544/9007 : F8 20                   SDF1:   ldi     SDTBL&0FFh
      545/9009 : A8                              plo     8
      546/900A : F8 00                           ldi     0               ; D accumulates the byte
-     547/900C : (MACRO)[139]                    bitm
+     547/900C : (MACRO)[140]                    bitm
      547/900C : 67                              out     7
      547/900D : 67                              out     7
      547/900E : FE                              shl
      547/900F : 3C 13                           bn1     $+4
      547/9011 : F9 01                           ori     01h
-     548/9013 : (MACRO)[140]                    bitm
+     548/9013 : (MACRO)[141]                    bitm
      548/9013 : 67                              out     7
      548/9014 : 67                              out     7
      548/9015 : FE                              shl
      548/9016 : 3C 1A                           bn1     $+4
      548/9018 : F9 01                           ori     01h
-     549/901A : (MACRO)[141]                    bitm
+     549/901A : (MACRO)[142]                    bitm
      549/901A : 67                              out     7
      549/901B : 67                              out     7
      549/901C : FE                              shl
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 18 - 12/19/26 17:22:46
-
-
      549/901D : 3C 21                           bn1     $+4
      549/901F : F9 01                           ori     01h
-     550/9021 : (MACRO)[142]                    bitm
+     550/9021 : (MACRO)[143]                    bitm
      550/9021 : 67                              out     7
      550/9022 : 67                              out     7
      550/9023 : FE                              shl
      550/9024 : 3C 28                           bn1     $+4
      550/9026 : F9 01                           ori     01h
-     551/9028 : (MACRO)[143]                    bitm
+     551/9028 : (MACRO)[144]                    bitm
      551/9028 : 67                              out     7
      551/9029 : 67                              out     7
      551/902A : FE                              shl
      551/902B : 3C 2F                           bn1     $+4
      551/902D : F9 01                           ori     01h
-     552/902F : (MACRO)[144]                    bitm
+     552/902F : (MACRO)[145]                    bitm
      552/902F : 67                              out     7
      552/9030 : 67                              out     7
      552/9031 : FE                              shl
      552/9032 : 3C 36                           bn1     $+4
      552/9034 : F9 01                           ori     01h
-     553/9036 : (MACRO)[145]                    bitm
+     553/9036 : (MACRO)[146]                    bitm
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 19 - 12/29/26 22:11:20
+
+
      553/9036 : 67                              out     7
      553/9037 : 67                              out     7
      553/9038 : FE                              shl
      553/9039 : 3C 3D                           bn1     $+4
      553/903B : F9 01                           ori     01h
-     554/903D : (MACRO)[146]                    bitm
+     554/903D : (MACRO)[147]                    bitm
      554/903D : 67                              out     7
      554/903E : 67                              out     7
      554/903F : FE                              shl
@@ -1110,8 +1152,8 @@
      558/9047 : 8C                              glo     0Ch
      559/9048 : 3A 07                           bnz     SDF1
      560/904A : E2                              sex     rSP
-     561/904B : (MACRO)[147]                    rtn
-     561/904B : D5                              sep     rRET
+     561/904B : (MACRO)[148]                    rtn
+     561/904B : D5                              sep     rret
      562/904C :                         
      563/904C :                         ; ---- command tables (CRC byte: CMD0 and CMD8 need the real CRC7, the rest don't) ----
      564/904C : 40 00 00 00 00 95       C_CMD0:   db    40h,00h,00h,00h,00h,95h
@@ -1132,16 +1174,231 @@
      578/8F12 : 00 00 00 00             OCR:    db      0,0,0,0
      579/8F16 : 00 00                   CRCB:   db      0,0
      580/8F18 : 00                      R1A:    db      0
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 19 - 12/19/26 17:22:46
-
-
      581/8F19 : 00                      R1B:    db      0
      582/8F1A : 00                      R1C:    db      0
      583/8F1B : 00                      R1D:    db      0
      584/8F1C : 00                      TRIES:  db      0
      585/8F1D : 00                      FAILS:  db      0
-     586/8F1E :                                 end
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 20 - 12/19/26 17:22:46
+     586/8F1E :                         
+     587/9100 :                                 org     9100h
+     588/9100 :                                 include "../basic/console.inc"
+(1)    1/9100 :                         ; ============================================================================
+(1)    2/9100 :                         ;  console.inc - SCRT and the console.  All console I/O in BASIC goes through:
+(1)    3/9100 :                         ;     CONOUT   D = character to send                  (clobbers R9)
+(1)    4/9100 :                         ;     CONIN    returns D = character, waits           (clobbers R9)
+(1)    5/9100 :                         ;     CONBRK   D <> 0: a key arrived while sending since the last CONCLR /
+(1)    6/9100 :                         ;              CONBRK; the key is consumed            (clobbers RC, R1)
+(1)    7/9100 :                         ;     CONCLR   forget any such key                    (clobbers R1)
+(1)    8/9100 :                         ;  A display and keyboard driver replaces this file.
+(1)    9/9100 :                         ;
+(1)   10/9100 :                         ;  Bit-banged serial, Q = TXD, /EF3 = RXD.  RE.0 = bit-time constant N, measured
+(1)   11/9100 :                         ;  by the ROM before BASIC starts.  R1 counts RX activity seen while sending.
+(1)   12/9100 :                         ;  CONOUT and CONIN are cycle counted: do not
+(1)   13/9100 :                         ;  change them without recounting.  This block is one page (short branches).
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm(console.inc) - Page 20 - 12/29/26 22:11:20
+
+
+(1)   14/9100 :                         ; ============================================================================
+(1)   15/9100 :                                 align   256
+(1)   16/9100 :                         CONPAGE:
+(1)   17/9100 :                         
+(1)   18/9100 :                         ; ---- SCRT ------------------------------------------------------------------
+(1)   19/9100 : D3                      K_EXITC:  sep     rpc
+(1)   20/9101 :                         SCRTCALL:
+(1)   21/9101 : BE                              phi     re              ; save D
+(1)   22/9102 : E2                              sex     rsp
+(1)   23/9103 : 86                              glo     rlnk
+(1)   24/9104 : 73                              stxd
+(1)   25/9105 : 96                              ghi     rlnk
+(1)   26/9106 : 73                              stxd                    ; push old link
+(1)   27/9107 : 93                              ghi     rpc
+(1)   28/9108 : B6                              phi     rlnk
+(1)   29/9109 : 83                              glo     rpc
+(1)   30/910A : A6                              plo     rlnk
+(1)   31/910B : 46                              lda     rlnk
+(1)   32/910C : B3                              phi     rpc
+(1)   33/910D : 46                              lda     rlnk
+(1)   34/910E : A3                              plo     rpc
+(1)   35/910F : 9E                              ghi     re
+(1)   36/9110 : 30 00                           br      K_EXITC
+(1)   37/9112 :                         
+(1)   38/9112 : D3                      K_EXITR:  sep     rpc
+(1)   39/9113 :                         SCRTRET:
+(1)   40/9113 : BE                              phi     re
+(1)   41/9114 : E2                              sex     rsp
+(1)   42/9115 : 96                              ghi     rlnk
+(1)   43/9116 : B3                              phi     rpc
+(1)   44/9117 : 86                              glo     rlnk
+(1)   45/9118 : A3                              plo     rpc
+(1)   46/9119 : 12                              inc     rsp
+(1)   47/911A : 72                              ldxa
+(1)   48/911B : B6                              phi     rlnk
+(1)   49/911C : F0                              ldx
+(1)   50/911D : A6                              plo     rlnk
+(1)   51/911E : 9E                              ghi     re
+(1)   52/911F : 30 12                           br      K_EXITR
+(1)   53/9121 :                         
+(1)   54/9121 :                         ; ---- CONOUT ----------------------------------------------------------------
+(1)   55/9121 : A9                      CONOUT: plo     r9
+(1)   56/9122 : F8 08                           ldi     8
+(1)   57/9124 : B9                              phi     r9
+(1)   58/9125 : 7A                              req                     ; start bit
+(1)   59/9126 : 36 2A                           b3      K_PQ1             ; RX poll
+(1)   60/9128 : 30 2B                           br      K_PQ1X
+(1)   61/912A : 11                      K_PQ1:    inc     r1
+(1)   62/912B : E2                      K_PQ1X:   sex     rsp
+(1)   63/912C : 8E                              glo     re
+(1)   64/912D : FF 05                           smi     5
+(1)   65/912F : FF 01                   K_PT1:    smi     1
+(1)   66/9131 : 3A 2F                           bnz     K_PT1
+(1)   67/9133 : 89                      K_PBIT:   glo     r9
+(1)   68/9134 : F6                              shr
+(1)   69/9135 : A9                              plo     r9
+(1)   70/9136 : 33 3B                           bdf     K_PONE
+(1)   71/9138 : 7A                              req
+(1)   72/9139 : 30 3D                           br      K_PJOIN
+(1)   73/913B : 7B                      K_PONE:   seq
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm(console.inc) - Page 21 - 12/29/26 22:11:20
+
+
+(1)   74/913C : E2                              sex     rsp
+(1)   75/913D : 36 41                   K_PJOIN:  b3      K_PQ2
+(1)   76/913F : 30 42                           br      K_PQ2X
+(1)   77/9141 : 11                      K_PQ2:    inc     r1
+(1)   78/9142 : 8E                      K_PQ2X:   glo     re
+(1)   79/9143 : FF 07                           smi     7
+(1)   80/9145 : FF 01                   K_PT2:    smi     1
+(1)   81/9147 : 3A 45                           bnz     K_PT2
+(1)   82/9149 : 99                              ghi     r9
+(1)   83/914A : FF 01                           smi     1
+(1)   84/914C : B9                              phi     r9
+(1)   85/914D : 3A 33                           bnz     K_PBIT
+(1)   86/914F : E2                              sex     rsp
+(1)   87/9150 : E2                              sex     rsp
+(1)   88/9151 : E2                              sex     rsp
+(1)   89/9152 : E2                              sex     rsp
+(1)   90/9153 : 7B                              seq                     ; stop bit
+(1)   91/9154 : 36 58                           b3      K_PQ3
+(1)   92/9156 : 30 59                           br      K_PQ3X
+(1)   93/9158 : 11                      K_PQ3:    inc     r1
+(1)   94/9159 : 8E                      K_PQ3X:   glo     re
+(1)   95/915A : FF 05                           smi     5
+(1)   96/915C : FF 01                   K_PT3:    smi     1
+(1)   97/915E : 3A 5C                           bnz     K_PT3
+(1)   98/9160 : (MACRO)[149]                    rtn
+(1)   98/9160 : D5                              sep     rret
+(1)   99/9161 :                         
+(1)  100/9161 :                         ; ---- CONIN -----------------------------------------------------------------
+(1)  101/9161 :                         CONIN:
+(1)  102/9161 : 3E 61                   K_GW:     bn3     K_GW              ; wait for the start bit
+(1)  103/9163 : 8E                              glo     re
+(1)  104/9164 : F6                              shr
+(1)  105/9165 : FF 01                           smi     1
+(1)  106/9167 : FF 01                   K_GH:     smi     1
+(1)  107/9169 : 3A 67                           bnz     K_GH
+(1)  108/916B : 36 6F                           b3      K_GS
+(1)  109/916D : 30 61                           br      K_GW
+(1)  110/916F : F8 08                   K_GS:     ldi     8
+(1)  111/9171 : B9                              phi     r9
+(1)  112/9172 : 8E                              glo     re
+(1)  113/9173 : FF 02                           smi     2
+(1)  114/9175 : FF 01                   K_GD:     smi     1
+(1)  115/9177 : 3A 75                           bnz     K_GD
+(1)  116/9179 : 3E 80                   K_GB:     bn3     K_GM
+(1)  117/917B : 89                              glo     r9
+(1)  118/917C : F6                              shr
+(1)  119/917D : A9                              plo     r9
+(1)  120/917E : 30 85                           br      K_GJ
+(1)  121/9180 : 89                      K_GM:     glo     r9
+(1)  122/9181 : F6                              shr
+(1)  123/9182 : F9 80                           ori     80h
+(1)  124/9184 : A9                              plo     r9
+(1)  125/9185 : 99                      K_GJ:     ghi     r9
+(1)  126/9186 : FF 01                           smi     1
+(1)  127/9188 : B9                              phi     r9
+(1)  128/9189 : 32 94                           bz      K_GX
+(1)  129/918B : 8E                              glo     re
+(1)  130/918C : FF 06                           smi     6
+(1)  131/918E : FF 01                   K_GL:     smi     1
+(1)  132/9190 : 3A 8E                           bnz     K_GL
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm(console.inc) - Page 22 - 12/29/26 22:11:20
+
+
+(1)  133/9192 : 30 79                           br      K_GB
+(1)  134/9194 : 89                      K_GX:     glo     r9
+(1)  135/9195 : (MACRO)[150]                    rtn
+(1)  135/9195 : D5                              sep     rret
+(1)  136/9196 :                         
+(1)  137/9196 : =>FALSE                         if      ($-1)>>8 <> CONPAGE>>8
+(1)  138/9196 :                                 error   "console page overflowed"
+(1)  139/9196 : [137]                           endif
+(1)  140/9196 :                         
+(1)  141/9196 :                         ; ---- break check -------------------------------------------------------------
+(1)  142/9196 : 91                      CONBRK: ghi     r1
+(1)  143/9197 : CA 91 9F                        lbnz    K_CB1
+(1)  144/919A : 81                              glo     r1
+(1)  145/919B : CA 91 9F                        lbnz    K_CB1
+(1)  146/919E : (MACRO)[151]                    rtn                     ; D = 0: nothing
+(1)  146/919E : D5                              sep     rret
+(1)  147/919F : (MACRO)[152]            K_CB1:    call    SYNC            ; let the key's frame finish
+(1)  147/919F : D4                              sep     rcall
+(1)  147/91A0 : 91 AD                           db      (SYNC>>8)&0FFh, SYNC&0FFh
+(1)  148/91A2 : (MACRO)[153]                    call    CONCLR
+(1)  148/91A2 : D4                              sep     rcall
+(1)  148/91A3 : 91 A8                           db      (CONCLR>>8)&0FFh, CONCLR&0FFh
+(1)  149/91A5 : F8 01                           ldi     1
+(1)  150/91A7 : (MACRO)[154]                    rtn
+(1)  150/91A7 : D5                              sep     rret
+(1)  151/91A8 : F8 00                   CONCLR: ldi     0
+(1)  152/91AA : B1                              phi     r1
+(1)  153/91AB : A1                              plo     r1
+(1)  154/91AC : (MACRO)[155]                    rtn
+(1)  154/91AC : D5                              sep     rret
+(1)  155/91AD :                         ; SYNC: wait ~30 bit times so the host's character frame has finished
+(1)  156/91AD : F8 18                   SYNC:   ldi     24
+(1)  157/91AF : AC                              plo     rc
+(1)  158/91B0 : 8E                      SY1:    glo     re
+(1)  159/91B1 : FF 01                   SY2:    smi     1
+(1)  160/91B3 : CA 91 B1                        lbnz    SY2
+(1)  161/91B6 : 2C                              dec     rc
+(1)  162/91B7 : 8C                              glo     rc
+(1)  163/91B8 : CA 91 B0                        lbnz    SY1
+(1)  164/91BB : (MACRO)[156]                    rtn
+(1)  164/91BB : D5                              sep     rret
+(1)  165/91BC :                         
+(1)  166/91BC :                         ; ---- helpers, all output through CONOUT --------------------------------------
+(1)  167/91BC :                         ; CONPUTS: zero terminated string follows the call inline
+(1)  168/91BC : 46                      CONPUTS: lda    rlnk
+(1)  169/91BD : C2 91 C6                        lbz     CPSX
+(1)  170/91C0 : (MACRO)[157]                    call    CONOUT
+(1)  170/91C0 : D4                              sep     rcall
+(1)  170/91C1 : 91 21                           db      (CONOUT>>8)&0FFh, CONOUT&0FFh
+(1)  171/91C3 : C0 91 BC                        lbr     CONPUTS
+(1)  172/91C6 : (MACRO)[158]            CPSX:   rtn
+(1)  172/91C6 : D5                              sep     rret
+(1)  173/91C7 :                         ; CONHEX2: D = byte, sends two hex digits (clobbers RF.0, R9)
+(1)  174/91C7 : AF                      CONHEX2: plo    rf
+(1)  175/91C8 : F6                              shr
+(1)  176/91C9 : F6                              shr
+(1)  177/91CA : F6                              shr
+(1)  178/91CB : F6                              shr
+(1)  179/91CC : (MACRO)[159]                    call    CONHC
+(1)  179/91CC : D4                              sep     rcall
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm(console.inc) - Page 23 - 12/29/26 22:11:20
+
+
+(1)  179/91CD : 91 D0                           db      (CONHC>>8)&0FFh, CONHC&0FFh
+(1)  180/91CF : 8F                              glo     rf
+(1)  181/91D0 : FA 0F                   CONHC:  ani     0Fh
+(1)  182/91D2 : FF 0A                           smi     0Ah
+(1)  183/91D4 : C3 91 DC                        lbdf    CHC1
+(1)  184/91D7 : FC 3A                           adi     3Ah
+(1)  185/91D9 : C0 91 21                        lbr     CONOUT
+(1)  186/91DC : FC 41                   CHC1:   adi     41h
+(1)  187/91DE : C0 91 21                        lbr     CONOUT
+(1)  188/91E1 :                         
+     589/91E1 :                                 end
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 24 - 12/29/26 22:11:20
 
 
   Symbol Table (* = unused):
@@ -1149,35 +1406,64 @@
 
 *ARCHITECTURE :                                      "x86_64-unknown-linux" - |
  BLK :                         8F0A C |  BUFP :                        4000 - |
-*CASESENSITIVE :                  0 - |  CHK :                         8006 C |
- CHKF :                        8015 C |  CHKN :                        8028 C |
- CMDB :                        8F04 C |  CMPL :                        8657 C |
-*CONSTPI :     3.141592653589793239 - |  CRCB :                        8F16 C |
- CRLF :                          1C - |  C_ACMD41 :                    905E C |
- C_CMD0 :                      904C C |  C_CMD55 :                     9058 C |
- C_CMD58 :                     9064 C |  C_CMD8 :                      9052 C |
-*DATE :                  "12/19/26" - |  FAILS :                       8F1D C |
-*FALSE :                          0 - |  FILL :                        85C1 C |
-*FLOATMAX :   1.18973149535725E4932 - | *HAS64 :                          1 - |
- INI2 :                        81ED C |  INI3 :                        8226 C |
-*INTWIDTH :                      80 - | *LISTON :                         1 - |
+*CASESENSITIVE :                  0 - |  CHC1 :                        91DC C |
+ CHK :                         8034 C |  CHKF :                        8043 C |
+ CHKN :                        8056 C |  CMDB :                        8F04 C |
+ CMPL :                        8659 C | *CONBRK :                      9196 C |
+ CONCLR :                      91A8 C |  CONHC :                       91D0 C |
+ CONHEX2 :                     91C7 C |  CONIN :                       9161 C |
+ CONOUT :                      9121 C |  CONPAGE :                     9100 C |
+ CONPUTS :                     91BC C | *CONSTPI :     3.141592653589793239 - |
+ CPSX :                        91C6 C |  CR :                            0D - |
+ CRCB :                        8F16 C |  CRLF :                        8006 C |
+ C_ACMD41 :                    905E C |  C_CMD0 :                      904C C |
+ C_CMD55 :                     9058 C |  C_CMD58 :                     9064 C |
+ C_CMD8 :                      9052 C | *DATE :                  "12/29/26" - |
+ DONE :                        8010 C | *ESC :                           1B - |
+ FAILS :                       8F1D C | *FALSE :                          0 - |
+ FILL :                        85C3 C | *FLOATMAX :   1.18973149535725E4932 - |
+*HAS64 :                          1 - |  INI2 :                        81ED C |
+ INI3 :                        8226 C | *INTWIDTH :                      80 - |
+ K_CB1 :                       919F C |  K_EXITC :                     9100 C |
+ K_EXITR :                     9112 C |  K_GB :                        9179 C |
+ K_GD :                        9175 C |  K_GH :                        9167 C |
+ K_GJ :                        9185 C |  K_GL :                        918E C |
+ K_GM :                        9180 C |  K_GS :                        916F C |
+ K_GW :                        9161 C |  K_GX :                        9194 C |
+ K_PBIT :                      9133 C |  K_PJOIN :                     913D C |
+ K_PONE :                      913B C |  K_PQ1 :                       912A C |
+ K_PQ1X :                      912B C |  K_PQ2 :                       9141 C |
+ K_PQ2X :                      9142 C |  K_PQ3 :                       9158 C |
+ K_PQ3X :                      9159 C |  K_PT1 :                       912F C |
+ K_PT2 :                       9145 C |  K_PT3 :                       915C C |
+ LF :                            0A - | *LISTON :                         1 - |
 *MACEXP :                         7 - | *MOMCPU :                      1802 - |
 *MOMCPUNAME :                "1802" - | *NESTMAX :                      100 - |
- OCR :                         8F12 C |  P1C :                         84FF C |
- P1OK :                        84FD C |  PHEX2 :                         16 - |
-*PUTC :                          10 - |  PUTS :                          19 - |
+ OCR :                         8F12 C |  P1C :                         8501 C |
+ P1OK :                        84FF C |  PHEX2 :                       91C7 - |
+*PUTC :                        9121 - |  PUTS :                        91BC - |
+*R0 :                             0 - |  R1 :                             1 - |
  R1A :                         8F18 C |  R1B :                         8F19 C |
  R1C :                         8F1A C |  R1D :                         8F1B C |
- RCALL :                          4 - |  READ1 :                       830C C |
+*R7 :                             7 - | *R8 :                             8 - |
+ R9 :                             9 - | *RA :                            0A - |
+*RB :                            0B - |  RC :                            0C - |
+ RCALL :                          4 - | *RD :                            0D - |
+ RE :                            0E - |  READ1 :                       830C C |
 *RELAXED :                        0 - |  RESP8 :                       8F0E C |
-*RLNK :                           6 - |  RRET :                           5 - |
- RSP :                            2 - |  SDB1 :                        810A C |
+ RF :                            0F - |  RLNK :                           6 - |
+ RPC :                            3 - |  RRET :                           5 - |
+ RSP :                            2 - | *SCRTCALL :                    9101 C |
+*SCRTRET :                     9113 C |  SDB1 :                        810A C |
  SDB2 :                        8129 C |  SDB3 :                        812D C |
  SDBLD :                       818F C |  SDBYTE :                      8100 C |
  SDC1 :                        8163 C |  SDC2 :                        816F C |
  SDC3 :                        817F C |  SDCLK :                       8134 C |
  SDCMD :                       8160 C |  SDDESEL :                     8155 C |
  SDF1 :                        9007 C |  SDF256 :                      9000 C |
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 25 - 12/29/26 22:11:20
+
+
  SDINIT :                      81B5 C |  SDK1 :                        8143 C |
  SDN1 :                        8182 C |  SDR1 :                        8254 C |
  SDR2 :                        8274 C |  SDRE :                        828D C |
@@ -1187,26 +1473,29 @@
  SDW2 :                        82DA C |  SDW3 :                        82EC C |
  SDWE :                        82F1 C |  SDWRITE :                     8293 C |
  SETB :                        82F6 C |  SETBLK :                      82FA C |
- START :                       8329 C | *TIME :                  "17:22:46" - |
+ START :                       832B C |  STOP :                        802E C |
+ SY1 :                         91B0 C |  SY2 :                         91B1 C |
+ SYNC :                        91AD C | *TIME :                  "22:11:20" - |
  TRIES :                       8F1C C | *TRUE :                           1 - |
-*VERSION :                     142F - |  WIPE :                        861D C |
+*VERSION :                     142F - |  WIPE :                        861F C |
 
-     85 symbols
-     19 unused symbols
+    141 symbols
+     28 unused symbols
 
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 21 - 12/19/26 17:22:46
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 26 - 12/29/26 22:11:20
 
 
   Defined Macros:
   ---------------
 
 BITM                                  | CALL                                 
-CMDPTR                                | LDVAR                                
-RTN                                   | SAVR1                                
+CMDPTR                                | LDP                                  
+LDVAR                                 | RTN                                  
+SAVR1                                 |
 
-      6 macros
+      7 macros
 
- AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 22 - 12/19/26 17:22:46
+ AS V1.42 Beta [Bld 306] - Source File sdtest.asm - Page 27 - 12/29/26 22:11:20
 
 
   Code Pages:
@@ -1216,10 +1505,10 @@ STANDARD (0 changed characters)
 
 1 code page
 
-0.01 seconds assembly time
+0.00 seconds assembly time
 
-    631 lines source file
-   1026 lines incl. macro expansions
+    854 lines source file
+   1268 lines incl. macro expansions
       2 passes
       0 errors
       0 warnings

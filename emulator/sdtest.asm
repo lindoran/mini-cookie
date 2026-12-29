@@ -12,7 +12,7 @@
 ;  Runs from chip A (8000-FFFF).  The sector buffer (4000) is in the banked window.
 ;  Registers: R7 = command pointer, R8 = OUT table, R9.0 shift out, RA.0 shift in,
 ;  RB.0 bit count, RC counter, RD scratch (R1 / token), RF buffer pointer.
-;  The monitor services clobber R9 and RF.0, so nothing lives there across a print.
+;  The console routines clobber R9 and RF.0, so nothing lives there across a print.
 ; ============================================================================
         cpu     1802
 
@@ -337,7 +337,7 @@ READ1:  ldi     3
         glo     0Dh
         call    PHEX2
         call    CRLF
-        rtn
+        lbr     DONE
 
 START:  ldvar   FAILS
         ldi     0
@@ -522,7 +522,7 @@ CMPL:   glo     0Fh
         ldn     0Fh
         call    PHEX2
         call    CRLF
-        rtn
+        lbr     DONE
 
 ; ---- SDF256: read 256 data bytes to M(RF)++ with MOSI held high (the data phase of CMD17).
 ;  Per bit: OUT (SCK low), OUT (SCK high), SHL, then OR in MISO via BN1.  Table SDTBL = 05 07 x 8
@@ -583,4 +583,7 @@ R1C:    db      0
 R1D:    db      0
 TRIES:  db      0
 FAILS:  db      0
+
+        org     9100h
+        include "../basic/console.inc"
         end

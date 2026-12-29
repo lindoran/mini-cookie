@@ -1,8 +1,7 @@
-# mini-cookie file layer (ROM, `emulator/fs.inc`)
+# mini-cookie file layer (`emulator/fs.inc`)
 
-FAT16 on the SD card, read and write, built on the SD driver (`SDREAD` / `SDWRITE`). It lives in ROM at
-`1700-2816` behind a jump table at `1700`, so the code behind it can move without breaking programs.
-BASIC (`LOAD SAVE FILES KILL BLOAD BSAVE`) is the first user.
+FAT16 on the SD card, read and write, built on the SD driver (`SDREAD` / `SDWRITE`). It is part of the BASIC image; BASIC (`LOAD SAVE FILES KILL BLOAD BSAVE`)
+is the first user, and machine code reaches it through the entry table (`basic/entry.inc`).
 
 ## What it does
 - FAT16 volumes, superfloppy or MBR partition 1 (types 04, 06, 0E); 512 byte sectors; any power-of-two cluster size
@@ -17,20 +16,20 @@ BASIC (`LOAD SAVE FILES KILL BLOAD BSAVE`) is the first user.
 Not supported: subdirectories, creating long names, seek / append / read-write on one channel, FAT12/FAT32, time stamps (new
 files get 2000-01-01), opening the same file on both channels (read while writing it is unspecified).
 
-## Calls (SCRT `call`, vector table at 1700)
-| vector | name | in | out |
+## Calls (SCRT `call`, through BASIC's entry table)
+| address | name | in | out |
 |---|---|---|---|
-| 1700 | FSMOUNT | | D |
-| 1703 | FSOPEN | RF = 11 byte name, RA.0 = channel, RA.1 = 0 read / 1 write | D |
-| 1706 | FSGETC | RA.0 = channel | DF=0: D = byte. DF=1: D = error (08 = end of file) |
-| 1709 | FSPUTC | RA.0 = channel, D = byte | D |
-| 170C | FSREAD | RA.0 = channel, RF = dest, RC = count | RC = bytes read, RF advanced, D |
-| 170F | FSWRITE | RA.0 = channel, RF = source, RC = count | D |
-| 1712 | FSCLOSE | RA.0 = channel | D |
-| 1715 | FSDELETE | RF = 11 byte name | D |
-| 1718 | FSDIRFIRST | | D |
-| 171B | FSDIRNEXT | RF = 16 byte buffer: name(11), attribute, size (4, big endian) | D (08 = no more) |
-| 171E | FSNAME | RF = `"name.ext"` zero terminated | RF = FS_NB (11 byte name), D |
+| 8024 | FSMOUNT | | D |
+| 8027 | FSOPEN | RF = 11 byte name, RA.0 = channel, RA.1 = 0 read / 1 write | D |
+| 802A | FSGETC | RA.0 = channel | DF=0: D = byte. DF=1: D = error (08 = end of file) |
+| 802D | FSPUTC | RA.0 = channel, D = byte | D |
+| 8030 | FSREAD | RA.0 = channel, RF = dest, RC = count | RC = bytes read, RF advanced, D |
+| 8033 | FSWRITE | RA.0 = channel, RF = source, RC = count | D |
+| 8036 | FSCLOSE | RA.0 = channel | D |
+| 8039 | FSDELETE | RF = 11 byte name | D |
+| 803C | FSDIRFIRST | | D |
+| 803F | FSDIRNEXT | RF = 16 byte buffer: name(11), attribute, size (4, big endian) | D (08 = no more) |
+| 8042 | FSNAME | RF = `"name.ext"` zero terminated | RF = FS_NB (11 byte name), D |
 
 Every call mounts the card by itself the first time. All calls clobber R8-RD and RF (the SD driver does), keep R2, R4-R7, RE.0.
 Errors in D: 01 card/SD error (detail in `FS_ERR`), 02 not FAT16, 03 file not found, 04 bad channel, 05 channel already open,
@@ -39,13 +38,14 @@ Errors in D: 01 card/SD error (detail in `FS_ERR`), 02 not FAT16, 03 file not fo
 ## RAM (chip A, fixed)
 | range | use |
 |---|---|
-| B000-B1FF, B200-B3FF | channel 0 / channel 1 data buffers |
-| B400-B45F | state (volume layout, free-cluster hint, temporaries, name buffer at B437) |
-| B460-B49F | the two channel control blocks (32 bytes each) |
-| BB00-BCFF | SD driver's boot buffer, used here for FAT and directory sectors (one sector cached) |
+| F300-F4FF, F500-F6FF | channel 0 / channel 1 data buffers |
+| F700-F75F | state (volume layout, free-cluster hint, temporaries, name buffer at F737) |
+| F760-F79F | the two channel control blocks (32 bytes each) |
+| F800-F9FF | SD driver's boot buffer, used here for FAT and directory sectors (one sector cached) |
 
-RAM is random at power-up; the first call clears the state (two magic bytes at B45D).
-Cost: about 4.4K of ROM and 1.2K of RAM. The used ROM now ends at `2816`; `2817-37FF` (about 4K) is free.
+RAM is random at power-up; the first call clears the state (two magic bytes at F75D).
+Cost: about 4.4K of ROM and 1.2K of RAM. The used ROM now ends at `2816`; `2900-3150` now holds BASIC's number
+library (`emulator/numlib.inc`); `3151-37FF` (about 1.7K) is free.
 
 ## Tests
 `emulator/testfs.js` builds real FAT16 images with `mkfs.fat` / `mtools`, runs the ROM in the emulator, and checks the card

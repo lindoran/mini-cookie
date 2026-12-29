@@ -143,6 +143,8 @@ function MC(rom, out, opts) {
            : (a => a < 0x2000 ? rm[a] : (a >= 0x4000 && a < 0xC000) ? ram[a - 0x4000] : 0xFF);
   const wr = mini ? ((a, v) => { if (a >= 0x8000) ram[a - 0x8000] = v; else if (a >= 0x4000) ramB[bOff(a)] = v; })
            : ((a, v) => { if (a >= 0x4000 && a < 0xC000) ram[a - 0x4000] = v; });
+  // opts.watch(a, v, r2): optional observer of CPU writes (poke is not reported)
+  const cpuWr = opts.watch ? (a, v) => { opts.watch(a, v, c.r[2]); wr(a, v); } : wr;
   // OUT n (mini only): the GAL latches D2..D0 of the byte at M(R(X)); INP 5 / INP 7 do nothing (bus not driven)
   const outp = (p, v) => { if (p === 5) bank = v & 7; else if (p === 7) sd.out(v); };
   const imm = () => { const a = c.r[c.p]; c.r[c.p] = a + 1; return rd(a); };
@@ -186,23 +188,23 @@ function MC(rom, out, opts) {
       case 2: r[n]--; break;
       case 3: { const pc = c.p; if (cond(n)) r[pc] = (r[pc] & 0xFF00) | rd(r[pc]); else r[pc]++; break; }
       case 4: { const a = r[n]++; c.d = rd(a); break; }
-      case 5: wr(r[n], c.d); break;
+      case 5: cpuWr(r[n], c.d); break;
       case 6:
         if (n === 0) r[c.x]++;
         else if (n < 8) { const a = r[c.x]++; m = rd(a); if (mini) outp(n, m); /* rom8k: OUT ignored */ }
-        else { m = 0xFF; wr(r[c.x], m);   /* INP: no device drives the bus */ c.d = m; }
+        else { m = 0xFF; cpuWr(r[c.x], m);   /* INP: no device drives the bus */ c.d = m; }
         break;
       case 7:
         switch (n) {
           case 0: case 1: { m = rd(r[c.x]++ ); c.x = m >> 4; c.p = m & 15; c.ie = n === 0 ? 1 : 0; break; }
           case 2: { const a = r[c.x]++; c.d = rd(a); break; }
-          case 3: { const a = r[c.x]--; wr(a, c.d); break; }
+          case 3: { const a = r[c.x]--; cpuWr(a, c.d); break; }
           case 4: add(rd(r[c.x]), c.d, c.df); break;
           case 5: add(rd(r[c.x]), nt(c.d), c.df); break;
           case 6: b = c.d & 1; c.d = (c.d >> 1 | c.df << 7) & 255; c.df = b; break;
           case 7: add(c.d, nt(rd(r[c.x])), c.df); break;
-          case 8: wr(r[c.x], c.t); break;
-          case 9: c.t = (c.x << 4 | c.p) & 255; wr(r[2], c.t); c.x = c.p; r[2]--; break;
+          case 8: cpuWr(r[c.x], c.t); break;
+          case 9: c.t = (c.x << 4 | c.p) & 255; cpuWr(r[2], c.t); c.x = c.p; r[2]--; break;
           case 0xA: c.q = 0; break;
           case 0xB: c.q = 1; break;
           case 0xC: m = imm(); add(m, c.d, c.df); break;
@@ -279,6 +281,8 @@ function MC(rom, out, opts) {
     c, ram, ramB, sd, act, ramBase, ramEnd, romTop: mini ? ROMTOP : 0x2000,
     poke(a, v) { if (a < ramBase || a > ramEnd) return false; if (mini) wr(a, v); else ram[a - ramBase] = v; return true; },
     get bank() { return bank; },
+    // tests: overwrite the whole ROM window with IDL (00), so that anything still running in ROM stops dead
+    eraseRom() { rm.fill(0, 0, ROMTOP); },
     peekB(page, off) { return ramB[((page & bankMask) << 14) | (off & 0x3FFF)]; },   // chip B page, whatever is mapped now
     peek(a) { return rd(a & 0xFFFF); },
     run(n) { const end = c.cycles + n; while (c.cycles < end) { toCard(); if (c.ef[2] !== pe) { pe = c.ef[2]; act.rx++; } step(); fromCard(); } },

@@ -1,0 +1,2641 @@
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 1 - 12/29/26 22:10:49
+
+
+       1/   0 :                         ;============================================================================
+       2/   0 :                         ;  bootrom.asm - the mini-cookie boot ROM.  Loads BASIC.BIN from a FAT16 SD
+       3/   0 :                         ;  card to 8000h and runs it.  If that fails it says why, and then either
+       4/   0 :                         ;  ENTER tries again or an Intel HEX file (basic.hex) sent over the serial
+       5/   0 :                         ;  line is loaded and run.
+       6/   0 :                         ;
+       7/   0 :                         ;    asl -L -cpu 1802 bootrom.asm
+       8/   0 :                         ;    p2bin bootrom.p bootrom.bin -r '$0000-$37FF' -l 0xFF
+       9/   0 :                         ;
+      10/   0 :                         ;  Clock 4 MHz.  Serial: Q = TXD, /EF3 = RXD.  Press ENTER after reset (the
+      11/   0 :                         ;  bit time is measured from it, about 600 to 9600 baud).  Send HEX with a
+      12/   0 :                         ;  line delay of 20 ms or more.
+      13/   0 :                         ;
+      14/   0 :                         ;  BASIC is entered with P = 3 and RE.0 = the bit time.  It needs nothing else.
+      15/   0 :                         ;  The ROM's stack is at STKTOP, its HEX line buffer is BASIC's IBUF, and the
+      16/   0 :                         ;  SD workspace is BASIC's own, all above the loaded image.
+      17/   0 :                         ;============================================================================
+      18/   0 : =1H                     INIMAGE equ     1               ; we are the includer of the library sources
+      19/   0 :                                 include "../basic/defs.inc"
+(1)    1/   0 :                         ; defs.inc - registers and SCRT macros shared by the BASIC sources
+(1)    2/   0 :                                 cpu     1802
+(1)    3/   0 : =0H                     r0      equ     0
+(1)    4/   0 : =1H                     r1      equ     1
+(1)    5/   0 : =2H                     rsp     equ     2
+(1)    6/   0 : =3H                     rpc     equ     3
+(1)    7/   0 : =4H                     rcall   equ     4
+(1)    8/   0 : =5H                     rret    equ     5
+(1)    9/   0 : =6H                     rlnk    equ     6
+(1)   10/   0 : =7H                     r7      equ     7
+(1)   11/   0 : =8H                     r8      equ     8
+(1)   12/   0 : =9H                     r9      equ     9
+(1)   13/   0 : =0AH                    ra      equ     0Ah
+(1)   14/   0 : =0BH                    rb      equ     0Bh
+(1)   15/   0 : =0CH                    rc      equ     0Ch
+(1)   16/   0 : =0DH                    rd      equ     0Dh
+(1)   17/   0 : =0EH                    re      equ     0Eh
+(1)   18/   0 : =0FH                    rf      equ     0Fh
+(1)   19/   0 : =0DH                    CR      equ     0Dh
+(1)   20/   0 : =0AH                    LF      equ     0Ah
+(1)   21/   0 : =1BH                    ESC     equ     1Bh
+(1)   22/   0 :                         
+(1)   23/   0 :                         call    macro   target
+(1)   24/   0 :                                 sep     rcall
+(1)   25/   0 :                                 db      (target>>8)&0FFh, target&0FFh
+(1)   26/   0 :                                 endm
+(1)   27/   0 :                         rtn     macro
+(1)   28/   0 :                                 sep     rret
+(1)   29/   0 :                                 endm
+(1)   30/   0 :                         
+(1)   31/   0 :                         ldp     macro   reg,addr
+(1)   32/   0 :                                 ldi     (addr)>>8
+(1)   33/   0 :                                 phi     reg
+(1)   34/   0 :                                 ldi     (addr)&0FFh
+(1)   35/   0 :                                 plo     reg
+(1)   36/   0 :                                 endm
+(1)   37/   0 :                         
+      20/   0 :                                 include "../memlayout.inc"
+(1)    1/   0 :                         ; ============================================================================
+(1)    2/   0 :                         ;  memlayout.inc - every RAM address used by the ROM (emulator/bootrom.asm and
+(1)    3/   0 :                         ;  includes) and by BASIC (basic/). Change addresses here and nowhere else.
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(memlayout.inc) - Page 2 - 12/29/26 22:10:49
+
+
+(1)    4/   0 :                         ;  Not here: ROM entry points, field offsets and
+(1)    5/   0 :                         ;  sizes, and the stand-alone test programs.
+(1)    6/   0 :                         ;  The two programs share this file, so its names are visible to both (asl
+(1)    7/   0 :                         ;  ignores case).
+(1)    8/   0 :                         ; ============================================================================
+(1)    9/   0 :                         
+(1)   10/   0 :                         ; Layout: 0000-37FF ROM, 3800-3FFF display (later), 4000-7FFF program, arrays and
+(1)   11/   0 :                         ; numeric variables (chip B, bank 0), 8000- BASIC image, then the string heap (from
+(1)   12/   0 :                         ; the first page after the image, set in basic.asm) up to STRTOP, then workspace.
+(1)   13/   0 :                         
+(1)   14/   0 :                         ; ---- program window, 4000-7FFF ----------------------------------------------
+(1)   15/   0 : =4000H                  PROG    equ     4000h           ; program text, grows up
+(1)   16/   0 : =7A00H                  ARYTOP  equ     7A00h           ; arrays grow down from here towards the program
+(1)   17/   0 : =7A00H                  VARS    equ     7A00h           ; 286 numeric variables, 5 bytes each
+(1)   18/   0 :                         
+(1)   19/   0 :                         ; ---- BASIC image -------------------------------------------------------------
+(1)   20/   0 : =8000H                  BASORG  equ     8000h           ; image; FBOOT loads here
+(1)   21/   0 : =0EB00H                 STRTOP  equ     0EB00h          ; string heap ends here (= SVARS, workspace begins)
+(1)   22/   0 :                         
+(1)   23/   0 :                         ; ---- BASIC stacks ------------------------------------------------------------
+(1)   24/   0 : =0FB00H                 CSTK    equ     0FB00h          ; control stack, FB00-FCFF
+(1)   25/   0 : =0FD00H                 ESTK    equ     0FD00h          ; expression stack, FD00-FDFF
+(1)   26/   0 : =0FFFFH                 STKTOP  equ     0FFFFh          ; BASIC CPU stack top, grows down to FE00
+(1)   27/   0 :                         
+(1)   28/   0 :                         ; ---- ROM file layer (fs.inc), F300-F7FF -------------------------------------
+(1)   29/   0 : =0F300H                 FSBUF0  equ     0F300h
+(1)   30/   0 : =0F500H                 FSBUF1  equ     0F500h
+(1)   31/   0 : =0F700H                 FSW     equ     0F700h
+(1)   32/   0 : =0F700H                 FS_PART equ     FSW+00h         ; 4 volume start (block number)
+(1)   33/   0 : =0F704H                 FS_FAT  equ     FSW+04h         ; 4 first FAT
+(1)   34/   0 : =0F708H                 FS_ROOT equ     FSW+08h         ; 4 root directory
+(1)   35/   0 : =0F70CH                 FS_DATA equ     FSW+0Ch         ; 4 cluster 2
+(1)   36/   0 : =0F710H                 FS_SPC  equ     FSW+10h         ; sectors per cluster
+(1)   37/   0 : =0F711H                 FS_SHIFT equ    FSW+11h         ; log2 of it
+(1)   38/   0 : =0F712H                 FS_NFAT equ     FSW+12h
+(1)   39/   0 : =0F713H                 FS_FSZ  equ     FSW+13h         ; 2 sectors per FAT
+(1)   40/   0 : =0F715H                 FS_RENT equ     FSW+15h         ; 2 root directory entries
+(1)   41/   0 : =0F717H                 FS_MAXC equ     FSW+17h         ; 2 highest valid cluster
+(1)   42/   0 : =0F719H                 FS_MNT  equ     FSW+19h
+(1)   43/   0 : =0F71AH                 FS_ERR  equ     FSW+1Ah         ; last SD error
+(1)   44/   0 : =0F71BH                 FS_MBV  equ     FSW+1Bh         ; SDBUF holds the sector in FS_MBL
+(1)   45/   0 : =0F71CH                 FS_MBL  equ     FSW+1Ch         ; 4
+(1)   46/   0 : =0F720H                 FS_HINT equ     FSW+20h         ; 2 where the free cluster search starts
+(1)   47/   0 : =0F722H                 FS_DIX  equ     FSW+22h         ; 2 directory listing position
+(1)   48/   0 : =0F724H                 FS_FREEI equ    FSW+24h         ; 2 free directory slot found by LOOKUP
+(1)   49/   0 : =0F726H                 FS_NAMEP equ    FSW+26h         ; 2
+(1)   50/   0 : =0F728H                 FS_CH   equ     FSW+28h
+(1)   51/   0 : =0F729H                 FS_FCBP equ     FSW+29h         ; 2
+(1)   52/   0 : =0F72BH                 FS_T4A  equ     FSW+2Bh         ; 4
+(1)   53/   0 : =0F72FH                 FS_T4B  equ     FSW+2Fh         ; 4
+(1)   54/   0 : =0F733H                 FS_TC   equ     FSW+33h         ; 2
+(1)   55/   0 : =0F735H                 FS_TD   equ     FSW+35h         ; 2
+(1)   56/   0 : =0F737H                 FS_NB   equ     FSW+37h         ; 12 name buffer (BASIC writes it too)
+(1)   57/   0 : =0F743H                 FS_MODE equ     FSW+43h
+(1)   58/   0 : =0F744H                 FS_CUR  equ     FSW+44h         ; 2 directory index in LOOKUP
+(1)   59/   0 : =0F746H                 FS_AC   equ     FSW+46h         ; 2 ALLOC cursor
+(1)   60/   0 : =0F748H                 FS_AL   equ     FSW+48h         ; 2 ALLOC limit
+(1)   61/   0 : =0F74AH                 FS_PH   equ     FSW+4Ah
+(1)   62/   0 : =0F74BH                 FS_DC   equ     FSW+4Bh         ; 2 chain walk
+(1)   63/   0 : =0F74DH                 FS_DN   equ     FSW+4Dh         ; 2
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(memlayout.inc) - Page 3 - 12/29/26 22:10:49
+
+
+(1)   64/   0 : =0F74FH                 FS_TA   equ     FSW+4Fh         ; 2
+(1)   65/   0 : =0F751H                 FS_NC   equ     FSW+51h         ; 2
+(1)   66/   0 : =0F753H                 FS_SIC  equ     FSW+53h
+(1)   67/   0 : =0F754H                 FS_BYTE equ     FSW+54h
+(1)   68/   0 : =0F755H                 FS_RP   equ     FSW+55h         ; 2
+(1)   69/   0 : =0F757H                 FS_RC   equ     FSW+57h         ; 2
+(1)   70/   0 : =0F759H                 FS_RN   equ     FSW+59h         ; 2
+(1)   71/   0 : =0F75BH                 FS_DP   equ     FSW+5Bh         ; 2 directory listing: caller's buffer
+(1)   72/   0 : =0F75DH                 FS_MAG  equ     FSW+5Dh         ; 2 A5 5A once the state has been initialised
+(1)   73/   0 : =0F760H                 FS_FCB0 equ     FSW+60h         ; 32 bytes per channel
+(1)   74/   0 :                         
+(1)   75/   0 :                         ; ---- number conversion (numlib.inc), F000-F03F ------------------------------
+(1)   76/   0 : =0F000H                 BV      equ     0F000h
+(1)   77/   0 : =0F000H                 ACC     equ     BV+00h          ; 5  accumulator for ATOF
+(1)   78/   0 : =0F005H                 N32     equ     BV+05h          ; 4  big endian 32 bit work value
+(1)   79/   0 : =0F009H                 DIGS    equ     BV+09h          ; 10 decimal digits, most significant first
+(1)   80/   0 : =0F013H                 KEXP    equ     BV+13h          ; decimal exponent bookkeeping (signed byte)
+(1)   81/   0 : =0F014H                 SGNF    equ     BV+14h          ; sign flag (00 / 80)
+(1)   82/   0 : =0F015H                 NDIG    equ     BV+15h          ; number of significant digits
+(1)   83/   0 : =0F016H                 IDX     equ     BV+16h          ; loop index
+(1)   84/   0 : =0F017H                 EXPV    equ     BV+17h          ; E exponent (signed byte)
+(1)   85/   0 : =0F018H                 NETV    equ     BV+18h          ; net power of ten (signed byte)
+(1)   86/   0 : =0F019H                 DGT     equ     BV+19h          ; digit being accumulated
+(1)   87/   0 : =0F01AH                 FLG     equ     BV+1Ah          ; scratch flags
+(1)   88/   0 : =0F01BH                 SAVTP   equ     BV+1Bh          ; 2  saved text pointer
+(1)   89/   0 : =0F020H                 OBUF    equ     BV+20h          ; 24 number text under construction
+(1)   90/   0 : =0F038H                 TMPF    equ     BV+38h          ; 5  scratch FP value
+(1)   91/   0 : =0F03DH                 NUMOUT  equ     BV+3Dh          ; 3  LBR to the caller's character output
+(1)   92/   0 :                         
+(1)   93/   0 :                         ; ---- BASIC state and buffers, F040-F22F -------------------------------------
+(1)   94/   0 : =0F040H                 BS      equ     0F040h
+(1)   95/   0 : =0F040H                 PEND    equ     BS+00h          ; 2 address of the end marker record (FF FF)
+(1)   96/   0 : =0F042H                 CURL    equ     BS+02h          ; 2 current line record (0 = immediate mode)
+(1)   97/   0 : =0F044H                 CSP     equ     BS+04h          ; 2 control stack pointer
+(1)   98/   0 : =0F046H                 ESPV    equ     BS+06h          ; 2 expression stack pointer
+(1)   99/   0 : =0F048H                 LINENO  equ     BS+08h          ; 2
+(1)  100/   0 : =0F04BH                 VADR    equ     BS+0Bh          ; 2 address of the variable being assigned / FOR variable
+(1)  101/   0 : =0F04DH                 TMPW    equ     BS+0Dh          ; 2
+(1)  102/   0 : =0F04FH                 COL     equ     BS+0Fh
+(1)  103/   0 : =0F050H                 EPTR    equ     BS+10h          ; 2 control stack entry in use
+(1)  104/   0 : =0F052H                 PFLAG   equ     BS+12h
+(1)  105/   0 : =0F053H                 LIMF    equ     BS+13h          ; 5 FOR limit   (LIMF and STEPF must stay adjacent)
+(1)  106/   0 : =0F058H                 STEPF   equ     BS+18h          ; 5 FOR step
+(1)  107/   0 : =0F05EH                 SAVR7   equ     BS+1Eh          ; 2
+(1)  108/   0 : =0F060H                 VADR2   equ     BS+20h          ; 2
+(1)  109/   0 : =0F062H                 LSTLO   equ     BS+22h          ; 2 LIST range
+(1)  110/   0 : =0F064H                 LSTHI   equ     BS+24h          ; 2
+(1)  111/   0 : =0F066H                 NEGF    equ     BS+26h
+(1)  112/   0 : =0F068H                 LNLEN   equ     BS+28h
+(1)  113/   0 : =0F06AH                 LENV    equ     BS+2Ah
+(1)  114/   0 : =0F06BH                 RELM    equ     BS+2Bh
+(1)  115/   0 : =0F06CH                 POWN    equ     BS+2Ch
+(1)  116/   0 : =0F06DH                 TOKV    equ     BS+2Dh
+(1)  117/   0 : =0F06EH                 OUTMODE equ     BS+2Eh          ; 0 = serial, 1 = file channel 1 (SAVE)
+(1)  118/   0 : =0F06FH                 FERRV   equ     BS+2Fh          ; first file error while saving
+(1)  119/   0 : =0F070H                 TRAMP   equ     BS+30h          ; 3 bytes of RAM code: LBR target
+(1)  120/   0 : =0F100H                 IBUF    equ     0F100h
+(1)  121/   0 : =0F180H                 TBUF    equ     0F180h
+(1)  122/   0 : =0F200H                 DBUF    equ     0F200h          ; directory entry / file name scratch
+(1)  123/   0 : =0F220H                 FNB     equ     0F220h          ; 16 byte file name text
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(memlayout.inc) - Page 4 - 12/29/26 22:10:49
+
+
+(1)  124/   0 :                         
+(1)  125/   0 :                         ; ---- machine code ------------------------------------------------------------
+(1)  126/   0 :                         ; Not used by the ROM or BASIC: room for small BLOADed routines.
+(1)  127/   0 : =0F230H                 USERML  equ     0F230h          ; 208 bytes, F230-F2FF
+(1)  128/   0 : =0F300H                 USEREND equ     0F300h
+(1)  129/   0 :                         
+(1)  130/   0 :                         ; ---- SD -----------------------------------------------------------------------
+(1)  131/   0 : =0FA00H                 SDW     equ     0FA00h          ; SD workspace (page aligned)
+(1)  132/   0 : =0F800H                 SDBUF   equ     SDW-200h        ; boot scratch sector
+(1)  133/   0 : =0FA00H                 SDLBA   equ     SDW+00h         ; 4 bytes, big endian
+(1)  134/   0 : =0FA04H                 SDTYPE  equ     SDW+04h         ; 0 = not initialised, 1 = SDSC, 2 = SDHC
+(1)  135/   0 : =0FA05H                 SDARG   equ     SDW+05h         ; 4 bytes, command argument
+(1)  136/   0 : =0FA09H                 SDOCR   equ     SDW+09h         ; 4 bytes, OCR / CMD8 echo
+(1)  137/   0 : =0FA0DH                 SDR1    equ     SDW+0Dh         ; last R1
+(1)  138/   0 : =0FA0EH                 SDHCS   equ     SDW+0Eh         ; 1 = v2 card (ask for high capacity)
+(1)  139/   0 : =0FA0FH                 SDCNT   equ     SDW+0Fh         ; boot: sectors left
+(1)  140/   0 :                         
+(1)  141/   0 :                         ; ---- FBOOT (fat16.inc) ------------------------------------------------------
+(1)  142/   0 : =8000H                  FLOAD   equ     BASORG          ; where FBOOT loads the file
+(1)  143/   0 : =6AH                    FMAX    equ     ((STRTOP-FLOAD)>>8)&0FEh ; size limit, in pages (even: whole sectors)
+(1)  144/   0 : =0FA20H                 FW      equ     0FA20h          ; workspace, above the SD driver's FA00-FA0F
+(1)  145/   0 : =0FA20H                 FPART   equ     FW+0            ; 4 byte block numbers, big endian
+(1)  146/   0 : =0FA24H                 FFAT    equ     FW+4
+(1)  147/   0 : =0FA28H                 FDATA   equ     FW+8
+(1)  148/   0 : =0FA2CH                 FROOT   equ     FW+12
+(1)  149/   0 : =0FA30H                 FSPC    equ     FW+16           ; sectors per cluster
+(1)  150/   0 : =0FA31H                 FCLU    equ     FW+17           ; 2 bytes, big endian
+(1)  151/   0 : =0FA33H                 FSEC    equ     FW+19           ; sectors still to load
+(1)  152/   0 : =0FA34H                 FDST    equ     FW+20           ; 2 bytes
+(1)  153/   0 : =0FA36H                 FCNT    equ     FW+22           ; root sectors left / sectors left in cluster
+(1)  154/   0 : =0FA38H                 SDLBAW  equ     FW+24           ; block number being built
+(1)  155/   0 :                         
+(1)  156/   0 :                         ; ---- floating point work area (fpmath.inc) ----------------------------------
+(1)  157/   0 : =0FA40H                 MW      equ     0FA40h
+(1)  158/   0 : =0FA40H                 FP1     equ     MW+0
+(1)  159/   0 : =0FA48H                 FP2     equ     MW+8
+(1)  160/   0 : =0FA50H                 XS      equ     MW+16           ; unpacked: sign, exp, 4 mantissa, guard
+(1)  161/   0 : =0FA51H                 XE      equ     MW+17
+(1)  162/   0 : =0FA52H                 XM      equ     MW+18
+(1)  163/   0 : =0FA56H                 XG      equ     MW+22
+(1)  164/   0 : =0FA58H                 YS      equ     MW+24
+(1)  165/   0 : =0FA59H                 YE      equ     MW+25
+(1)  166/   0 : =0FA5AH                 YM      equ     MW+26
+(1)  167/   0 : =0FA60H                 MM      equ     MW+32           ; 5 bytes: multiplicand / remainder
+(1)  168/   0 :                         
+(1)  169/   0 :                         ; ---- string descriptors and state, EB00-EFFF -------------------------------------
+(1)  170/   0 : =0EB00H                 SVARS   equ     0EB00h          ; 286 descriptors [len][addr hi][addr lo]
+(1)  171/   0 : =0EE60H                 TSTK    equ     0EE60h          ; 32 temporary descriptors (must follow SVARS)
+(1)  172/   0 : =0EEC0H                 TSTKEND equ     0EEC0h
+(1)  173/   0 : =0EEC0H                 SLEN    equ     0EEC0h          ; STR$ length
+(1)  174/   0 : =0EEC1H                 VTYPE   equ     0EEC1h          ; type of the last value: 0 number, 1 string
+(1)  175/   0 : =0EEC2H                 LTYPE   equ     0EEC2h          ; type of the LET / INPUT target
+(1)  176/   0 : =0EEC4H                 FRE     equ     0EEC4h          ; 2 first free heap byte
+(1)  177/   0 : =0EEC6H                 TSP     equ     0EEC6h          ; 2 temporary stack pointer
+(1)  178/   0 : =0EEC8H                 SSTART  equ     0EEC8h
+(1)  179/   0 : =0EEC9H                 SCNT    equ     0EEC9h
+(1)  180/   0 : =0EECAH                 ARYBOT  equ     0EECAh          ; 2 lowest array block (arrays grow down from HEAPTOP)
+(1)  181/   0 : =0EECCH                 PKADR   equ     0EECCh          ; 2 POKE / BLOAD / BSAVE address
+(1)  182/   0 : =0EECEH                 AID     equ     0EECEh          ; 2 array name = address of the scalar of that name
+(1)  183/   0 : =0EED0H                 SBUF    equ     0EED0h          ; STR$ / CHR$ scratch
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(memlayout.inc) - Page 5 - 12/29/26 22:10:49
+
+
+(1)  184/   0 : =0EEE0H                 SIZB    equ     0EEE0h          ; 8 dimension sizes while creating
+(1)  185/   0 : =0EEE8H                 DREC    equ     0EEE8h          ; 2 READ: record being read
+(1)  186/   0 : =0EEEAH                 DPTR    equ     0EEEAh          ; 2 next byte to look at, 0 = start of record
+(1)  187/   0 : =0EEECH                 DMODE   equ     0EEECh          ; 1 = just after an item, inside a DATA list
+(1)  188/   0 : =0EEF0H                 ATYPE   equ     0EEF0h
+(1)  189/   0 : =0EEF1H                 ANDIM   equ     0EEF1h
+(1)  190/   0 : =0EEF2H                 IDXBUF  equ     0EEF2h          ; 8 subscripts
+(1)  191/   0 : =0EEFAH                 ATOT    equ     0EEFAh          ; 2 size of the new block
+(1)  192/   0 : =0EEFCH                 AUTOF   equ     0EEFCh          ; 1 = undimensioned use: every size is 11
+(1)  193/   0 : =0EF00H                 VBUF    equ     0EF00h          ; VAL: zero terminated copy (256)
+(1)  194/   0 :                         
+(1)  195/   0 :                         ; ---- the code compares only high bytes of these: they must stay page aligned
+(1)  196/   0 : =>FALSE                         if ((PROG|ARYTOP|BASORG|STRTOP|CSTK|ESTK|SVARS)&0FFh)<>0
+(1)  197/   0 :                                 error "memlayout.inc: page alignment"
+(1)  198/   0 : [196]                           endif
+(1)  199/   0 :                         
+      21/   0 :                         
+      22/   0 : =0F100H                 HBUF    equ     IBUF            ; HEX line buffer (page aligned)
+      23/   0 : =5EH                    BUFMAX  equ     94
+      24/   0 : =3H                     CTRLC   equ     03h
+      25/   0 :                         
+      26/   0 :                         ; register names
+      27/   0 : =0EH                    rBAUD   equ     14
+      28/   0 : =9H                     rSER    equ     9
+      29/   0 : =0BH                    rLP     equ     11
+      30/   0 : =7H                     rPTR    equ     7
+      31/   0 : =8H                     rEND    equ     8
+      32/   0 : =0AH                    rCNT    equ     10
+      33/   0 : =0DH                    rTMP    equ     13
+      34/   0 : =0FH                    rACC    equ     15
+      35/   0 :                         
+      36/   0 :                                 org     0000h
+      37/   0 : 71                              dis                     ; interrupts off, X = P = 0
+      38/   1 : 00                              db      00h
+      39/   2 : C0 02 00                        lbr     INIT
+      40/   5 :                         
+      41/   5 :                                 include "../basic/console.inc"  ; SCRT, CONOUT, SYNC, CONPUTS, CONHEX2
+(1)    1/   5 :                         ; ============================================================================
+(1)    2/   5 :                         ;  console.inc - SCRT and the console.  All console I/O in BASIC goes through:
+(1)    3/   5 :                         ;     CONOUT   D = character to send                  (clobbers R9)
+(1)    4/   5 :                         ;     CONIN    returns D = character, waits           (clobbers R9)
+(1)    5/   5 :                         ;     CONBRK   D <> 0: a key arrived while sending since the last CONCLR /
+(1)    6/   5 :                         ;              CONBRK; the key is consumed            (clobbers RC, R1)
+(1)    7/   5 :                         ;     CONCLR   forget any such key                    (clobbers R1)
+(1)    8/   5 :                         ;  A display and keyboard driver replaces this file.
+(1)    9/   5 :                         ;
+(1)   10/   5 :                         ;  Bit-banged serial, Q = TXD, /EF3 = RXD.  RE.0 = bit-time constant N, measured
+(1)   11/   5 :                         ;  by the ROM before BASIC starts.  R1 counts RX activity seen while sending.
+(1)   12/   5 :                         ;  CONOUT and CONIN are cycle counted: do not
+(1)   13/   5 :                         ;  change them without recounting.  This block is one page (short branches).
+(1)   14/   5 :                         ; ============================================================================
+(1)   15/   5 :                                 align   256
+(1)   16/ 100 :                         CONPAGE:
+(1)   17/ 100 :                         
+(1)   18/ 100 :                         ; ---- SCRT ------------------------------------------------------------------
+(1)   19/ 100 : D3                      K_EXITC:  sep     rpc
+(1)   20/ 101 :                         SCRTCALL:
+(1)   21/ 101 : BE                              phi     re              ; save D
+(1)   22/ 102 : E2                              sex     rsp
+(1)   23/ 103 : 86                              glo     rlnk
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(console.inc) - Page 6 - 12/29/26 22:10:49
+
+
+(1)   24/ 104 : 73                              stxd
+(1)   25/ 105 : 96                              ghi     rlnk
+(1)   26/ 106 : 73                              stxd                    ; push old link
+(1)   27/ 107 : 93                              ghi     rpc
+(1)   28/ 108 : B6                              phi     rlnk
+(1)   29/ 109 : 83                              glo     rpc
+(1)   30/ 10A : A6                              plo     rlnk
+(1)   31/ 10B : 46                              lda     rlnk
+(1)   32/ 10C : B3                              phi     rpc
+(1)   33/ 10D : 46                              lda     rlnk
+(1)   34/ 10E : A3                              plo     rpc
+(1)   35/ 10F : 9E                              ghi     re
+(1)   36/ 110 : 30 00                           br      K_EXITC
+(1)   37/ 112 :                         
+(1)   38/ 112 : D3                      K_EXITR:  sep     rpc
+(1)   39/ 113 :                         SCRTRET:
+(1)   40/ 113 : BE                              phi     re
+(1)   41/ 114 : E2                              sex     rsp
+(1)   42/ 115 : 96                              ghi     rlnk
+(1)   43/ 116 : B3                              phi     rpc
+(1)   44/ 117 : 86                              glo     rlnk
+(1)   45/ 118 : A3                              plo     rpc
+(1)   46/ 119 : 12                              inc     rsp
+(1)   47/ 11A : 72                              ldxa
+(1)   48/ 11B : B6                              phi     rlnk
+(1)   49/ 11C : F0                              ldx
+(1)   50/ 11D : A6                              plo     rlnk
+(1)   51/ 11E : 9E                              ghi     re
+(1)   52/ 11F : 30 12                           br      K_EXITR
+(1)   53/ 121 :                         
+(1)   54/ 121 :                         ; ---- CONOUT ----------------------------------------------------------------
+(1)   55/ 121 : A9                      CONOUT: plo     r9
+(1)   56/ 122 : F8 08                           ldi     8
+(1)   57/ 124 : B9                              phi     r9
+(1)   58/ 125 : 7A                              req                     ; start bit
+(1)   59/ 126 : 36 2A                           b3      K_PQ1             ; RX poll
+(1)   60/ 128 : 30 2B                           br      K_PQ1X
+(1)   61/ 12A : 11                      K_PQ1:    inc     r1
+(1)   62/ 12B : E2                      K_PQ1X:   sex     rsp
+(1)   63/ 12C : 8E                              glo     re
+(1)   64/ 12D : FF 05                           smi     5
+(1)   65/ 12F : FF 01                   K_PT1:    smi     1
+(1)   66/ 131 : 3A 2F                           bnz     K_PT1
+(1)   67/ 133 : 89                      K_PBIT:   glo     r9
+(1)   68/ 134 : F6                              shr
+(1)   69/ 135 : A9                              plo     r9
+(1)   70/ 136 : 33 3B                           bdf     K_PONE
+(1)   71/ 138 : 7A                              req
+(1)   72/ 139 : 30 3D                           br      K_PJOIN
+(1)   73/ 13B : 7B                      K_PONE:   seq
+(1)   74/ 13C : E2                              sex     rsp
+(1)   75/ 13D : 36 41                   K_PJOIN:  b3      K_PQ2
+(1)   76/ 13F : 30 42                           br      K_PQ2X
+(1)   77/ 141 : 11                      K_PQ2:    inc     r1
+(1)   78/ 142 : 8E                      K_PQ2X:   glo     re
+(1)   79/ 143 : FF 07                           smi     7
+(1)   80/ 145 : FF 01                   K_PT2:    smi     1
+(1)   81/ 147 : 3A 45                           bnz     K_PT2
+(1)   82/ 149 : 99                              ghi     r9
+(1)   83/ 14A : FF 01                           smi     1
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(console.inc) - Page 7 - 12/29/26 22:10:49
+
+
+(1)   84/ 14C : B9                              phi     r9
+(1)   85/ 14D : 3A 33                           bnz     K_PBIT
+(1)   86/ 14F : E2                              sex     rsp
+(1)   87/ 150 : E2                              sex     rsp
+(1)   88/ 151 : E2                              sex     rsp
+(1)   89/ 152 : E2                              sex     rsp
+(1)   90/ 153 : 7B                              seq                     ; stop bit
+(1)   91/ 154 : 36 58                           b3      K_PQ3
+(1)   92/ 156 : 30 59                           br      K_PQ3X
+(1)   93/ 158 : 11                      K_PQ3:    inc     r1
+(1)   94/ 159 : 8E                      K_PQ3X:   glo     re
+(1)   95/ 15A : FF 05                           smi     5
+(1)   96/ 15C : FF 01                   K_PT3:    smi     1
+(1)   97/ 15E : 3A 5C                           bnz     K_PT3
+(1)   98/ 160 : (MACRO)[0]                      rtn
+(1)   98/ 160 : D5                              sep     rret
+(1)   99/ 161 :                         
+(1)  100/ 161 :                         ; ---- CONIN -----------------------------------------------------------------
+(1)  101/ 161 :                         CONIN:
+(1)  102/ 161 : 3E 61                   K_GW:     bn3     K_GW              ; wait for the start bit
+(1)  103/ 163 : 8E                              glo     re
+(1)  104/ 164 : F6                              shr
+(1)  105/ 165 : FF 01                           smi     1
+(1)  106/ 167 : FF 01                   K_GH:     smi     1
+(1)  107/ 169 : 3A 67                           bnz     K_GH
+(1)  108/ 16B : 36 6F                           b3      K_GS
+(1)  109/ 16D : 30 61                           br      K_GW
+(1)  110/ 16F : F8 08                   K_GS:     ldi     8
+(1)  111/ 171 : B9                              phi     r9
+(1)  112/ 172 : 8E                              glo     re
+(1)  113/ 173 : FF 02                           smi     2
+(1)  114/ 175 : FF 01                   K_GD:     smi     1
+(1)  115/ 177 : 3A 75                           bnz     K_GD
+(1)  116/ 179 : 3E 80                   K_GB:     bn3     K_GM
+(1)  117/ 17B : 89                              glo     r9
+(1)  118/ 17C : F6                              shr
+(1)  119/ 17D : A9                              plo     r9
+(1)  120/ 17E : 30 85                           br      K_GJ
+(1)  121/ 180 : 89                      K_GM:     glo     r9
+(1)  122/ 181 : F6                              shr
+(1)  123/ 182 : F9 80                           ori     80h
+(1)  124/ 184 : A9                              plo     r9
+(1)  125/ 185 : 99                      K_GJ:     ghi     r9
+(1)  126/ 186 : FF 01                           smi     1
+(1)  127/ 188 : B9                              phi     r9
+(1)  128/ 189 : 32 94                           bz      K_GX
+(1)  129/ 18B : 8E                              glo     re
+(1)  130/ 18C : FF 06                           smi     6
+(1)  131/ 18E : FF 01                   K_GL:     smi     1
+(1)  132/ 190 : 3A 8E                           bnz     K_GL
+(1)  133/ 192 : 30 79                           br      K_GB
+(1)  134/ 194 : 89                      K_GX:     glo     r9
+(1)  135/ 195 : (MACRO)[1]                      rtn
+(1)  135/ 195 : D5                              sep     rret
+(1)  136/ 196 :                         
+(1)  137/ 196 : =>FALSE                         if      ($-1)>>8 <> CONPAGE>>8
+(1)  138/ 196 :                                 error   "console page overflowed"
+(1)  139/ 196 : [137]                           endif
+(1)  140/ 196 :                         
+(1)  141/ 196 :                         ; ---- break check -------------------------------------------------------------
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(console.inc) - Page 8 - 12/29/26 22:10:49
+
+
+(1)  142/ 196 : 91                      CONBRK: ghi     r1
+(1)  143/ 197 : CA 01 9F                        lbnz    K_CB1
+(1)  144/ 19A : 81                              glo     r1
+(1)  145/ 19B : CA 01 9F                        lbnz    K_CB1
+(1)  146/ 19E : (MACRO)[2]                      rtn                     ; D = 0: nothing
+(1)  146/ 19E : D5                              sep     rret
+(1)  147/ 19F : (MACRO)[3]              K_CB1:    call    SYNC            ; let the key's frame finish
+(1)  147/ 19F : D4                              sep     rcall
+(1)  147/ 1A0 : 01 AD                           db      (SYNC>>8)&0FFh, SYNC&0FFh
+(1)  148/ 1A2 : (MACRO)[4]                      call    CONCLR
+(1)  148/ 1A2 : D4                              sep     rcall
+(1)  148/ 1A3 : 01 A8                           db      (CONCLR>>8)&0FFh, CONCLR&0FFh
+(1)  149/ 1A5 : F8 01                           ldi     1
+(1)  150/ 1A7 : (MACRO)[5]                      rtn
+(1)  150/ 1A7 : D5                              sep     rret
+(1)  151/ 1A8 : F8 00                   CONCLR: ldi     0
+(1)  152/ 1AA : B1                              phi     r1
+(1)  153/ 1AB : A1                              plo     r1
+(1)  154/ 1AC : (MACRO)[6]                      rtn
+(1)  154/ 1AC : D5                              sep     rret
+(1)  155/ 1AD :                         ; SYNC: wait ~30 bit times so the host's character frame has finished
+(1)  156/ 1AD : F8 18                   SYNC:   ldi     24
+(1)  157/ 1AF : AC                              plo     rc
+(1)  158/ 1B0 : 8E                      SY1:    glo     re
+(1)  159/ 1B1 : FF 01                   SY2:    smi     1
+(1)  160/ 1B3 : CA 01 B1                        lbnz    SY2
+(1)  161/ 1B6 : 2C                              dec     rc
+(1)  162/ 1B7 : 8C                              glo     rc
+(1)  163/ 1B8 : CA 01 B0                        lbnz    SY1
+(1)  164/ 1BB : (MACRO)[7]                      rtn
+(1)  164/ 1BB : D5                              sep     rret
+(1)  165/ 1BC :                         
+(1)  166/ 1BC :                         ; ---- helpers, all output through CONOUT --------------------------------------
+(1)  167/ 1BC :                         ; CONPUTS: zero terminated string follows the call inline
+(1)  168/ 1BC : 46                      CONPUTS: lda    rlnk
+(1)  169/ 1BD : C2 01 C6                        lbz     CPSX
+(1)  170/ 1C0 : (MACRO)[8]                      call    CONOUT
+(1)  170/ 1C0 : D4                              sep     rcall
+(1)  170/ 1C1 : 01 21                           db      (CONOUT>>8)&0FFh, CONOUT&0FFh
+(1)  171/ 1C3 : C0 01 BC                        lbr     CONPUTS
+(1)  172/ 1C6 : (MACRO)[9]              CPSX:   rtn
+(1)  172/ 1C6 : D5                              sep     rret
+(1)  173/ 1C7 :                         ; CONHEX2: D = byte, sends two hex digits (clobbers RF.0, R9)
+(1)  174/ 1C7 : AF                      CONHEX2: plo    rf
+(1)  175/ 1C8 : F6                              shr
+(1)  176/ 1C9 : F6                              shr
+(1)  177/ 1CA : F6                              shr
+(1)  178/ 1CB : F6                              shr
+(1)  179/ 1CC : (MACRO)[10]                     call    CONHC
+(1)  179/ 1CC : D4                              sep     rcall
+(1)  179/ 1CD : 01 D0                           db      (CONHC>>8)&0FFh, CONHC&0FFh
+(1)  180/ 1CF : 8F                              glo     rf
+(1)  181/ 1D0 : FA 0F                   CONHC:  ani     0Fh
+(1)  182/ 1D2 : FF 0A                           smi     0Ah
+(1)  183/ 1D4 : C3 01 DC                        lbdf    CHC1
+(1)  184/ 1D7 : FC 3A                           adi     3Ah
+(1)  185/ 1D9 : C0 01 21                        lbr     CONOUT
+(1)  186/ 1DC : FC 41                   CHC1:   adi     41h
+(1)  187/ 1DE : C0 01 21                        lbr     CONOUT
+(1)  188/ 1E1 :                         
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(console.inc) - Page 9 - 12/29/26 22:10:49
+
+
+      42/ 1E1 :                         
+      43/ 1E1 :                         ; ---- reset and autobaud (one page: short, cycle counted branches) ----------
+      44/ 1E1 :                                 align   256
+      45/ 200 : F8 02                   INIT:   ldi     INIT3>>8
+      46/ 202 : B3                              phi     rpc
+      47/ 203 : F8 07                           ldi     INIT3&0FFh
+      48/ 205 : A3                              plo     rpc
+      49/ 206 : D3                              sep     rpc
+      50/ 207 : (MACRO)[11]             INIT3:  ldp     rsp,STKTOP
+      50/ 207 : F8 FF                           ldi     (STKTOP)>>8
+      50/ 209 : B2                              phi     RSP
+      50/ 20A : F8 FF                           ldi     (STKTOP)&0FFh
+      50/ 20C : A2                              plo     RSP
+      51/ 20D : E2                              sex     rsp
+      52/ 20E : (MACRO)[12]                     ldp     rcall,SCRTCALL
+      52/ 20E : F8 01                           ldi     (SCRTCALL)>>8
+      52/ 210 : B4                              phi     RCALL
+      52/ 211 : F8 01                           ldi     (SCRTCALL)&0FFh
+      52/ 213 : A4                              plo     RCALL
+      53/ 214 : (MACRO)[13]                     ldp     rret,SCRTRET
+      53/ 214 : F8 01                           ldi     (SCRTRET)>>8
+      53/ 216 : B5                              phi     RRET
+      53/ 217 : F8 13                           ldi     (SCRTRET)&0FFh
+      53/ 219 : A5                              plo     RRET
+      54/ 21A : 7B                              seq                     ; TXD idle
+      55/ 21B : F8 00                   AB:     ldi     0
+      56/ 21D : BE                              phi     rBAUD
+      57/ 21E : AE                              plo     rBAUD
+      58/ 21F : 3E 1F                   ABW:    bn3     ABW             ; wait for start bit
+      59/ 221 : 1E                      ABL1:   inc     rBAUD           ; count start bit    (4 cycles per count)
+      60/ 222 : 36 21                           b3      ABL1
+      61/ 224 : 1E                      ABL2:   inc     rBAUD           ; count data bit 0 (a 1 for CR)
+      62/ 225 : 3E 24                           bn3     ABL2
+      63/ 227 : 9E                              ghi     rBAUD           ; two bit times counted: N = total / 2
+      64/ 228 : F6                              shr
+      65/ 229 : BE                              phi     rBAUD
+      66/ 22A : 8E                              glo     rBAUD
+      67/ 22B : 76                              shrc
+      68/ 22C : AE                              plo     rBAUD
+      69/ 22D : 9E                              ghi     rBAUD
+      70/ 22E : 3A 1B                           bnz     AB              ; N >= 256: too slow, try again
+      71/ 230 : 8E                              glo     rBAUD
+      72/ 231 : FF 08                           smi     8
+      73/ 233 : 3B 1B                           bnf     AB              ; N < 8: too fast, try again
+      74/ 235 : (MACRO)[14]                     call    SYNC            ; let the rest of the CR go by
+      74/ 235 : D4                              sep     rcall
+      74/ 236 : 01 AD                           db      (SYNC>>8)&0FFh, SYNC&0FFh
+      75/ 238 : (MACRO)[15]                     call    CONPUTS
+      75/ 238 : D4                              sep     rcall
+      75/ 239 : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+      76/ 23B : 0D 0A 4D 49 4E 49 2D 43         db      CR,LF,"MINI-COOKIE BOOT",CR,LF,0
+          243 : 4F 4F 4B 49 45 20 42 4F
+          24B : 4F 54 0D 0A 00         
+      77/ 250 : C0 03 67                        lbr     BOOT
+      78/ 253 : =>FALSE                         if      (ABL2>>8)<>(AB>>8)
+      79/ 253 :                                 error   "autobaud crosses a page"
+      80/ 253 : [78]                            endif
+      81/ 253 :                         
+      82/ 253 :                         ; ---- HEX line reader (own page) ---------------------------------------------
+      83/ 253 :                                 align   256
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 10 - 12/29/26 22:10:49
+
+
+      84/ 300 :                         ; ---- GETLN: silent line reader for the HEX loader --------------------------
+      85/ 300 :                         ;  Same bit timing as GETC, but the stop-bit slack (1.5 bit times) is spent
+      86/ 300 :                         ;  storing the character and going straight back to the start-bit wait, so
+      87/ 300 :                         ;  back-to-back characters at full line rate are received.  No echo, control
+      88/ 300 :                         ;  characters other than CR are dropped, CR ends the line.  Leaves rLP = HBUF.
+      89/ 300 : F8 F1                   GETLN:  ldi     HBUF>>8
+      90/ 302 : BB                              phi     rLP
+      91/ 303 : F8 00                           ldi     HBUF&0FFh
+      92/ 305 : AB                              plo     rLP
+      93/ 306 : 3E 06                   LW:     bn3     LW
+      94/ 308 : 8E                              glo     rBAUD
+      95/ 309 : F6                              shr
+      96/ 30A : FF 01                           smi     1
+      97/ 30C : FF 01                   LH:     smi     1
+      98/ 30E : 3A 0C                           bnz     LH
+      99/ 310 : 36 14                           b3      LS
+     100/ 312 : 30 06                           br      LW
+     101/ 314 : F8 08                   LS:     ldi     8
+     102/ 316 : B9                              phi     rSER
+     103/ 317 : 8E                              glo     rBAUD
+     104/ 318 : FF 02                           smi     2
+     105/ 31A : FF 01                   LD:     smi     1
+     106/ 31C : 3A 1A                           bnz     LD
+     107/ 31E : 3E 25                   LB:     bn3     LM
+     108/ 320 : 89                              glo     rSER
+     109/ 321 : F6                              shr
+     110/ 322 : A9                              plo     rSER
+     111/ 323 : 30 2A                           br      LJ
+     112/ 325 : 89                      LM:     glo     rSER
+     113/ 326 : F6                              shr
+     114/ 327 : F9 80                           ori     80h
+     115/ 329 : A9                              plo     rSER
+     116/ 32A : 99                      LJ:     ghi     rSER
+     117/ 32B : FF 01                           smi     1
+     118/ 32D : B9                              phi     rSER
+     119/ 32E : 32 39                           bz      LX
+     120/ 330 : 8E                              glo     rBAUD
+     121/ 331 : FF 06                           smi     6
+     122/ 333 : FF 01                   LL:     smi     1
+     123/ 335 : 3A 33                           bnz     LL
+     124/ 337 : 30 1E                           br      LB
+     125/ 339 : 89                      LX:     glo     rSER
+     126/ 33A : FB 0D                           xri     CR
+     127/ 33C : 32 60                           bz      LEOL
+     128/ 33E : 89                              glo     rSER
+     129/ 33F : FF 20                           smi     20h
+     130/ 341 : 3B 4D                           bnf     LCTL            ; control character
+     131/ 343 : 8B                              glo     rLP
+     132/ 344 : FF 5E                           smi     BUFMAX
+     133/ 346 : 33 06                           bdf     LW              ; line full: ignore
+     134/ 348 : 89                              glo     rSER
+     135/ 349 : 5B                              str     rLP
+     136/ 34A : 1B                              inc     rLP
+     137/ 34B : 30 06                           br      LW
+     138/ 34D : 89                      LCTL:   glo     rSER            ; control character: ESC / ^C abort, rest ignored
+     139/ 34E : FB 1B                           xri     ESC
+     140/ 350 : 32 59                           bz      LESC
+     141/ 352 : 89                              glo     rSER
+     142/ 353 : FB 03                           xri     CTRLC
+     143/ 355 : 32 59                           bz      LESC
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 11 - 12/29/26 22:10:49
+
+
+     144/ 357 : 30 06                           br      LW
+     145/ 359 : F8 00                   LESC:   ldi     HBUF&0FFh        ; line = ESC marker, then end the line
+     146/ 35B : AB                              plo     rLP
+     147/ 35C : F8 1B                           ldi     ESC
+     148/ 35E : 5B                              str     rLP
+     149/ 35F : 1B                              inc     rLP
+     150/ 360 : F8 00                   LEOL:   ldi     0
+     151/ 362 : 5B                              str     rLP
+     152/ 363 : F8 00                           ldi     HBUF&0FFh
+     153/ 365 : AB                              plo     rLP
+     154/ 366 : (MACRO)[16]                     rtn
+     154/ 366 : D5                              sep     rret
+     155/ 367 :                         
+     156/ 367 :                         
+     157/ 367 :                         ; ---- boot -----------------------------------------------------------------
+     158/ 367 : (MACRO)[17]             BOOT:   ldp     rsp,STKTOP
+     158/ 367 : F8 FF                           ldi     (STKTOP)>>8
+     158/ 369 : B2                              phi     RSP
+     158/ 36A : F8 FF                           ldi     (STKTOP)&0FFh
+     158/ 36C : A2                              plo     RSP
+     159/ 36D : E2                              sex     rsp
+     160/ 36E : (MACRO)[18]                     ldp     r8,SDTYPE       ; new or re-seated card: initialise again
+     160/ 36E : F8 FA                           ldi     (SDTYPE)>>8
+     160/ 370 : B8                              phi     R8
+     160/ 371 : F8 04                           ldi     (SDTYPE)&0FFh
+     160/ 373 : A8                              plo     R8
+     161/ 374 : F8 00                           ldi     0
+     162/ 376 : 58                              str     r8
+     163/ 377 : C0 0A B4                        lbr     FBOOT           ; runs the file, or comes back at BOOTERR
+     164/ 37A :                         
+     165/ 37A :                         ; D = error code from FBOOT or the SD driver
+     166/ 37A :                         BOOTERR:
+     167/ 37A : A7                              plo     r7
+     168/ 37B : (MACRO)[19]                     ldp     rsp,STKTOP
+     168/ 37B : F8 FF                           ldi     (STKTOP)>>8
+     168/ 37D : B2                              phi     RSP
+     168/ 37E : F8 FF                           ldi     (STKTOP)&0FFh
+     168/ 380 : A2                              plo     RSP
+     169/ 381 : E2                              sex     rsp
+     170/ 382 : 87                              glo     r7
+     171/ 383 : FB 01                           xri     01h
+     172/ 385 : C2 03 C5                        lbz     M_01
+     173/ 388 : 87                              glo     r7
+     174/ 389 : FB E1                           xri     0E1h
+     175/ 38B : C2 03 D8                        lbz     M_E1
+     176/ 38E : 87                              glo     r7
+     177/ 38F : FB E2                           xri     0E2h
+     178/ 391 : C2 03 F6                        lbz     M_E2
+     179/ 394 : 87                              glo     r7
+     180/ 395 : FB E3                           xri     0E3h
+     181/ 397 : C2 04 10                        lbz     M_E3
+     182/ 39A : 87                              glo     r7
+     183/ 39B : FB E4                           xri     0E4h
+     184/ 39D : C2 04 2C                        lbz     M_E4
+     185/ 3A0 : 87                              glo     r7
+     186/ 3A1 : FB E5                           xri     0E5h
+     187/ 3A3 : C2 04 52                        lbz     M_E5
+     188/ 3A6 : (MACRO)[20]                     call    CONPUTS
+     188/ 3A6 : D4                              sep     rcall
+     188/ 3A7 : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 12 - 12/29/26 22:10:49
+
+
+     189/ 3A9 : 53 44 20 43 41 52 44 20         db      "SD CARD ERROR ",0
+          3B1 : 45 52 52 4F 52 20 00   
+     190/ 3B8 : 87                              glo     r7
+     191/ 3B9 : (MACRO)[21]                     call    CONHEX2
+     191/ 3B9 : D4                              sep     rcall
+     191/ 3BA : 01 C7                           db      (CONHEX2>>8)&0FFh, CONHEX2&0FFh
+     192/ 3BC : (MACRO)[22]                     call    CONPUTS
+     192/ 3BC : D4                              sep     rcall
+     192/ 3BD : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+     193/ 3BF : 0D 0A 00                        db      CR,LF,0
+     194/ 3C2 : C0 04 6C                        lbr     RECOVER
+     195/ 3C5 : (MACRO)[23]             M_01:   call    CONPUTS
+     195/ 3C5 : D4                              sep     rcall
+     195/ 3C6 : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+     196/ 3C8 : 4E 4F 20 53 44 20 43 41         db      "NO SD CARD",CR,LF,0
+          3D0 : 52 44 0D 0A 00         
+     197/ 3D5 : C0 04 6C                        lbr     RECOVER
+     198/ 3D8 : (MACRO)[24]             M_E1:   call    CONPUTS
+     198/ 3D8 : D4                              sep     rcall
+     198/ 3D9 : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+     199/ 3DB : 43 41 52 44 20 49 53 20         db      "CARD IS NOT FORMATTED",CR,LF,0
+          3E3 : 4E 4F 54 20 46 4F 52 4D
+          3EB : 41 54 54 45 44 0D 0A 00
+     200/ 3F3 : C0 04 6C                        lbr     RECOVER
+     201/ 3F6 : (MACRO)[25]             M_E2:   call    CONPUTS
+     201/ 3F6 : D4                              sep     rcall
+     201/ 3F7 : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+     202/ 3F9 : 43 41 52 44 20 49 53 20         db      "CARD IS NOT FAT16",CR,LF,0
+          401 : 4E 4F 54 20 46 41 54 31
+          409 : 36 0D 0A 00            
+     203/ 40D : C0 04 6C                        lbr     RECOVER
+     204/ 410 : (MACRO)[26]             M_E3:   call    CONPUTS
+     204/ 410 : D4                              sep     rcall
+     204/ 411 : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+     205/ 413 : 42 41 53 49 43 2E 42 49         db      "BASIC.BIN NOT FOUND",CR,LF,0
+          41B : 4E 20 4E 4F 54 20 46 4F
+          423 : 55 4E 44 0D 0A 00      
+     206/ 429 : C0 04 6C                        lbr     RECOVER
+     207/ 42C : (MACRO)[27]             M_E4:   call    CONPUTS
+     207/ 42C : D4                              sep     rcall
+     207/ 42D : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+     208/ 42F : 42 41 53 49 43 2E 42 49         db      "BASIC.BIN IS EMPTY OR TOO BIG",CR,LF,0
+          437 : 4E 20 49 53 20 45 4D 50
+          43F : 54 59 20 4F 52 20 54 4F
+          447 : 4F 20 42 49 47 0D 0A 00
+     209/ 44F : C0 04 6C                        lbr     RECOVER
+     210/ 452 : (MACRO)[28]             M_E5:   call    CONPUTS
+     210/ 452 : D4                              sep     rcall
+     210/ 453 : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+     211/ 455 : 42 41 53 49 43 2E 42 49         db      "BASIC.BIN IS DAMAGED",CR,LF,0
+          45D : 4E 20 49 53 20 44 41 4D
+          465 : 41 47 45 44 0D 0A 00   
+     212/ 46C :                         
+     213/ 46C :                         ; ---- recovery: ENTER retries, ':' records are loaded and run at BASORG ------
+     214/ 46C :                         RECOVER:
+     215/ 46C : (MACRO)[29]                     call    CONPUTS
+     215/ 46C : D4                              sep     rcall
+     215/ 46D : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+     216/ 46F : 45 4E 54 45 52 20 3D 20         db      "ENTER = TRY AGAIN, OR SEND BASIC.HEX",CR,LF,0
+          477 : 54 52 59 20 41 47 41 49
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 13 - 12/29/26 22:10:49
+
+
+          47F : 4E 2C 20 4F 52 20 53 45
+          487 : 4E 44 20 42 41 53 49 43
+          48F : 2E 48 45 58 0D 0A 00   
+     217/ 496 : F8 00                           ldi     0
+     218/ 498 : BD                              phi     rTMP            ; RD.1 = error count
+     219/ 499 : BA                              phi     rCNT
+     220/ 49A : AA                              plo     rCNT            ; RA = bytes loaded
+     221/ 49B : (MACRO)[30]             LL1:    call    GETLN           ; silent, full line rate
+     221/ 49B : D4                              sep     rcall
+     221/ 49C : 03 00                           db      (GETLN>>8)&0FFh, GETLN&0FFh
+     222/ 49E : 0B                              ldn     rLP
+     223/ 49F : CA 04 B4                        lbnz    LL2
+     224/ 4A2 : 9D                              ghi     rTMP            ; blank line: retry, unless a load is under way
+     225/ 4A3 : CA 04 9B                        lbnz    LL1
+     226/ 4A6 : 9A                              ghi     rCNT
+     227/ 4A7 : CA 04 9B                        lbnz    LL1
+     228/ 4AA : 8A                              glo     rCNT
+     229/ 4AB : CA 04 9B                        lbnz    LL1
+     230/ 4AE : (MACRO)[31]                     call    SYNC
+     230/ 4AE : D4                              sep     rcall
+     230/ 4AF : 01 AD                           db      (SYNC>>8)&0FFh, SYNC&0FFh
+     231/ 4B1 : C0 03 67                        lbr     BOOT
+     232/ 4B4 : FB 1B                   LL2:    xri     ESC
+     233/ 4B6 : C2 04 6C                        lbz     RECOVER
+     234/ 4B9 : 0B                              ldn     rLP
+     235/ 4BA : FB 3A                           xri     ":"
+     236/ 4BC : CA 05 22                        lbnz    LBAD
+     237/ 4BF : 1B                              inc     rLP
+     238/ 4C0 : F8 00                           ldi     0
+     239/ 4C2 : A8                              plo     rEND            ; checksum = 0
+     240/ 4C3 : (MACRO)[32]                     call    HEXB
+     240/ 4C3 : D4                              sep     rcall
+     240/ 4C4 : 05 75                           db      (HEXB>>8)&0FFh, HEXB&0FFh
+     241/ 4C6 : C3 05 22                        lbdf    LBAD
+     242/ 4C9 : AD                              plo     rTMP            ; RD.0 = byte count
+     243/ 4CA : (MACRO)[33]                     call    HEXB
+     243/ 4CA : D4                              sep     rcall
+     243/ 4CB : 05 75                           db      (HEXB>>8)&0FFh, HEXB&0FFh
+     244/ 4CD : C3 05 22                        lbdf    LBAD
+     245/ 4D0 : B7                              phi     rPTR
+     246/ 4D1 : (MACRO)[34]                     call    HEXB
+     246/ 4D1 : D4                              sep     rcall
+     246/ 4D2 : 05 75                           db      (HEXB>>8)&0FFh, HEXB&0FFh
+     247/ 4D4 : C3 05 22                        lbdf    LBAD
+     248/ 4D7 : A7                              plo     rPTR
+     249/ 4D8 : (MACRO)[35]                     call    HEXB
+     249/ 4D8 : D4                              sep     rcall
+     249/ 4D9 : 05 75                           db      (HEXB>>8)&0FFh, HEXB&0FFh
+     250/ 4DB : C3 05 22                        lbdf    LBAD
+     251/ 4DE : B8                              phi     rEND            ; R8.1 = record type
+     252/ 4DF : 8D                      LD1:    glo     rTMP
+     253/ 4E0 : C2 05 00                        lbz     LCK
+     254/ 4E3 : (MACRO)[36]                     call    HEXB
+     254/ 4E3 : D4                              sep     rcall
+     254/ 4E4 : 05 75                           db      (HEXB>>8)&0FFh, HEXB&0FFh
+     255/ 4E6 : C3 05 22                        lbdf    LBAD
+     256/ 4E9 : 98                              ghi     rEND
+     257/ 4EA : CA 04 FC                        lbnz    LNEXT           ; not a data record
+     258/ 4ED : 8F                              glo     rACC
+     259/ 4EE : 57                              str     rPTR
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 14 - 12/29/26 22:10:49
+
+
+     260/ 4EF : 8F                              glo     rACC
+     261/ 4F0 : 52                              str     rsp
+     262/ 4F1 : 07                              ldn     rPTR
+     263/ 4F2 : F3                              xor
+     264/ 4F3 : C2 04 FA                        lbz     LOK
+     265/ 4F6 : 9D                              ghi     rTMP            ; read-back failed (ROM / open bus)
+     266/ 4F7 : FC 01                           adi     1
+     267/ 4F9 : BD                              phi     rTMP
+     268/ 4FA : 17                      LOK:    inc     rPTR
+     269/ 4FB : 1A                              inc     rCNT
+     270/ 4FC : 2D                      LNEXT:  dec     rTMP
+     271/ 4FD : C0 04 DF                        lbr     LD1
+     272/ 500 : (MACRO)[37]             LCK:    call    HEXB            ; checksum byte
+     272/ 500 : D4                              sep     rcall
+     272/ 501 : 05 75                           db      (HEXB>>8)&0FFh, HEXB&0FFh
+     273/ 503 : C3 05 22                        lbdf    LBAD
+     274/ 506 : 88                              glo     rEND
+     275/ 507 : CA 05 22                        lbnz    LBAD
+     276/ 50A : 98                              ghi     rEND
+     277/ 50B : FB 01                           xri     1
+     278/ 50D : CA 04 9B                        lbnz    LL1             ; not the end record
+     279/ 510 : 9D                              ghi     rTMP
+     280/ 511 : CA 05 2C                        lbnz    LERR
+     281/ 514 : 9A                              ghi     rCNT
+     282/ 515 : CA 05 1C                        lbnz    LRUN
+     283/ 518 : 8A                              glo     rCNT
+     284/ 519 : C2 04 6C                        lbz     RECOVER         ; nothing was loaded
+     285/ 51C : (MACRO)[38]             LRUN:   call    SYNC
+     285/ 51C : D4                              sep     rcall
+     285/ 51D : 01 AD                           db      (SYNC>>8)&0FFh, SYNC&0FFh
+     286/ 51F : C0 80 00                        lbr     BASORG
+     287/ 522 : 9D                      LBAD:   ghi     rTMP
+     288/ 523 : FC 01                           adi     1
+     289/ 525 : C3 04 9B                        lbdf    LL1             ; stays at FF
+     290/ 528 : BD                              phi     rTMP
+     291/ 529 : C0 04 9B                        lbr     LL1
+     292/ 52C : (MACRO)[39]             LERR:   call    CONPUTS
+     292/ 52C : D4                              sep     rcall
+     292/ 52D : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+     293/ 52F : 48 45 58 20 45 52 52 4F         db      "HEX ERRORS: ",0
+          537 : 52 53 3A 20 00         
+     294/ 53C : 9D                              ghi     rTMP
+     295/ 53D : (MACRO)[40]                     call    CONHEX2
+     295/ 53D : D4                              sep     rcall
+     295/ 53E : 01 C7                           db      (CONHEX2>>8)&0FFh, CONHEX2&0FFh
+     296/ 540 : (MACRO)[41]                     call    CONPUTS
+     296/ 540 : D4                              sep     rcall
+     296/ 541 : 01 BC                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
+     297/ 543 : 0D 0A 00                        db      CR,LF,0
+     298/ 546 : C0 04 6C                        lbr     RECOVER
+     299/ 549 :                         
+     300/ 549 :                         ; ---- CVT: D = ASCII char -> D = nibble 0-F, or FF if not a hex digit --------
+     301/ 549 : 52                      CVT:    str     rSP             ; keep the character
+     302/ 54A : FF 61                           smi     61h
+     303/ 54C : CB 05 57                        lbnf    CV0             ; below 'a'
+     304/ 54F : FF 06                           smi     6
+     305/ 551 : C3 05 72                        lbdf    CVBAD           ; above 'f'
+     306/ 554 : FC 10                           adi     16              ; 'a'..'f' -> 10..15
+     307/ 556 : (MACRO)[42]                     rtn
+     307/ 556 : D5                              sep     rret
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 15 - 12/29/26 22:10:49
+
+
+     308/ 557 : F0                      CV0:    ldx
+     309/ 558 : FF 30                           smi     30h
+     310/ 55A : CB 05 72                        lbnf    CVBAD
+     311/ 55D : FF 0A                           smi     0Ah
+     312/ 55F : CB 05 6F                        lbnf    CVDIG
+     313/ 562 : FF 07                           smi     7
+     314/ 564 : CB 05 72                        lbnf    CVBAD
+     315/ 567 : FF 06                           smi     6
+     316/ 569 : C3 05 72                        lbdf    CVBAD
+     317/ 56C : FC 10                           adi     16
+     318/ 56E : (MACRO)[43]                     rtn
+     318/ 56E : D5                              sep     rret
+     319/ 56F : FC 0A                   CVDIG:  adi     0Ah
+     320/ 571 : (MACRO)[44]                     rtn
+     320/ 571 : D5                              sep     rret
+     321/ 572 : F8 FF                   CVBAD:  ldi     0FFh
+     322/ 574 : (MACRO)[45]                     rtn
+     322/ 574 : D5                              sep     rret
+     323/ 575 :                         
+     324/ 575 :                         ; ---- HEXB: two hex digits at rLP -> D (and RF.0); adds to checksum R8.0 -----
+     325/ 575 :                         ;  returns DF = 1 on error (end of line or non-hex character)
+     326/ 575 : 0B                      HEXB:   ldn     rLP
+     327/ 576 : C2 05 A0                        lbz     HBE
+     328/ 579 : 4B                              lda     rLP
+     329/ 57A : (MACRO)[46]                     call    CVT
+     329/ 57A : D4                              sep     rcall
+     329/ 57B : 05 49                           db      (CVT>>8)&0FFh, CVT&0FFh
+     330/ 57D : AF                              plo     rACC
+     331/ 57E : FB FF                           xri     0FFh
+     332/ 580 : C2 05 A0                        lbz     HBE
+     333/ 583 : 0B                              ldn     rLP
+     334/ 584 : C2 05 A0                        lbz     HBE
+     335/ 587 : 4B                              lda     rLP
+     336/ 588 : (MACRO)[47]                     call    CVT
+     336/ 588 : D4                              sep     rcall
+     336/ 589 : 05 49                           db      (CVT>>8)&0FFh, CVT&0FFh
+     337/ 58B : 52                              str     rSP
+     338/ 58C : FB FF                           xri     0FFh
+     339/ 58E : C2 05 A0                        lbz     HBE
+     340/ 591 : 8F                              glo     rACC
+     341/ 592 : FE                              shl
+     342/ 593 : FE                              shl
+     343/ 594 : FE                              shl
+     344/ 595 : FE                              shl
+     345/ 596 : F4                              add                     ; high nibble * 16 + low nibble
+     346/ 597 : AF                              plo     rACC
+     347/ 598 : 52                              str     rSP
+     348/ 599 : 88                              glo     rEND
+     349/ 59A : F4                              add
+     350/ 59B : A8                              plo     rEND            ; checksum += byte
+     351/ 59C : 8F                              glo     rACC
+     352/ 59D : FC 00                           adi     0               ; D = byte, DF = 0
+     353/ 59F : (MACRO)[48]                     rtn
+     353/ 59F : D5                              sep     rret
+     354/ 5A0 : F8 FF                   HBE:    ldi     0FFh
+     355/ 5A2 : FC 01                           adi     1               ; D = 0, DF = 1
+     356/ 5A4 : (MACRO)[49]                     rtn
+     356/ 5A4 : D5                              sep     rret
+     357/ 5A5 :                         
+     358/ 5A5 :                         
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 16 - 12/29/26 22:10:49
+
+
+     359/ 5A5 :                                 include "sdrom.inc"
+(1)    1/ 5A5 :                         ; ============================================================================
+(1)    2/ 5A5 :                         ;  sdrom.inc - SD card driver (mini-cookie)
+(1)    3/ 5A5 :                         ;
+(1)    4/ 5A5 :                         ;  Included by bootrom.asm and basic.asm.  Hardware: SD-INTERFACE.md (OUT 7
+(1)    5/ 5A5 :                         ;  drives CS / SCK / MOSI one edge per OUT, MISO comes back on EF1, SPI mode 0).
+(1)    6/ 5A5 :                         ;  The bit tables are part of the code, so the driver needs no RAM tables.
+(1)    7/ 5A5 :                         ;
+(1)    8/ 5A5 :                         ;  Routines (SCRT calls):
+(1)    9/ 5A5 :                         ;     SDINIT   initialise the card.                     D = 0 ok, else error
+(1)   10/ 5A5 :                         ;     SDREAD   read block SDLBA to M(RF), RF += 512.     D = 0 ok, else error
+(1)   11/ 5A5 :                         ;     SDWRITE  write 512 bytes at M(RF) to block SDLBA.  D = 0 ok, else error
+(1)   12/ 5A5 :                         ;     SDINC    SDLBA = SDLBA + 1
+(1)   13/ 5A5 :                         ;  SDLBA (4 bytes, big endian) is the block number as the host sees it.  For an
+(1)   14/ 5A5 :                         ;  SDSC card the driver multiplies it by 512; the caller never has to know.
+(1)   15/ 5A5 :                         ;  SDREAD / SDWRITE run SDINIT first if the card is not initialised yet.
+(1)   16/ 5A5 :                         ;
+(1)   17/ 5A5 :                         ;  Clobbered: R8, R9, RA, RB, RC, RD, D, DF, and RF (advanced by 512).
+(1)   18/ 5A5 :                         ;  Preserved: R2 (stack, uses under 16 bytes), R4-R6, R7, RE.0, R1, SDLBA.
+(1)   19/ 5A5 :                         ;
+(1)   20/ 5A5 :                         ;  Error codes (D):
+(1)   21/ 5A5 :                         ;     00 ok                     01 no card / CMD0 not answered
+(1)   22/ 5A5 :                         ;     02 CMD8 answer unusable   03 ACMD41: card never became ready
+(1)   23/ 5A5 :                         ;     04 CMD58 failed           06 CMD16 failed (SDSC only)
+(1)   24/ 5A5 :                         ;     11 CMD17 rejected         12 no data token (timeout)    13 error token
+(1)   25/ 5A5 :                         ;     21 CMD24 rejected         22 write data not accepted    23 busy too long
+(1)   26/ 5A5 :                         ;
+(1)   27/ 5A5 :                         ;  Workspace (RAM, fixed chip A / below the line buffer): see SDW below.
+(1)   28/ 5A5 :                         ;  Registers inside the driver: R8 = OUT table pointer (and X during OUT),
+(1)   29/ 5A5 :                         ;  R9.0 shift out, RA.0 shift in, RA.1 poll counter, RB.0 bit count,
+(1)   30/ 5A5 :                         ;  RB.1 byte counter, RC pointer / 16 bit counter, RD.0 R1 / scratch, RF buffer.
+(1)   31/ 5A5 :                         ; ============================================================================
+(1)   32/ 5A5 :                         
+(1)   33/ 5A5 : =8H                     sTAB    equ     8
+(1)   34/ 5A5 : =9H                     sSH     equ     9
+(1)   35/ 5A5 : =0AH                    sIN     equ     10
+(1)   36/ 5A5 : =0BH                    sBC     equ     11
+(1)   37/ 5A5 : =0CH                    sWP     equ     12
+(1)   38/ 5A5 : =0DH                    sRS     equ     13
+(1)   39/ 5A5 : =0FH                    sBF     equ     15
+(1)   40/ 5A5 :                         
+(1)   41/ 5A5 :                         ldptr   macro   reg,addr
+(1)   42/ 5A5 :                                 ldi     (addr)>>8
+(1)   43/ 5A5 :                                 phi     reg
+(1)   44/ 5A5 :                                 ldi     (addr)&0FFh
+(1)   45/ 5A5 :                                 plo     reg
+(1)   46/ 5A5 :                                 endm
+(1)   47/ 5A5 :                         
+(1)   48/ 5A5 :                         ; ---- RAM workspace (SDW is page aligned; SDBUF is the boot scratch sector) ---
+(1)   49/ 5A5 :                         
+(1)   50/ 5A5 :                         ; ============================================================================
+(1)   51/ 5A5 :                         ;  First page: bit tables and the byte-level primitives (short branches)
+(1)   52/ 5A5 :                         ; ============================================================================
+(1)   53/ 5A5 :                                 align   256
+(1)   54/ 600 : 01 03                   SDTAB:  db      01h,03h         ; +0  CS on, MOSI 0: SCK low, SCK high
+(1)   55/ 602 : 05 07                           db      05h,07h         ; +2  CS on, MOSI 1
+(1)   56/ 604 : 04 06                           db      04h,06h         ; +4  CS off, MOSI 1: idle clock
+(1)   57/ 606 : 04                              db      04h             ; +6  CS off, SCK low
+(1)   58/ 607 :                         
+(1)   59/ 607 :                         ; SDBYTE: D = byte out, returns D = byte in.  CS stays asserted.
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 17 - 12/29/26 22:10:49
+
+
+(1)   60/ 607 : A9                      SDBYTE: plo     sSH
+(1)   61/ 608 : F8 00                           ldi     0
+(1)   62/ 60A : AA                              plo     sIN
+(1)   63/ 60B : F8 08                           ldi     8
+(1)   64/ 60D : AB                              plo     sBC
+(1)   65/ 60E : F8 06                           ldi     SDTAB>>8
+(1)   66/ 610 : B8                              phi     sTAB
+(1)   67/ 611 : 89                      SDB1:   glo     sSH
+(1)   68/ 612 : FE                              shl
+(1)   69/ 613 : A9                              plo     sSH             ; DF = next bit, MSB first
+(1)   70/ 614 : F8 00                           ldi     0
+(1)   71/ 616 : 7E                              shlc
+(1)   72/ 617 : FE                              shl                     ; D = bit * 2 = offset of the table pair
+(1)   73/ 618 : FC 00                           adi     SDTAB&0FFh
+(1)   74/ 61A : A8                              plo     sTAB
+(1)   75/ 61B : E8                              sex     sTAB
+(1)   76/ 61C : 67                              out     7               ; SCK low, MOSI = bit
+(1)   77/ 61D : 67                              out     7               ; SCK high: card samples MOSI, MISO now valid
+(1)   78/ 61E : E2                              sex     rSP
+(1)   79/ 61F : 8A                              glo     sIN
+(1)   80/ 620 : FE                              shl
+(1)   81/ 621 : AA                              plo     sIN
+(1)   82/ 622 : 34 26                           b1      SDB2            ; EF1 branches when MISO = 1
+(1)   83/ 624 : 30 2A                           br      SDB3
+(1)   84/ 626 : 8A                      SDB2:   glo     sIN
+(1)   85/ 627 : F9 01                           ori     01h
+(1)   86/ 629 : AA                              plo     sIN
+(1)   87/ 62A : 2B                      SDB3:   dec     sBC
+(1)   88/ 62B : 8B                              glo     sBC
+(1)   89/ 62C : 3A 11                           bnz     SDB1
+(1)   90/ 62E : 8A                              glo     sIN
+(1)   91/ 62F : (MACRO)[50]                     rtn
+(1)   91/ 62F : D5                              sep     rret
+(1)   92/ 630 :                         
+(1)   93/ 630 :                         ; SDCLK: D = clocks with CS off and MOSI high.  Leaves the port at 04.
+(1)   94/ 630 : AB                      SDCLK:  plo     sBC
+(1)   95/ 631 : F8 06                           ldi     SDTAB>>8
+(1)   96/ 633 : B8                              phi     sTAB
+(1)   97/ 634 : F8 04                   SDK1:   ldi     (SDTAB&0FFh)+4
+(1)   98/ 636 : A8                              plo     sTAB
+(1)   99/ 637 : E8                              sex     sTAB
+(1)  100/ 638 : 67                              out     7               ; 04
+(1)  101/ 639 : 67                              out     7               ; 06: one clock
+(1)  102/ 63A : E2                              sex     rSP
+(1)  103/ 63B : 2B                              dec     sBC
+(1)  104/ 63C : 8B                              glo     sBC
+(1)  105/ 63D : 3A 34                           bnz     SDK1
+(1)  106/ 63F : F8 06                           ldi     (SDTAB&0FFh)+6
+(1)  107/ 641 : A8                              plo     sTAB
+(1)  108/ 642 : E8                              sex     sTAB
+(1)  109/ 643 : 67                              out     7               ; 04
+(1)  110/ 644 : E2                              sex     rSP
+(1)  111/ 645 : (MACRO)[51]                     rtn
+(1)  111/ 645 : D5                              sep     rret
+(1)  112/ 646 :                         
+(1)  113/ 646 :                         ; SDDESEL: CS off, then 8 idle clocks so the card releases DO.
+(1)  114/ 646 : F8 08                   SDDESEL: ldi    8
+(1)  115/ 648 : C0 06 30                        lbr     SDCLK
+(1)  116/ 64B :                         
+(1)  117/ 64B : =>FALSE                         if      (SDDESEL>>8)<>(SDTAB>>8)
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 18 - 12/29/26 22:10:49
+
+
+(1)  118/ 64B :                                 error   "SD table page overflowed"
+(1)  119/ 64B : [117]                           endif
+(1)  120/ 64B :                         
+(1)  121/ 64B :                         ; ============================================================================
+(1)  122/ 64B :                         ;  Second page: the 256 byte data loops, unrolled (short branches, one page)
+(1)  123/ 64B :                         ; ============================================================================
+(1)  124/ 64B :                                 align   256
+(1)  125/ 700 : 05 07 05 07 05 07 05 07 SDRTB:  db      05h,07h,05h,07h,05h,07h,05h,07h     ; MOSI held high:
+(1)  126/ 708 : 05 07 05 07 05 07 05 07         db      05h,07h,05h,07h,05h,07h,05h,07h     ; 8 x (SCK low, SCK high)
+(1)  127/ 710 :                         
+(1)  128/ 710 :                         bitm    macro                   ; one received bit: OUT, OUT, SHL, OR in MISO
+(1)  129/ 710 :                                 out     7
+(1)  130/ 710 :                                 out     7
+(1)  131/ 710 :                                 shl
+(1)  132/ 710 :                                 bn1     $+4
+(1)  133/ 710 :                                 ori     01h
+(1)  134/ 710 :                                 endm
+(1)  135/ 710 :                         
+(1)  136/ 710 :                         ; SDF256: read 256 bytes to M(RF)++.  R8 walks the 16 OUTs of one byte.
+(1)  137/ 710 : F8 07                   SDF256: ldi     SDRTB>>8
+(1)  138/ 712 : B8                              phi     sTAB
+(1)  139/ 713 : F8 00                           ldi     0
+(1)  140/ 715 : BB                              phi     sBC             ; 256 passes
+(1)  141/ 716 : E8                              sex     sTAB
+(1)  142/ 717 : F8 00                   SDF1:   ldi     SDRTB&0FFh
+(1)  143/ 719 : A8                              plo     sTAB
+(1)  144/ 71A : F8 00                           ldi     0
+(1)  145/ 71C : (MACRO)[52]                     bitm
+(1)  145/ 71C : 67                              out     7
+(1)  145/ 71D : 67                              out     7
+(1)  145/ 71E : FE                              shl
+(1)  145/ 71F : 3C 23                           bn1     $+4
+(1)  145/ 721 : F9 01                           ori     01h
+(1)  146/ 723 : (MACRO)[53]                     bitm
+(1)  146/ 723 : 67                              out     7
+(1)  146/ 724 : 67                              out     7
+(1)  146/ 725 : FE                              shl
+(1)  146/ 726 : 3C 2A                           bn1     $+4
+(1)  146/ 728 : F9 01                           ori     01h
+(1)  147/ 72A : (MACRO)[54]                     bitm
+(1)  147/ 72A : 67                              out     7
+(1)  147/ 72B : 67                              out     7
+(1)  147/ 72C : FE                              shl
+(1)  147/ 72D : 3C 31                           bn1     $+4
+(1)  147/ 72F : F9 01                           ori     01h
+(1)  148/ 731 : (MACRO)[55]                     bitm
+(1)  148/ 731 : 67                              out     7
+(1)  148/ 732 : 67                              out     7
+(1)  148/ 733 : FE                              shl
+(1)  148/ 734 : 3C 38                           bn1     $+4
+(1)  148/ 736 : F9 01                           ori     01h
+(1)  149/ 738 : (MACRO)[56]                     bitm
+(1)  149/ 738 : 67                              out     7
+(1)  149/ 739 : 67                              out     7
+(1)  149/ 73A : FE                              shl
+(1)  149/ 73B : 3C 3F                           bn1     $+4
+(1)  149/ 73D : F9 01                           ori     01h
+(1)  150/ 73F : (MACRO)[57]                     bitm
+(1)  150/ 73F : 67                              out     7
+(1)  150/ 740 : 67                              out     7
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 19 - 12/29/26 22:10:49
+
+
+(1)  150/ 741 : FE                              shl
+(1)  150/ 742 : 3C 46                           bn1     $+4
+(1)  150/ 744 : F9 01                           ori     01h
+(1)  151/ 746 : (MACRO)[58]                     bitm
+(1)  151/ 746 : 67                              out     7
+(1)  151/ 747 : 67                              out     7
+(1)  151/ 748 : FE                              shl
+(1)  151/ 749 : 3C 4D                           bn1     $+4
+(1)  151/ 74B : F9 01                           ori     01h
+(1)  152/ 74D : (MACRO)[59]                     bitm
+(1)  152/ 74D : 67                              out     7
+(1)  152/ 74E : 67                              out     7
+(1)  152/ 74F : FE                              shl
+(1)  152/ 750 : 3C 54                           bn1     $+4
+(1)  152/ 752 : F9 01                           ori     01h
+(1)  153/ 754 : 5F                              str     sBF
+(1)  154/ 755 : 1F                              inc     sBF
+(1)  155/ 756 : 9B                              ghi     sBC
+(1)  156/ 757 : FF 01                           smi     1
+(1)  157/ 759 : BB                              phi     sBC
+(1)  158/ 75A : 3A 17                           bnz     SDF1
+(1)  159/ 75C : E2                              sex     rSP
+(1)  160/ 75D : (MACRO)[60]                     rtn
+(1)  160/ 75D : D5                              sep     rret
+(1)  161/ 75E :                         
+(1)  162/ 75E :                         wbit    macro                   ; one transmitted bit, from R9.0 (MSB first)
+(1)  163/ 75E :                                 glo     sSH
+(1)  164/ 75E :                                 shl
+(1)  165/ 75E :                                 plo     sSH
+(1)  166/ 75E :                                 ldi     0
+(1)  167/ 75E :                                 shlc
+(1)  168/ 75E :                                 shl
+(1)  169/ 75E :                                 adi     SDTAB&0FFh
+(1)  170/ 75E :                                 plo     sTAB
+(1)  171/ 75E :                                 out     7
+(1)  172/ 75E :                                 out     7
+(1)  173/ 75E :                                 endm
+(1)  174/ 75E :                         
+(1)  175/ 75E :                         ; SDW256: write 256 bytes from M(RF)++ (data phase of CMD24)
+(1)  176/ 75E : F8 06                   SDW256: ldi     SDTAB>>8
+(1)  177/ 760 : B8                              phi     sTAB
+(1)  178/ 761 : F8 00                           ldi     0
+(1)  179/ 763 : BB                              phi     sBC
+(1)  180/ 764 : E8                              sex     sTAB
+(1)  181/ 765 : 4F                      SDWL:   lda     sBF
+(1)  182/ 766 : A9                              plo     sSH
+(1)  183/ 767 : (MACRO)[61]                     wbit
+(1)  183/ 767 : 89                              glo     sSH
+(1)  183/ 768 : FE                              shl
+(1)  183/ 769 : A9                              plo     sSH
+(1)  183/ 76A : F8 00                           ldi     0
+(1)  183/ 76C : 7E                              shlc
+(1)  183/ 76D : FE                              shl
+(1)  183/ 76E : FC 00                           adi     SDTAB&0FFh
+(1)  183/ 770 : A8                              plo     sTAB
+(1)  183/ 771 : 67                              out     7
+(1)  183/ 772 : 67                              out     7
+(1)  184/ 773 : (MACRO)[62]                     wbit
+(1)  184/ 773 : 89                              glo     sSH
+(1)  184/ 774 : FE                              shl
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 20 - 12/29/26 22:10:49
+
+
+(1)  184/ 775 : A9                              plo     sSH
+(1)  184/ 776 : F8 00                           ldi     0
+(1)  184/ 778 : 7E                              shlc
+(1)  184/ 779 : FE                              shl
+(1)  184/ 77A : FC 00                           adi     SDTAB&0FFh
+(1)  184/ 77C : A8                              plo     sTAB
+(1)  184/ 77D : 67                              out     7
+(1)  184/ 77E : 67                              out     7
+(1)  185/ 77F : (MACRO)[63]                     wbit
+(1)  185/ 77F : 89                              glo     sSH
+(1)  185/ 780 : FE                              shl
+(1)  185/ 781 : A9                              plo     sSH
+(1)  185/ 782 : F8 00                           ldi     0
+(1)  185/ 784 : 7E                              shlc
+(1)  185/ 785 : FE                              shl
+(1)  185/ 786 : FC 00                           adi     SDTAB&0FFh
+(1)  185/ 788 : A8                              plo     sTAB
+(1)  185/ 789 : 67                              out     7
+(1)  185/ 78A : 67                              out     7
+(1)  186/ 78B : (MACRO)[64]                     wbit
+(1)  186/ 78B : 89                              glo     sSH
+(1)  186/ 78C : FE                              shl
+(1)  186/ 78D : A9                              plo     sSH
+(1)  186/ 78E : F8 00                           ldi     0
+(1)  186/ 790 : 7E                              shlc
+(1)  186/ 791 : FE                              shl
+(1)  186/ 792 : FC 00                           adi     SDTAB&0FFh
+(1)  186/ 794 : A8                              plo     sTAB
+(1)  186/ 795 : 67                              out     7
+(1)  186/ 796 : 67                              out     7
+(1)  187/ 797 : (MACRO)[65]                     wbit
+(1)  187/ 797 : 89                              glo     sSH
+(1)  187/ 798 : FE                              shl
+(1)  187/ 799 : A9                              plo     sSH
+(1)  187/ 79A : F8 00                           ldi     0
+(1)  187/ 79C : 7E                              shlc
+(1)  187/ 79D : FE                              shl
+(1)  187/ 79E : FC 00                           adi     SDTAB&0FFh
+(1)  187/ 7A0 : A8                              plo     sTAB
+(1)  187/ 7A1 : 67                              out     7
+(1)  187/ 7A2 : 67                              out     7
+(1)  188/ 7A3 : (MACRO)[66]                     wbit
+(1)  188/ 7A3 : 89                              glo     sSH
+(1)  188/ 7A4 : FE                              shl
+(1)  188/ 7A5 : A9                              plo     sSH
+(1)  188/ 7A6 : F8 00                           ldi     0
+(1)  188/ 7A8 : 7E                              shlc
+(1)  188/ 7A9 : FE                              shl
+(1)  188/ 7AA : FC 00                           adi     SDTAB&0FFh
+(1)  188/ 7AC : A8                              plo     sTAB
+(1)  188/ 7AD : 67                              out     7
+(1)  188/ 7AE : 67                              out     7
+(1)  189/ 7AF : (MACRO)[67]                     wbit
+(1)  189/ 7AF : 89                              glo     sSH
+(1)  189/ 7B0 : FE                              shl
+(1)  189/ 7B1 : A9                              plo     sSH
+(1)  189/ 7B2 : F8 00                           ldi     0
+(1)  189/ 7B4 : 7E                              shlc
+(1)  189/ 7B5 : FE                              shl
+(1)  189/ 7B6 : FC 00                           adi     SDTAB&0FFh
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 21 - 12/29/26 22:10:49
+
+
+(1)  189/ 7B8 : A8                              plo     sTAB
+(1)  189/ 7B9 : 67                              out     7
+(1)  189/ 7BA : 67                              out     7
+(1)  190/ 7BB : (MACRO)[68]                     wbit
+(1)  190/ 7BB : 89                              glo     sSH
+(1)  190/ 7BC : FE                              shl
+(1)  190/ 7BD : A9                              plo     sSH
+(1)  190/ 7BE : F8 00                           ldi     0
+(1)  190/ 7C0 : 7E                              shlc
+(1)  190/ 7C1 : FE                              shl
+(1)  190/ 7C2 : FC 00                           adi     SDTAB&0FFh
+(1)  190/ 7C4 : A8                              plo     sTAB
+(1)  190/ 7C5 : 67                              out     7
+(1)  190/ 7C6 : 67                              out     7
+(1)  191/ 7C7 : 9B                              ghi     sBC
+(1)  192/ 7C8 : FF 01                           smi     1
+(1)  193/ 7CA : BB                              phi     sBC
+(1)  194/ 7CB : 3A 65                           bnz     SDWL
+(1)  195/ 7CD : E2                              sex     rSP
+(1)  196/ 7CE : (MACRO)[69]                     rtn
+(1)  196/ 7CE : D5                              sep     rret
+(1)  197/ 7CF :                         
+(1)  198/ 7CF : =>FALSE                         if      (SDW256>>8)<>(SDRTB>>8)
+(1)  199/ 7CF :                                 error   "SD loop page overflowed"
+(1)  200/ 7CF : [198]                           endif
+(1)  201/ 7CF :                         
+(1)  202/ 7CF :                         ; ============================================================================
+(1)  203/ 7CF :                         ;  Not timing critical from here on: long branches.
+(1)  204/ 7CF :                         ; ============================================================================
+(1)  205/ 7CF :                         
+(1)  206/ 7CF : 00 00 00 00             A_ZERO: db      00h,00h,00h,00h
+(1)  207/ 7D3 : 00 00 01 AA             A_VOLT: db      00h,00h,01h,0AAh        ; CMD8: 2.7-3.6 V, check pattern AA
+(1)  208/ 7D7 : 40 00 00 00             A_HCS:  db      40h,00h,00h,00h         ; ACMD41: host supports SDHC
+(1)  209/ 7DB : 00 00 02 00             A_512:  db      00h,00h,02h,00h         ; CMD16: block length
+(1)  210/ 7DF :                         
+(1)  211/ 7DF :                         ; SDCMD: D = command number, R(sWP) -> 4 argument bytes (big endian).
+(1)  212/ 7DF :                         ;  Sends the 6 byte command, returns D = R1 (FF = no answer in 16 bytes),
+(1)  213/ 7DF :                         ;  also stored at SDR1.  CS is left asserted for any trailing bytes.
+(1)  214/ 7DF : F9 40                   SDCMD:  ori     40h
+(1)  215/ 7E1 : AD                              plo     sRS
+(1)  216/ 7E2 : (MACRO)[70]                     call    SDBYTE          ; D (command) survives the call
+(1)  216/ 7E2 : D4                              sep     rcall
+(1)  216/ 7E3 : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  217/ 7E5 : F8 04                           ldi     4
+(1)  218/ 7E7 : BD                              phi     sRS
+(1)  219/ 7E8 : 4C                      SDC1:   lda     sWP
+(1)  220/ 7E9 : (MACRO)[71]                     call    SDBYTE
+(1)  220/ 7E9 : D4                              sep     rcall
+(1)  220/ 7EA : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  221/ 7EC : 9D                              ghi     sRS
+(1)  222/ 7ED : FF 01                           smi     1
+(1)  223/ 7EF : BD                              phi     sRS
+(1)  224/ 7F0 : CA 07 E8                        lbnz    SDC1
+(1)  225/ 7F3 : 8D                              glo     sRS             ; CRC byte: only CMD0 and CMD8 are checked
+(1)  226/ 7F4 : FB 40                           xri     40h
+(1)  227/ 7F6 : CA 07 FE                        lbnz    SDC2
+(1)  228/ 7F9 : F8 95                           ldi     95h
+(1)  229/ 7FB : C0 08 0B                        lbr     SDC4
+(1)  230/ 7FE : 8D                      SDC2:   glo     sRS
+(1)  231/ 7FF : FB 48                           xri     48h
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 22 - 12/29/26 22:10:49
+
+
+(1)  232/ 801 : CA 08 09                        lbnz    SDC3
+(1)  233/ 804 : F8 87                           ldi     87h
+(1)  234/ 806 : C0 08 0B                        lbr     SDC4
+(1)  235/ 809 : F8 01                   SDC3:   ldi     01h
+(1)  236/ 80B : (MACRO)[72]             SDC4:   call    SDBYTE
+(1)  236/ 80B : D4                              sep     rcall
+(1)  236/ 80C : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  237/ 80E : F8 10                           ldi     16
+(1)  238/ 810 : BA                              phi     sIN             ; poll counter
+(1)  239/ 811 : F8 FF                   SDC5:   ldi     0FFh
+(1)  240/ 813 : (MACRO)[73]                     call    SDBYTE
+(1)  240/ 813 : D4                              sep     rcall
+(1)  240/ 814 : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  241/ 816 : AD                              plo     sRS
+(1)  242/ 817 : FA 80                           ani     80h
+(1)  243/ 819 : C2 08 23                        lbz     SDC6            ; top bit 0 = R1
+(1)  244/ 81C : 9A                              ghi     sIN
+(1)  245/ 81D : FF 01                           smi     1
+(1)  246/ 81F : BA                              phi     sIN
+(1)  247/ 820 : CA 08 11                        lbnz    SDC5
+(1)  248/ 823 : (MACRO)[74]             SDC6:   ldptr   sWP,SDR1
+(1)  248/ 823 : F8 FA                           ldi     (SDR1)>>8
+(1)  248/ 825 : BC                              phi     SWP
+(1)  248/ 826 : F8 0D                           ldi     (SDR1)&0FFh
+(1)  248/ 828 : AC                              plo     SWP
+(1)  249/ 829 : 8D                              glo     sRS
+(1)  250/ 82A : 5C                              str     sWP
+(1)  251/ 82B : (MACRO)[75]                     rtn
+(1)  251/ 82B : D5                              sep     rret
+(1)  252/ 82C :                         
+(1)  253/ 82C :                         ; SDRN: D = count, reads that many bytes to M(R(sWP))++ (clocking FF)
+(1)  254/ 82C : BB                      SDRN:   phi     sBC
+(1)  255/ 82D : F8 FF                   SDN1:   ldi     0FFh
+(1)  256/ 82F : (MACRO)[76]                     call    SDBYTE
+(1)  256/ 82F : D4                              sep     rcall
+(1)  256/ 830 : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  257/ 832 : 5C                              str     sWP
+(1)  258/ 833 : 1C                              inc     sWP
+(1)  259/ 834 : 9B                              ghi     sBC
+(1)  260/ 835 : FF 01                           smi     1
+(1)  261/ 837 : BB                              phi     sBC
+(1)  262/ 838 : CA 08 2D                        lbnz    SDN1
+(1)  263/ 83B : (MACRO)[77]                     rtn
+(1)  263/ 83B : D5                              sep     rret
+(1)  264/ 83C :                         
+(1)  265/ 83C :                         ; SDINC: SDLBA = SDLBA + 1
+(1)  266/ 83C : (MACRO)[78]             SDINC:  ldptr   sWP,SDLBA+3
+(1)  266/ 83C : F8 FA                           ldi     (SDLBA+3)>>8
+(1)  266/ 83E : BC                              phi     SWP
+(1)  266/ 83F : F8 03                           ldi     (SDLBA+3)&0FFh
+(1)  266/ 841 : AC                              plo     SWP
+(1)  267/ 842 : 0C                              ldn     sWP
+(1)  268/ 843 : FC 01                           adi     1
+(1)  269/ 845 : 5C                              str     sWP
+(1)  270/ 846 : CB 08 5E                        lbnf    SDIX
+(1)  271/ 849 : 2C                              dec     sWP
+(1)  272/ 84A : 0C                              ldn     sWP
+(1)  273/ 84B : 7C 00                           adci    0
+(1)  274/ 84D : 5C                              str     sWP
+(1)  275/ 84E : CB 08 5E                        lbnf    SDIX
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 23 - 12/29/26 22:10:49
+
+
+(1)  276/ 851 : 2C                              dec     sWP
+(1)  277/ 852 : 0C                              ldn     sWP
+(1)  278/ 853 : 7C 00                           adci    0
+(1)  279/ 855 : 5C                              str     sWP
+(1)  280/ 856 : CB 08 5E                        lbnf    SDIX
+(1)  281/ 859 : 2C                              dec     sWP
+(1)  282/ 85A : 0C                              ldn     sWP
+(1)  283/ 85B : 7C 00                           adci    0
+(1)  284/ 85D : 5C                              str     sWP
+(1)  285/ 85E : (MACRO)[79]             SDIX:   rtn
+(1)  285/ 85E : D5                              sep     rret
+(1)  286/ 85F :                         
+(1)  287/ 85F :                         ; SDARGB: SDARG = SDLBA (SDHC) or SDLBA * 512 (SDSC, byte addressing)
+(1)  288/ 85F : (MACRO)[80]             SDARGB: ldptr   sWP,SDTYPE
+(1)  288/ 85F : F8 FA                           ldi     (SDTYPE)>>8
+(1)  288/ 861 : BC                              phi     SWP
+(1)  288/ 862 : F8 04                           ldi     (SDTYPE)&0FFh
+(1)  288/ 864 : AC                              plo     SWP
+(1)  289/ 865 : 0C                              ldn     sWP
+(1)  290/ 866 : FF 02                           smi     2
+(1)  291/ 868 : C2 08 8E                        lbz     SDAH
+(1)  292/ 86B : (MACRO)[81]                     ldptr   sWP,SDLBA+3     ; SDSC: SDARG = (L2 L1 L0 00) shifted left once
+(1)  292/ 86B : F8 FA                           ldi     (SDLBA+3)>>8
+(1)  292/ 86D : BC                              phi     SWP
+(1)  292/ 86E : F8 03                           ldi     (SDLBA+3)&0FFh
+(1)  292/ 870 : AC                              plo     SWP
+(1)  293/ 871 : (MACRO)[82]                     ldptr   sTAB,SDARG+2
+(1)  293/ 871 : F8 FA                           ldi     (SDARG+2)>>8
+(1)  293/ 873 : B8                              phi     STAB
+(1)  293/ 874 : F8 07                           ldi     (SDARG+2)&0FFh
+(1)  293/ 876 : A8                              plo     STAB
+(1)  294/ 877 : 0C                              ldn     sWP
+(1)  295/ 878 : FE                              shl
+(1)  296/ 879 : 58                              str     sTAB
+(1)  297/ 87A : 2C                              dec     sWP
+(1)  298/ 87B : 28                              dec     sTAB
+(1)  299/ 87C : 0C                              ldn     sWP
+(1)  300/ 87D : 7E                              shlc
+(1)  301/ 87E : 58                              str     sTAB
+(1)  302/ 87F : 2C                              dec     sWP
+(1)  303/ 880 : 28                              dec     sTAB
+(1)  304/ 881 : 0C                              ldn     sWP
+(1)  305/ 882 : 7E                              shlc
+(1)  306/ 883 : 58                              str     sTAB
+(1)  307/ 884 : (MACRO)[83]                     ldptr   sTAB,SDARG+3
+(1)  307/ 884 : F8 FA                           ldi     (SDARG+3)>>8
+(1)  307/ 886 : B8                              phi     STAB
+(1)  307/ 887 : F8 08                           ldi     (SDARG+3)&0FFh
+(1)  307/ 889 : A8                              plo     STAB
+(1)  308/ 88A : F8 00                           ldi     0
+(1)  309/ 88C : 58                              str     sTAB
+(1)  310/ 88D : (MACRO)[84]                     rtn
+(1)  310/ 88D : D5                              sep     rret
+(1)  311/ 88E : (MACRO)[85]             SDAH:   ldptr   sWP,SDLBA       ; SDHC: copy
+(1)  311/ 88E : F8 FA                           ldi     (SDLBA)>>8
+(1)  311/ 890 : BC                              phi     SWP
+(1)  311/ 891 : F8 00                           ldi     (SDLBA)&0FFh
+(1)  311/ 893 : AC                              plo     SWP
+(1)  312/ 894 : (MACRO)[86]                     ldptr   sTAB,SDARG
+(1)  312/ 894 : F8 FA                           ldi     (SDARG)>>8
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 24 - 12/29/26 22:10:49
+
+
+(1)  312/ 896 : B8                              phi     STAB
+(1)  312/ 897 : F8 05                           ldi     (SDARG)&0FFh
+(1)  312/ 899 : A8                              plo     STAB
+(1)  313/ 89A : F8 04                           ldi     4
+(1)  314/ 89C : BB                              phi     sBC
+(1)  315/ 89D : 4C                      SDA1:   lda     sWP
+(1)  316/ 89E : 58                              str     sTAB
+(1)  317/ 89F : 18                              inc     sTAB
+(1)  318/ 8A0 : 9B                              ghi     sBC
+(1)  319/ 8A1 : FF 01                           smi     1
+(1)  320/ 8A3 : BB                              phi     sBC
+(1)  321/ 8A4 : CA 08 9D                        lbnz    SDA1
+(1)  322/ 8A7 : (MACRO)[87]                     rtn
+(1)  322/ 8A7 : D5                              sep     rret
+(1)  323/ 8A8 :                         
+(1)  324/ 8A8 :                         ; ---- SDINIT: 80 clocks, CMD0, CMD8, ACMD41 until ready, CMD58, CMD16 ----------
+(1)  325/ 8A8 : (MACRO)[88]             SDINIT: ldptr   sWP,SDTYPE
+(1)  325/ 8A8 : F8 FA                           ldi     (SDTYPE)>>8
+(1)  325/ 8AA : BC                              phi     SWP
+(1)  325/ 8AB : F8 04                           ldi     (SDTYPE)&0FFh
+(1)  325/ 8AD : AC                              plo     SWP
+(1)  326/ 8AE : F8 00                           ldi     0
+(1)  327/ 8B0 : 5C                              str     sWP             ; not initialised until proven otherwise
+(1)  328/ 8B1 : F8 50                           ldi     80
+(1)  329/ 8B3 : (MACRO)[89]                     call    SDCLK
+(1)  329/ 8B3 : D4                              sep     rcall
+(1)  329/ 8B4 : 06 30                           db      (SDCLK>>8)&0FFh, SDCLK&0FFh
+(1)  330/ 8B6 : F8 03                           ldi     3
+(1)  331/ 8B8 : BB                              phi     sBC             ; three tries at CMD0
+(1)  332/ 8B9 : (MACRO)[90]             SI0:    ldptr   sWP,A_ZERO
+(1)  332/ 8B9 : F8 07                           ldi     (A_ZERO)>>8
+(1)  332/ 8BB : BC                              phi     SWP
+(1)  332/ 8BC : F8 CF                           ldi     (A_ZERO)&0FFh
+(1)  332/ 8BE : AC                              plo     SWP
+(1)  333/ 8BF : F8 00                           ldi     0
+(1)  334/ 8C1 : (MACRO)[91]                     call    SDCMD
+(1)  334/ 8C1 : D4                              sep     rcall
+(1)  334/ 8C2 : 07 DF                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
+(1)  335/ 8C4 : FB 01                           xri     01h
+(1)  336/ 8C6 : C2 08 D6                        lbz     SI1
+(1)  337/ 8C9 : (MACRO)[92]                     call    SDDESEL
+(1)  337/ 8C9 : D4                              sep     rcall
+(1)  337/ 8CA : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  338/ 8CC : 9B                              ghi     sBC
+(1)  339/ 8CD : FF 01                           smi     1
+(1)  340/ 8CF : BB                              phi     sBC
+(1)  341/ 8D0 : CA 08 B9                        lbnz    SI0
+(1)  342/ 8D3 : F8 01                           ldi     01h
+(1)  343/ 8D5 : (MACRO)[93]                     rtn
+(1)  343/ 8D5 : D5                              sep     rret
+(1)  344/ 8D6 : (MACRO)[94]             SI1:    call    SDDESEL
+(1)  344/ 8D6 : D4                              sep     rcall
+(1)  344/ 8D7 : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  345/ 8D9 : (MACRO)[95]                     ldptr   sWP,A_VOLT
+(1)  345/ 8D9 : F8 07                           ldi     (A_VOLT)>>8
+(1)  345/ 8DB : BC                              phi     SWP
+(1)  345/ 8DC : F8 D3                           ldi     (A_VOLT)&0FFh
+(1)  345/ 8DE : AC                              plo     SWP
+(1)  346/ 8DF : F8 08                           ldi     8
+(1)  347/ 8E1 : (MACRO)[96]                     call    SDCMD
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 25 - 12/29/26 22:10:49
+
+
+(1)  347/ 8E1 : D4                              sep     rcall
+(1)  347/ 8E2 : 07 DF                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
+(1)  348/ 8E4 : FB 01                           xri     01h
+(1)  349/ 8E6 : C2 08 FB                        lbz     SI2
+(1)  350/ 8E9 : (MACRO)[97]                     ldptr   sWP,SDR1
+(1)  350/ 8E9 : F8 FA                           ldi     (SDR1)>>8
+(1)  350/ 8EB : BC                              phi     SWP
+(1)  350/ 8EC : F8 0D                           ldi     (SDR1)&0FFh
+(1)  350/ 8EE : AC                              plo     SWP
+(1)  351/ 8EF : 0C                              ldn     sWP
+(1)  352/ 8F0 : FA 04                           ani     04h             ; illegal command: a v1 card
+(1)  353/ 8F2 : CA 09 23                        lbnz    SI3
+(1)  354/ 8F5 : (MACRO)[98]                     call    SDDESEL
+(1)  354/ 8F5 : D4                              sep     rcall
+(1)  354/ 8F6 : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  355/ 8F8 : F8 02                           ldi     02h
+(1)  356/ 8FA : (MACRO)[99]                     rtn
+(1)  356/ 8FA : D5                              sep     rret
+(1)  357/ 8FB : (MACRO)[100]            SI2:    ldptr   sWP,SDOCR       ; v2 card: 4 byte echo follows R1
+(1)  357/ 8FB : F8 FA                           ldi     (SDOCR)>>8
+(1)  357/ 8FD : BC                              phi     SWP
+(1)  357/ 8FE : F8 09                           ldi     (SDOCR)&0FFh
+(1)  357/ 900 : AC                              plo     SWP
+(1)  358/ 901 : F8 04                           ldi     4
+(1)  359/ 903 : (MACRO)[101]                    call    SDRN
+(1)  359/ 903 : D4                              sep     rcall
+(1)  359/ 904 : 08 2C                           db      (SDRN>>8)&0FFh, SDRN&0FFh
+(1)  360/ 906 : (MACRO)[102]                    call    SDDESEL
+(1)  360/ 906 : D4                              sep     rcall
+(1)  360/ 907 : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  361/ 909 : (MACRO)[103]                    ldptr   sWP,SDOCR+2
+(1)  361/ 909 : F8 FA                           ldi     (SDOCR+2)>>8
+(1)  361/ 90B : BC                              phi     SWP
+(1)  361/ 90C : F8 0B                           ldi     (SDOCR+2)&0FFh
+(1)  361/ 90E : AC                              plo     SWP
+(1)  362/ 90F : 4C                              lda     sWP
+(1)  363/ 910 : FB 01                           xri     01h
+(1)  364/ 912 : CA 09 20                        lbnz    SIE2
+(1)  365/ 915 : 0C                              ldn     sWP
+(1)  366/ 916 : FB AA                           xri     0AAh
+(1)  367/ 918 : CA 09 20                        lbnz    SIE2
+(1)  368/ 91B : F8 01                           ldi     1
+(1)  369/ 91D : C0 09 28                        lbr     SIF
+(1)  370/ 920 : F8 02                   SIE2:   ldi     02h
+(1)  371/ 922 : (MACRO)[104]                    rtn
+(1)  371/ 922 : D5                              sep     rret
+(1)  372/ 923 : (MACRO)[105]            SI3:    call    SDDESEL
+(1)  372/ 923 : D4                              sep     rcall
+(1)  372/ 924 : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  373/ 926 : F8 00                           ldi     0
+(1)  374/ 928 : AD                      SIF:    plo     sRS
+(1)  375/ 929 : (MACRO)[106]                    ldptr   sWP,SDHCS
+(1)  375/ 929 : F8 FA                           ldi     (SDHCS)>>8
+(1)  375/ 92B : BC                              phi     SWP
+(1)  375/ 92C : F8 0E                           ldi     (SDHCS)&0FFh
+(1)  375/ 92E : AC                              plo     SWP
+(1)  376/ 92F : 8D                              glo     sRS
+(1)  377/ 930 : 5C                              str     sWP             ; 1 = v2 card, ask for high capacity
+(1)  378/ 931 : F8 C8                           ldi     200
+(1)  379/ 933 : BB                              phi     sBC             ; ACMD41 attempts, roughly 10 s at most
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 26 - 12/29/26 22:10:49
+
+
+(1)  380/ 934 : (MACRO)[107]            SI7:    ldptr   sWP,A_ZERO
+(1)  380/ 934 : F8 07                           ldi     (A_ZERO)>>8
+(1)  380/ 936 : BC                              phi     SWP
+(1)  380/ 937 : F8 CF                           ldi     (A_ZERO)&0FFh
+(1)  380/ 939 : AC                              plo     SWP
+(1)  381/ 93A : F8 37                           ldi     55
+(1)  382/ 93C : (MACRO)[108]                    call    SDCMD
+(1)  382/ 93C : D4                              sep     rcall
+(1)  382/ 93D : 07 DF                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
+(1)  383/ 93F : (MACRO)[109]                    call    SDDESEL
+(1)  383/ 93F : D4                              sep     rcall
+(1)  383/ 940 : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  384/ 942 : (MACRO)[110]                    ldptr   sWP,SDHCS
+(1)  384/ 942 : F8 FA                           ldi     (SDHCS)>>8
+(1)  384/ 944 : BC                              phi     SWP
+(1)  384/ 945 : F8 0E                           ldi     (SDHCS)&0FFh
+(1)  384/ 947 : AC                              plo     SWP
+(1)  385/ 948 : 0C                              ldn     sWP
+(1)  386/ 949 : C2 09 55                        lbz     SI8
+(1)  387/ 94C : (MACRO)[111]                    ldptr   sWP,A_HCS
+(1)  387/ 94C : F8 07                           ldi     (A_HCS)>>8
+(1)  387/ 94E : BC                              phi     SWP
+(1)  387/ 94F : F8 D7                           ldi     (A_HCS)&0FFh
+(1)  387/ 951 : AC                              plo     SWP
+(1)  388/ 952 : C0 09 5B                        lbr     SI9
+(1)  389/ 955 : (MACRO)[112]            SI8:    ldptr   sWP,A_ZERO
+(1)  389/ 955 : F8 07                           ldi     (A_ZERO)>>8
+(1)  389/ 957 : BC                              phi     SWP
+(1)  389/ 958 : F8 CF                           ldi     (A_ZERO)&0FFh
+(1)  389/ 95A : AC                              plo     SWP
+(1)  390/ 95B : F8 29                   SI9:    ldi     41
+(1)  391/ 95D : (MACRO)[113]                    call    SDCMD
+(1)  391/ 95D : D4                              sep     rcall
+(1)  391/ 95E : 07 DF                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
+(1)  392/ 960 : (MACRO)[114]                    call    SDDESEL
+(1)  392/ 960 : D4                              sep     rcall
+(1)  392/ 961 : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  393/ 963 : (MACRO)[115]                    ldptr   sWP,SDR1
+(1)  393/ 963 : F8 FA                           ldi     (SDR1)>>8
+(1)  393/ 965 : BC                              phi     SWP
+(1)  393/ 966 : F8 0D                           ldi     (SDR1)&0FFh
+(1)  393/ 968 : AC                              plo     SWP
+(1)  394/ 969 : 0C                              ldn     sWP
+(1)  395/ 96A : C2 09 77                        lbz     SIOK            ; R1 = 00: ready
+(1)  396/ 96D : 9B                              ghi     sBC
+(1)  397/ 96E : FF 01                           smi     1
+(1)  398/ 970 : BB                              phi     sBC
+(1)  399/ 971 : CA 09 34                        lbnz    SI7
+(1)  400/ 974 : F8 03                           ldi     03h
+(1)  401/ 976 : (MACRO)[116]                    rtn
+(1)  401/ 976 : D5                              sep     rret
+(1)  402/ 977 : (MACRO)[117]            SIOK:   ldptr   sWP,SDHCS
+(1)  402/ 977 : F8 FA                           ldi     (SDHCS)>>8
+(1)  402/ 979 : BC                              phi     SWP
+(1)  402/ 97A : F8 0E                           ldi     (SDHCS)&0FFh
+(1)  402/ 97C : AC                              plo     SWP
+(1)  403/ 97D : 0C                              ldn     sWP
+(1)  404/ 97E : C2 09 B5                        lbz     SISC            ; v1: standard capacity
+(1)  405/ 981 : (MACRO)[118]                    ldptr   sWP,A_ZERO
+(1)  405/ 981 : F8 07                           ldi     (A_ZERO)>>8
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 27 - 12/29/26 22:10:49
+
+
+(1)  405/ 983 : BC                              phi     SWP
+(1)  405/ 984 : F8 CF                           ldi     (A_ZERO)&0FFh
+(1)  405/ 986 : AC                              plo     SWP
+(1)  406/ 987 : F8 3A                           ldi     58
+(1)  407/ 989 : (MACRO)[119]                    call    SDCMD
+(1)  407/ 989 : D4                              sep     rcall
+(1)  407/ 98A : 07 DF                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
+(1)  408/ 98C : CA 09 AF                        lbnz    SIE4
+(1)  409/ 98F : (MACRO)[120]                    ldptr   sWP,SDOCR
+(1)  409/ 98F : F8 FA                           ldi     (SDOCR)>>8
+(1)  409/ 991 : BC                              phi     SWP
+(1)  409/ 992 : F8 09                           ldi     (SDOCR)&0FFh
+(1)  409/ 994 : AC                              plo     SWP
+(1)  410/ 995 : F8 04                           ldi     4
+(1)  411/ 997 : (MACRO)[121]                    call    SDRN
+(1)  411/ 997 : D4                              sep     rcall
+(1)  411/ 998 : 08 2C                           db      (SDRN>>8)&0FFh, SDRN&0FFh
+(1)  412/ 99A : (MACRO)[122]                    call    SDDESEL
+(1)  412/ 99A : D4                              sep     rcall
+(1)  412/ 99B : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  413/ 99D : (MACRO)[123]                    ldptr   sWP,SDOCR
+(1)  413/ 99D : F8 FA                           ldi     (SDOCR)>>8
+(1)  413/ 99F : BC                              phi     SWP
+(1)  413/ 9A0 : F8 09                           ldi     (SDOCR)&0FFh
+(1)  413/ 9A2 : AC                              plo     SWP
+(1)  414/ 9A3 : 0C                              ldn     sWP
+(1)  415/ 9A4 : FA 40                           ani     40h             ; CCS: 1 = block addressing
+(1)  416/ 9A6 : C2 09 B5                        lbz     SISC
+(1)  417/ 9A9 : F8 02                           ldi     2
+(1)  418/ 9AB : AD                              plo     sRS
+(1)  419/ 9AC : C0 09 CB                        lbr     SIDN
+(1)  420/ 9AF : (MACRO)[124]            SIE4:   call    SDDESEL
+(1)  420/ 9AF : D4                              sep     rcall
+(1)  420/ 9B0 : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  421/ 9B2 : F8 04                           ldi     04h
+(1)  422/ 9B4 : (MACRO)[125]                    rtn
+(1)  422/ 9B4 : D5                              sep     rret
+(1)  423/ 9B5 : (MACRO)[126]            SISC:   ldptr   sWP,A_512
+(1)  423/ 9B5 : F8 07                           ldi     (A_512)>>8
+(1)  423/ 9B7 : BC                              phi     SWP
+(1)  423/ 9B8 : F8 DB                           ldi     (A_512)&0FFh
+(1)  423/ 9BA : AC                              plo     SWP
+(1)  424/ 9BB : F8 10                           ldi     16
+(1)  425/ 9BD : (MACRO)[127]                    call    SDCMD
+(1)  425/ 9BD : D4                              sep     rcall
+(1)  425/ 9BE : 07 DF                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
+(1)  426/ 9C0 : AD                              plo     sRS
+(1)  427/ 9C1 : (MACRO)[128]                    call    SDDESEL
+(1)  427/ 9C1 : D4                              sep     rcall
+(1)  427/ 9C2 : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  428/ 9C4 : 8D                              glo     sRS
+(1)  429/ 9C5 : CA 09 D6                        lbnz    SIE6
+(1)  430/ 9C8 : F8 01                           ldi     1
+(1)  431/ 9CA : AD                              plo     sRS
+(1)  432/ 9CB : (MACRO)[129]            SIDN:   ldptr   sWP,SDTYPE
+(1)  432/ 9CB : F8 FA                           ldi     (SDTYPE)>>8
+(1)  432/ 9CD : BC                              phi     SWP
+(1)  432/ 9CE : F8 04                           ldi     (SDTYPE)&0FFh
+(1)  432/ 9D0 : AC                              plo     SWP
+(1)  433/ 9D1 : 8D                              glo     sRS
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 28 - 12/29/26 22:10:49
+
+
+(1)  434/ 9D2 : 5C                              str     sWP
+(1)  435/ 9D3 : F8 00                           ldi     0
+(1)  436/ 9D5 : (MACRO)[130]                    rtn
+(1)  436/ 9D5 : D5                              sep     rret
+(1)  437/ 9D6 : F8 06                   SIE6:   ldi     06h
+(1)  438/ 9D8 : (MACRO)[131]                    rtn
+(1)  438/ 9D8 : D5                              sep     rret
+(1)  439/ 9D9 :                         
+(1)  440/ 9D9 :                         ; SDENSURE: run SDINIT unless the card is already initialised.  D = 0 ok.
+(1)  441/ 9D9 : (MACRO)[132]            SDENSURE: ldptr sWP,SDTYPE
+(1)  441/ 9D9 : F8 FA                           ldi     (SDTYPE)>>8
+(1)  441/ 9DB : BC                              phi     SWP
+(1)  441/ 9DC : F8 04                           ldi     (SDTYPE)&0FFh
+(1)  441/ 9DE : AC                              plo     SWP
+(1)  442/ 9DF : 0C                              ldn     sWP
+(1)  443/ 9E0 : C2 08 A8                        lbz     SDINIT          ; tail call: its RTN returns to our caller
+(1)  444/ 9E3 : F8 00                           ldi     0
+(1)  445/ 9E5 : (MACRO)[133]                    rtn
+(1)  445/ 9E5 : D5                              sep     rret
+(1)  446/ 9E6 :                         
+(1)  447/ 9E6 :                         ; ---- SDREAD: block SDLBA -> M(RF).., RF += 512 ----------------------------------
+(1)  448/ 9E6 : (MACRO)[134]            SDREAD: call    SDENSURE
+(1)  448/ 9E6 : D4                              sep     rcall
+(1)  448/ 9E7 : 09 D9                           db      (SDENSURE>>8)&0FFh, SDENSURE&0FFh
+(1)  449/ 9E9 : C2 09 ED                        lbz     SDR0
+(1)  450/ 9EC : (MACRO)[135]                    rtn
+(1)  450/ 9EC : D5                              sep     rret
+(1)  451/ 9ED : (MACRO)[136]            SDR0:   call    SDARGB
+(1)  451/ 9ED : D4                              sep     rcall
+(1)  451/ 9EE : 08 5F                           db      (SDARGB>>8)&0FFh, SDARGB&0FFh
+(1)  452/ 9F0 : (MACRO)[137]                    ldptr   sWP,SDARG
+(1)  452/ 9F0 : F8 FA                           ldi     (SDARG)>>8
+(1)  452/ 9F2 : BC                              phi     SWP
+(1)  452/ 9F3 : F8 05                           ldi     (SDARG)&0FFh
+(1)  452/ 9F5 : AC                              plo     SWP
+(1)  453/ 9F6 : F8 11                           ldi     17
+(1)  454/ 9F8 : (MACRO)[138]                    call    SDCMD
+(1)  454/ 9F8 : D4                              sep     rcall
+(1)  454/ 9F9 : 07 DF                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
+(1)  455/ 9FB : C2 0A 03                        lbz     SDR1A
+(1)  456/ 9FE : F8 11                           ldi     11h
+(1)  457/ A00 : C0 0A 3A                        lbr     SDRE
+(1)  458/ A03 : F8 FF                   SDR1A:  ldi     255
+(1)  459/ A05 : BB                              phi     sBC             ; polls for the data token
+(1)  460/ A06 : F8 FF                   SDR2:   ldi     0FFh
+(1)  461/ A08 : (MACRO)[139]                    call    SDBYTE
+(1)  461/ A08 : D4                              sep     rcall
+(1)  461/ A09 : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  462/ A0B : AD                              plo     sRS
+(1)  463/ A0C : FB FE                           xri     0FEh
+(1)  464/ A0E : C2 0A 28                        lbz     SDR3            ; FE = data token
+(1)  465/ A11 : 8D                              glo     sRS
+(1)  466/ A12 : FB FF                           xri     0FFh
+(1)  467/ A14 : CA 0A 23                        lbnz    SDRT            ; neither FF nor FE: error token
+(1)  468/ A17 : 9B                              ghi     sBC
+(1)  469/ A18 : FF 01                           smi     1
+(1)  470/ A1A : BB                              phi     sBC
+(1)  471/ A1B : CA 0A 06                        lbnz    SDR2
+(1)  472/ A1E : F8 12                           ldi     12h
+(1)  473/ A20 : C0 0A 3A                        lbr     SDRE
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 29 - 12/29/26 22:10:49
+
+
+(1)  474/ A23 : F8 13                   SDRT:   ldi     13h
+(1)  475/ A25 : C0 0A 3A                        lbr     SDRE
+(1)  476/ A28 : (MACRO)[140]            SDR3:   call    SDF256
+(1)  476/ A28 : D4                              sep     rcall
+(1)  476/ A29 : 07 10                           db      (SDF256>>8)&0FFh, SDF256&0FFh
+(1)  477/ A2B : (MACRO)[141]                    call    SDF256
+(1)  477/ A2B : D4                              sep     rcall
+(1)  477/ A2C : 07 10                           db      (SDF256>>8)&0FFh, SDF256&0FFh
+(1)  478/ A2E : F8 FF                           ldi     0FFh
+(1)  479/ A30 : (MACRO)[142]                    call    SDBYTE          ; CRC16, not checked
+(1)  479/ A30 : D4                              sep     rcall
+(1)  479/ A31 : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  480/ A33 : F8 FF                           ldi     0FFh
+(1)  481/ A35 : (MACRO)[143]                    call    SDBYTE
+(1)  481/ A35 : D4                              sep     rcall
+(1)  481/ A36 : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  482/ A38 : F8 00                           ldi     0
+(1)  483/ A3A : AD                      SDRE:   plo     sRS             ; common exit: deselect, return the code
+(1)  484/ A3B : (MACRO)[144]                    call    SDDESEL
+(1)  484/ A3B : D4                              sep     rcall
+(1)  484/ A3C : 06 46                           db      (SDDESEL>>8)&0FFh, SDDESEL&0FFh
+(1)  485/ A3E : 8D                              glo     sRS
+(1)  486/ A3F : (MACRO)[145]                    rtn
+(1)  486/ A3F : D5                              sep     rret
+(1)  487/ A40 :                         
+(1)  488/ A40 :                         ; ---- SDWRITE: M(RF).. (512 bytes) -> block SDLBA, RF += 512 ------------------------
+(1)  489/ A40 : (MACRO)[146]            SDWRITE: call   SDENSURE
+(1)  489/ A40 : D4                              sep     rcall
+(1)  489/ A41 : 09 D9                           db      (SDENSURE>>8)&0FFh, SDENSURE&0FFh
+(1)  490/ A43 : C2 0A 47                        lbz     SDW0
+(1)  491/ A46 : (MACRO)[147]                    rtn
+(1)  491/ A46 : D5                              sep     rret
+(1)  492/ A47 : (MACRO)[148]            SDW0:   call    SDARGB
+(1)  492/ A47 : D4                              sep     rcall
+(1)  492/ A48 : 08 5F                           db      (SDARGB>>8)&0FFh, SDARGB&0FFh
+(1)  493/ A4A : (MACRO)[149]                    ldptr   sWP,SDARG
+(1)  493/ A4A : F8 FA                           ldi     (SDARG)>>8
+(1)  493/ A4C : BC                              phi     SWP
+(1)  493/ A4D : F8 05                           ldi     (SDARG)&0FFh
+(1)  493/ A4F : AC                              plo     SWP
+(1)  494/ A50 : F8 18                           ldi     24
+(1)  495/ A52 : (MACRO)[150]                    call    SDCMD
+(1)  495/ A52 : D4                              sep     rcall
+(1)  495/ A53 : 07 DF                           db      (SDCMD>>8)&0FFh, SDCMD&0FFh
+(1)  496/ A55 : C2 0A 5D                        lbz     SDW1
+(1)  497/ A58 : F8 21                           ldi     21h
+(1)  498/ A5A : C0 0A 3A                        lbr     SDRE
+(1)  499/ A5D : F8 FF                   SDW1:   ldi     0FFh
+(1)  500/ A5F : (MACRO)[151]                    call    SDBYTE          ; one idle byte
+(1)  500/ A5F : D4                              sep     rcall
+(1)  500/ A60 : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  501/ A62 : F8 FE                           ldi     0FEh
+(1)  502/ A64 : (MACRO)[152]                    call    SDBYTE          ; data token
+(1)  502/ A64 : D4                              sep     rcall
+(1)  502/ A65 : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  503/ A67 : (MACRO)[153]                    call    SDW256
+(1)  503/ A67 : D4                              sep     rcall
+(1)  503/ A68 : 07 5E                           db      (SDW256>>8)&0FFh, SDW256&0FFh
+(1)  504/ A6A : (MACRO)[154]                    call    SDW256
+(1)  504/ A6A : D4                              sep     rcall
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 30 - 12/29/26 22:10:49
+
+
+(1)  504/ A6B : 07 5E                           db      (SDW256>>8)&0FFh, SDW256&0FFh
+(1)  505/ A6D : F8 FF                           ldi     0FFh
+(1)  506/ A6F : (MACRO)[155]                    call    SDBYTE          ; two dummy CRC bytes
+(1)  506/ A6F : D4                              sep     rcall
+(1)  506/ A70 : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  507/ A72 : F8 FF                           ldi     0FFh
+(1)  508/ A74 : (MACRO)[156]                    call    SDBYTE
+(1)  508/ A74 : D4                              sep     rcall
+(1)  508/ A75 : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  509/ A77 : F8 FF                           ldi     0FFh
+(1)  510/ A79 : (MACRO)[157]                    call    SDBYTE          ; data response xxx00101
+(1)  510/ A79 : D4                              sep     rcall
+(1)  510/ A7A : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  511/ A7C : FA 1F                           ani     1Fh
+(1)  512/ A7E : FB 05                           xri     05h
+(1)  513/ A80 : CA 0A A4                        lbnz    SDWE
+(1)  514/ A83 : F8 08                           ldi     8
+(1)  515/ A85 : BC                              phi     sWP
+(1)  516/ A86 : F8 00                           ldi     0
+(1)  517/ A88 : AC                              plo     sWP             ; busy: up to 2048 polls, about 2 s
+(1)  518/ A89 : F8 FF                   SDW2:   ldi     0FFh
+(1)  519/ A8B : (MACRO)[158]                    call    SDBYTE
+(1)  519/ A8B : D4                              sep     rcall
+(1)  519/ A8C : 06 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
+(1)  520/ A8E : CA 0A 9F                        lbnz    SDW3            ; DO high again: the card is done
+(1)  521/ A91 : 2C                              dec     sWP
+(1)  522/ A92 : 8C                              glo     sWP
+(1)  523/ A93 : CA 0A 89                        lbnz    SDW2
+(1)  524/ A96 : 9C                              ghi     sWP
+(1)  525/ A97 : CA 0A 89                        lbnz    SDW2
+(1)  526/ A9A : F8 23                           ldi     23h
+(1)  527/ A9C : C0 0A 3A                        lbr     SDRE
+(1)  528/ A9F : F8 00                   SDW3:   ldi     0
+(1)  529/ AA1 : C0 0A 3A                        lbr     SDRE
+(1)  530/ AA4 : F8 22                   SDWE:   ldi     22h
+(1)  531/ AA6 : C0 0A 3A                        lbr     SDRE
+(1)  532/ AA9 :                         
+(1)  533/ AA9 :                         
+     360/ AA9 :                                 include "fat16.inc"
+(1)    1/ AA9 :                         ; fat16.inc - load BASIC.BIN from the root of a FAT16 volume to BASORG (8000h) and run it.
+(1)    2/ AA9 :                         ; Read only. 8.3 name, fragmented files OK, partitioned or unpartitioned card.
+(1)    3/ AA9 :                         ; Uses SDREAD from sdrom.inc. Entry: LBR FBOOT. On failure: LBR BOOTERR with D =
+(1)    4/ AA9 :                         ;   E1 no boot signature  E2 not FAT16/512  E3 file not found
+(1)    5/ AA9 :                         ;   E4 file empty/too big  E5 chain ends early   (other codes: SD driver)
+(1)    6/ AA9 :                         
+(1)    7/ AA9 : 42 41 53 49 43 20 20 20 FNAME:  db      "BASIC   BIN"
+          AB1 : 42 49 4E               
+(1)    8/ AB4 :                         
+(1)    9/ AB4 : (MACRO)[159]            FBOOT:  ldptr   10,FPART
+(1)    9/ AB4 : F8 FA                           ldi     (FPART)>>8
+(1)    9/ AB6 : BA                              phi     10
+(1)    9/ AB7 : F8 20                           ldi     (FPART)&0FFh
+(1)    9/ AB9 : AA                              plo     10
+(1)   10/ ABA : F8 04                           ldi     4               ; FPART = 0
+(1)   11/ ABC : AB                              plo     11
+(1)   12/ ABD : F8 00                   FB0:    ldi     0
+(1)   13/ ABF : 5A                              str     10
+(1)   14/ AC0 : 1A                              inc     10
+(1)   15/ AC1 : 2B                              dec     11
+(1)   16/ AC2 : 8B                              glo     11
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 31 - 12/29/26 22:10:49
+
+
+(1)   17/ AC3 : CA 0A BD                        lbnz    FB0
+(1)   18/ AC6 : (MACRO)[160]                    call    CPYLBA
+(1)   18/ AC6 : D4                              sep     rcall
+(1)   18/ AC7 : 0D 03                           db      (CPYLBA>>8)&0FFh, CPYLBA&0FFh
+(1)   19/ AC9 : 20                              db      FPART&0FFh
+(1)   20/ ACA : (MACRO)[161]                    call    RDBUF
+(1)   20/ ACA : D4                              sep     rcall
+(1)   20/ ACB : 0C E6                           db      (RDBUF>>8)&0FFh, RDBUF&0FFh
+(1)   21/ ACD : CA 0C E3                        lbnz    FERR
+(1)   22/ AD0 : (MACRO)[162]                    ldptr   10,SDBUF+1FEh
+(1)   22/ AD0 : F8 F9                           ldi     (SDBUF+1FEH)>>8
+(1)   22/ AD2 : BA                              phi     10
+(1)   22/ AD3 : F8 FE                           ldi     (SDBUF+1FEH)&0FFh
+(1)   22/ AD5 : AA                              plo     10
+(1)   23/ AD6 : 4A                              lda     10
+(1)   24/ AD7 : FB 55                           xri     55h
+(1)   25/ AD9 : CA 0C CC                        lbnz    FE1
+(1)   26/ ADC : 0A                              ldn     10
+(1)   27/ ADD : FB AA                           xri     0AAh
+(1)   28/ ADF : CA 0C CC                        lbnz    FE1
+(1)   29/ AE2 : (MACRO)[163]                    ldptr   10,SDBUF        ; a jump opcode here means no partition table
+(1)   29/ AE2 : F8 F8                           ldi     (SDBUF)>>8
+(1)   29/ AE4 : BA                              phi     10
+(1)   29/ AE5 : F8 00                           ldi     (SDBUF)&0FFh
+(1)   29/ AE7 : AA                              plo     10
+(1)   30/ AE8 : 0A                              ldn     10
+(1)   31/ AE9 : FB EB                           xri     0EBh
+(1)   32/ AEB : C2 0B 15                        lbz     FBPB
+(1)   33/ AEE : 0A                              ldn     10
+(1)   34/ AEF : FB E9                           xri     0E9h
+(1)   35/ AF1 : C2 0B 15                        lbz     FBPB
+(1)   36/ AF4 : (MACRO)[164]                    ldptr   10,SDBUF+1C6h   ; partition 1 start, little endian
+(1)   36/ AF4 : F8 F9                           ldi     (SDBUF+1C6H)>>8
+(1)   36/ AF6 : BA                              phi     10
+(1)   36/ AF7 : F8 C6                           ldi     (SDBUF+1C6H)&0FFh
+(1)   36/ AF9 : AA                              plo     10
+(1)   37/ AFA : (MACRO)[165]                    ldptr   11,FPART+3
+(1)   37/ AFA : F8 FA                           ldi     (FPART+3)>>8
+(1)   37/ AFC : BB                              phi     11
+(1)   37/ AFD : F8 23                           ldi     (FPART+3)&0FFh
+(1)   37/ AFF : AB                              plo     11
+(1)   38/ B00 : F8 04                           ldi     4
+(1)   39/ B02 : AC                              plo     12
+(1)   40/ B03 : 4A                      FB1:    lda     10
+(1)   41/ B04 : 5B                              str     11
+(1)   42/ B05 : 2B                              dec     11
+(1)   43/ B06 : 2C                              dec     12
+(1)   44/ B07 : 8C                              glo     12
+(1)   45/ B08 : CA 0B 03                        lbnz    FB1
+(1)   46/ B0B : (MACRO)[166]                    call    CPYLBA
+(1)   46/ B0B : D4                              sep     rcall
+(1)   46/ B0C : 0D 03                           db      (CPYLBA>>8)&0FFh, CPYLBA&0FFh
+(1)   47/ B0E : 20                              db      FPART&0FFh
+(1)   48/ B0F : (MACRO)[167]                    call    RDBUF
+(1)   48/ B0F : D4                              sep     rcall
+(1)   48/ B10 : 0C E6                           db      (RDBUF>>8)&0FFh, RDBUF&0FFh
+(1)   49/ B12 : CA 0C E3                        lbnz    FERR
+(1)   50/ B15 : (MACRO)[168]            FBPB:   ldptr   10,SDBUF+0Bh    ; bytes per sector = 0200h
+(1)   50/ B15 : F8 F8                           ldi     (SDBUF+0BH)>>8
+(1)   50/ B17 : BA                              phi     10
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 32 - 12/29/26 22:10:49
+
+
+(1)   50/ B18 : F8 0B                           ldi     (SDBUF+0BH)&0FFh
+(1)   50/ B1A : AA                              plo     10
+(1)   51/ B1B : 4A                              lda     10
+(1)   52/ B1C : CA 0C D1                        lbnz    FE2
+(1)   53/ B1F : 4A                              lda     10
+(1)   54/ B20 : FB 02                           xri     2
+(1)   55/ B22 : CA 0C D1                        lbnz    FE2
+(1)   56/ B25 : (MACRO)[169]                    ldptr   11,FSPC
+(1)   56/ B25 : F8 FA                           ldi     (FSPC)>>8
+(1)   56/ B27 : BB                              phi     11
+(1)   56/ B28 : F8 30                           ldi     (FSPC)&0FFh
+(1)   56/ B2A : AB                              plo     11
+(1)   57/ B2B : 4A                              lda     10              ; 0Dh sectors per cluster
+(1)   58/ B2C : 5B                              str     11
+(1)   59/ B2D : 4A                              lda     10              ; 0Eh reserved sectors -> 12
+(1)   60/ B2E : AC                              plo     12
+(1)   61/ B2F : 4A                              lda     10
+(1)   62/ B30 : BC                              phi     12
+(1)   63/ B31 : 4A                              lda     10              ; 10h number of FATs -> 13.0
+(1)   64/ B32 : AD                              plo     13
+(1)   65/ B33 : 4A                              lda     10              ; 11h root entries -> 14 is reserved, use 15
+(1)   66/ B34 : AF                              plo     15
+(1)   67/ B35 : 4A                              lda     10
+(1)   68/ B36 : BF                              phi     15
+(1)   69/ B37 : (MACRO)[170]                    ldptr   10,SDBUF+16h    ; sectors per FAT -> 11
+(1)   69/ B37 : F8 F8                           ldi     (SDBUF+16H)>>8
+(1)   69/ B39 : BA                              phi     10
+(1)   69/ B3A : F8 16                           ldi     (SDBUF+16H)&0FFh
+(1)   69/ B3C : AA                              plo     10
+(1)   70/ B3D : 4A                              lda     10
+(1)   71/ B3E : AB                              plo     11
+(1)   72/ B3F : 0A                              ldn     10
+(1)   73/ B40 : BB                              phi     11
+(1)   74/ B41 : 9B                              ghi     11
+(1)   75/ B42 : CA 0B 49                        lbnz    FB2
+(1)   76/ B45 : 8B                              glo     11
+(1)   77/ B46 : C2 0C D1                        lbz     FE2             ; zero: this is FAT32
+(1)   78/ B49 : (MACRO)[171]            FB2:    call    CPY4            ; FFAT = FPART + reserved
+(1)   78/ B49 : D4                              sep     rcall
+(1)   78/ B4A : 0C EF                           db      (CPY4>>8)&0FFh, CPY4&0FFh
+(1)   79/ B4C : 20 24                           db      FPART&0FFh, FFAT&0FFh
+(1)   80/ B4E : (MACRO)[172]                    call    ADD16
+(1)   80/ B4E : D4                              sep     rcall
+(1)   80/ B4F : 0D 11                           db      (ADD16>>8)&0FFh, ADD16&0FFh
+(1)   81/ B51 : 24                              db      FFAT&0FFh
+(1)   82/ B52 : (MACRO)[173]                    call    CPY4            ; FROOT = FFAT + nfats * fatsize
+(1)   82/ B52 : D4                              sep     rcall
+(1)   82/ B53 : 0C EF                           db      (CPY4>>8)&0FFh, CPY4&0FFh
+(1)   83/ B55 : 24 2C                           db      FFAT&0FFh, FROOT&0FFh
+(1)   84/ B57 : 9B                              ghi     11
+(1)   85/ B58 : BC                              phi     12
+(1)   86/ B59 : 8B                              glo     11
+(1)   87/ B5A : AC                              plo     12
+(1)   88/ B5B : (MACRO)[174]            FB3:    call    ADD16
+(1)   88/ B5B : D4                              sep     rcall
+(1)   88/ B5C : 0D 11                           db      (ADD16>>8)&0FFh, ADD16&0FFh
+(1)   89/ B5E : 2C                              db      FROOT&0FFh
+(1)   90/ B5F : 2D                              dec     13
+(1)   91/ B60 : 8D                              glo     13
+(1)   92/ B61 : CA 0B 5B                        lbnz    FB3
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 33 - 12/29/26 22:10:49
+
+
+(1)   93/ B64 : F8 04                           ldi     4               ; 12 = root entries / 16
+(1)   94/ B66 : AD                              plo     13
+(1)   95/ B67 : 9F                      FB4:    ghi     15
+(1)   96/ B68 : F6                              shr
+(1)   97/ B69 : BF                              phi     15
+(1)   98/ B6A : 8F                              glo     15
+(1)   99/ B6B : 76                              shrc
+(1)  100/ B6C : AF                              plo     15
+(1)  101/ B6D : 2D                              dec     13
+(1)  102/ B6E : 8D                              glo     13
+(1)  103/ B6F : CA 0B 67                        lbnz    FB4
+(1)  104/ B72 : 9F                              ghi     15
+(1)  105/ B73 : BC                              phi     12
+(1)  106/ B74 : 8F                              glo     15
+(1)  107/ B75 : AC                              plo     12
+(1)  108/ B76 : (MACRO)[175]                    ldptr   10,FCNT
+(1)  108/ B76 : F8 FA                           ldi     (FCNT)>>8
+(1)  108/ B78 : BA                              phi     10
+(1)  108/ B79 : F8 36                           ldi     (FCNT)&0FFh
+(1)  108/ B7B : AA                              plo     10
+(1)  109/ B7C : 8F                              glo     15
+(1)  110/ B7D : 5A                              str     10              ; root sectors (< 256)
+(1)  111/ B7E : (MACRO)[176]                    call    CPY4            ; FDATA = FROOT + root sectors
+(1)  111/ B7E : D4                              sep     rcall
+(1)  111/ B7F : 0C EF                           db      (CPY4>>8)&0FFh, CPY4&0FFh
+(1)  112/ B81 : 2C 28                           db      FROOT&0FFh, FDATA&0FFh
+(1)  113/ B83 : (MACRO)[177]                    call    ADD16
+(1)  113/ B83 : D4                              sep     rcall
+(1)  113/ B84 : 0D 11                           db      (ADD16>>8)&0FFh, ADD16&0FFh
+(1)  114/ B86 : 28                              db      FDATA&0FFh
+(1)  115/ B87 :                         
+(1)  116/ B87 :                         ; ---- scan the root directory ----------------------------------------------
+(1)  117/ B87 : (MACRO)[178]            FDIR:   call    CPYLBA
+(1)  117/ B87 : D4                              sep     rcall
+(1)  117/ B88 : 0D 03                           db      (CPYLBA>>8)&0FFh, CPYLBA&0FFh
+(1)  118/ B8A : 2C                              db      FROOT&0FFh
+(1)  119/ B8B : (MACRO)[179]                    call    RDBUF
+(1)  119/ B8B : D4                              sep     rcall
+(1)  119/ B8C : 0C E6                           db      (RDBUF>>8)&0FFh, RDBUF&0FFh
+(1)  120/ B8E : CA 0C E3                        lbnz    FERR
+(1)  121/ B91 : (MACRO)[180]                    ldptr   10,SDBUF        ; 10 = entry
+(1)  121/ B91 : F8 F8                           ldi     (SDBUF)>>8
+(1)  121/ B93 : BA                              phi     10
+(1)  121/ B94 : F8 00                           ldi     (SDBUF)&0FFh
+(1)  121/ B96 : AA                              plo     10
+(1)  122/ B97 : F8 10                           ldi     16
+(1)  123/ B99 : AD                              plo     13
+(1)  124/ B9A : 0A                      FD1:    ldn     10
+(1)  125/ B9B : C2 0C D6                        lbz     FE3             ; end of directory
+(1)  126/ B9E : 8A                              glo     10
+(1)  127/ B9F : AB                              plo     11
+(1)  128/ BA0 : 9A                              ghi     10
+(1)  129/ BA1 : BB                              phi     11              ; 11 = compare pointer
+(1)  130/ BA2 : (MACRO)[181]                    ldptr   12,FNAME
+(1)  130/ BA2 : F8 0A                           ldi     (FNAME)>>8
+(1)  130/ BA4 : BC                              phi     12
+(1)  130/ BA5 : F8 A9                           ldi     (FNAME)&0FFh
+(1)  130/ BA7 : AC                              plo     12
+(1)  131/ BA8 : F8 0B                           ldi     11
+(1)  132/ BAA : AF                              plo     15
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 34 - 12/29/26 22:10:49
+
+
+(1)  133/ BAB : EB                              sex     11
+(1)  134/ BAC : 4C                      FD2:    lda     12
+(1)  135/ BAD : F3                              xor
+(1)  136/ BAE : CA 0B BD                        lbnz    FD3
+(1)  137/ BB1 : 1B                              inc     11
+(1)  138/ BB2 : 2F                              dec     15
+(1)  139/ BB3 : 8F                              glo     15
+(1)  140/ BB4 : CA 0B AC                        lbnz    FD2
+(1)  141/ BB7 : 0B                              ldn     11              ; attribute: not a directory or label
+(1)  142/ BB8 : FA 18                           ani     18h
+(1)  143/ BBA : C2 0B E5                        lbz     FFOUND
+(1)  144/ BBD : E2                      FD3:    sex     rSP
+(1)  145/ BBE : 8A                              glo     10
+(1)  146/ BBF : FC 20                           adi     32
+(1)  147/ BC1 : AA                              plo     10
+(1)  148/ BC2 : 9A                              ghi     10
+(1)  149/ BC3 : 7C 00                           adci    0
+(1)  150/ BC5 : BA                              phi     10
+(1)  151/ BC6 : 2D                              dec     13
+(1)  152/ BC7 : 8D                              glo     13
+(1)  153/ BC8 : CA 0B 9A                        lbnz    FD1
+(1)  154/ BCB : F8 01                           ldi     1
+(1)  155/ BCD : AC                              plo     12
+(1)  156/ BCE : F8 00                           ldi     0
+(1)  157/ BD0 : BC                              phi     12
+(1)  158/ BD1 : (MACRO)[182]                    call    ADD16
+(1)  158/ BD1 : D4                              sep     rcall
+(1)  158/ BD2 : 0D 11                           db      (ADD16>>8)&0FFh, ADD16&0FFh
+(1)  159/ BD4 : 2C                              db      FROOT&0FFh
+(1)  160/ BD5 : (MACRO)[183]                    ldptr   10,FCNT
+(1)  160/ BD5 : F8 FA                           ldi     (FCNT)>>8
+(1)  160/ BD7 : BA                              phi     10
+(1)  160/ BD8 : F8 36                           ldi     (FCNT)&0FFh
+(1)  160/ BDA : AA                              plo     10
+(1)  161/ BDB : 0A                              ldn     10
+(1)  162/ BDC : FF 01                           smi     1
+(1)  163/ BDE : 5A                              str     10
+(1)  164/ BDF : CA 0B 87                        lbnz    FDIR
+(1)  165/ BE2 : C0 0C D6                        lbr     FE3
+(1)  166/ BE5 :                         
+(1)  167/ BE5 : E2                      FFOUND: sex     rSP
+(1)  168/ BE6 : 8A                              glo     10
+(1)  169/ BE7 : FC 1A                           adi     26
+(1)  170/ BE9 : AA                              plo     10
+(1)  171/ BEA : 9A                              ghi     10
+(1)  172/ BEB : 7C 00                           adci    0
+(1)  173/ BED : BA                              phi     10
+(1)  174/ BEE : (MACRO)[184]                    ldptr   11,FCLU+1
+(1)  174/ BEE : F8 FA                           ldi     (FCLU+1)>>8
+(1)  174/ BF0 : BB                              phi     11
+(1)  174/ BF1 : F8 32                           ldi     (FCLU+1)&0FFh
+(1)  174/ BF3 : AB                              plo     11
+(1)  175/ BF4 : 4A                              lda     10              ; first cluster
+(1)  176/ BF5 : 5B                              str     11
+(1)  177/ BF6 : 2B                              dec     11
+(1)  178/ BF7 : 4A                              lda     10
+(1)  179/ BF8 : 5B                              str     11
+(1)  180/ BF9 : 4A                              lda     10              ; size, 4 bytes little endian
+(1)  181/ BFA : AC                              plo     12
+(1)  182/ BFB : 4A                              lda     10
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 35 - 12/29/26 22:10:49
+
+
+(1)  183/ BFC : BC                              phi     12
+(1)  184/ BFD : 4A                              lda     10
+(1)  185/ BFE : CA 0C DC                        lbnz    FE4
+(1)  186/ C01 : 0A                              ldn     10
+(1)  187/ C02 : CA 0C DC                        lbnz    FE4
+(1)  188/ C05 : 9C                              ghi     12              ; sectors = (size + 511) / 512
+(1)  189/ C06 : FF 6A                           smi     FMAX
+(1)  190/ C08 : C3 0C DC                        lbdf    FE4
+(1)  191/ C0B : 8C                              glo     12
+(1)  192/ C0C : FC FF                           adi     0FFh
+(1)  193/ C0E : 9C                              ghi     12
+(1)  194/ C0F : 7C 01                           adci    1
+(1)  195/ C11 : F6                              shr
+(1)  196/ C12 : C2 0C DC                        lbz     FE4
+(1)  197/ C15 : AC                              plo     12
+(1)  198/ C16 : (MACRO)[185]                    ldptr   11,FSEC         ; ldptr uses D, so park the count first
+(1)  198/ C16 : F8 FA                           ldi     (FSEC)>>8
+(1)  198/ C18 : BB                              phi     11
+(1)  198/ C19 : F8 33                           ldi     (FSEC)&0FFh
+(1)  198/ C1B : AB                              plo     11
+(1)  199/ C1C : 8C                              glo     12
+(1)  200/ C1D : 5B                              str     11
+(1)  201/ C1E : 1B                              inc     11
+(1)  202/ C1F : F8 80                           ldi     FLOAD>>8
+(1)  203/ C21 : 5B                              str     11
+(1)  204/ C22 : 1B                              inc     11
+(1)  205/ C23 : F8 00                           ldi     0
+(1)  206/ C25 : 5B                              str     11
+(1)  207/ C26 :                         
+(1)  208/ C26 :                         ; ---- load cluster by cluster ----------------------------------------------
+(1)  209/ C26 : (MACRO)[186]            FCL:    ldptr   10,FCLU
+(1)  209/ C26 : F8 FA                           ldi     (FCLU)>>8
+(1)  209/ C28 : BA                              phi     10
+(1)  209/ C29 : F8 31                           ldi     (FCLU)&0FFh
+(1)  209/ C2B : AA                              plo     10
+(1)  210/ C2C : 4A                              lda     10
+(1)  211/ C2D : BC                              phi     12
+(1)  212/ C2E : 0A                              ldn     10
+(1)  213/ C2F : AC                              plo     12              ; 12 = cluster - 2
+(1)  214/ C30 : 2C                              dec     12
+(1)  215/ C31 : 2C                              dec     12
+(1)  216/ C32 : (MACRO)[187]                    call    CPY4
+(1)  216/ C32 : D4                              sep     rcall
+(1)  216/ C33 : 0C EF                           db      (CPY4>>8)&0FFh, CPY4&0FFh
+(1)  217/ C35 : 28 38                           db      FDATA&0FFh, SDLBAW&0FFh
+(1)  218/ C37 : (MACRO)[188]                    ldptr   10,FSPC
+(1)  218/ C37 : F8 FA                           ldi     (FSPC)>>8
+(1)  218/ C39 : BA                              phi     10
+(1)  218/ C3A : F8 30                           ldi     (FSPC)&0FFh
+(1)  218/ C3C : AA                              plo     10
+(1)  219/ C3D : 0A                              ldn     10
+(1)  220/ C3E : AD                              plo     13
+(1)  221/ C3F : (MACRO)[189]                    ldptr   11,FCNT
+(1)  221/ C3F : F8 FA                           ldi     (FCNT)>>8
+(1)  221/ C41 : BB                              phi     11
+(1)  221/ C42 : F8 36                           ldi     (FCNT)&0FFh
+(1)  221/ C44 : AB                              plo     11
+(1)  222/ C45 : 8D                              glo     13
+(1)  223/ C46 : 5B                              str     11
+(1)  224/ C47 : (MACRO)[190]            FC1:    call    ADD16           ; LBA += (cluster-2), spc times
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 36 - 12/29/26 22:10:49
+
+
+(1)  224/ C47 : D4                              sep     rcall
+(1)  224/ C48 : 0D 11                           db      (ADD16>>8)&0FFh, ADD16&0FFh
+(1)  225/ C4A : 38                              db      SDLBAW&0FFh
+(1)  226/ C4B : 2D                              dec     13
+(1)  227/ C4C : 8D                              glo     13
+(1)  228/ C4D : CA 0C 47                        lbnz    FC1
+(1)  229/ C50 : (MACRO)[191]                    call    CPYLBA
+(1)  229/ C50 : D4                              sep     rcall
+(1)  229/ C51 : 0D 03                           db      (CPYLBA>>8)&0FFh, CPYLBA&0FFh
+(1)  230/ C53 : 38                              db      SDLBAW&0FFh
+(1)  231/ C54 : (MACRO)[192]            FC2:    ldptr   10,FDST
+(1)  231/ C54 : F8 FA                           ldi     (FDST)>>8
+(1)  231/ C56 : BA                              phi     10
+(1)  231/ C57 : F8 34                           ldi     (FDST)&0FFh
+(1)  231/ C59 : AA                              plo     10
+(1)  232/ C5A : 4A                              lda     10
+(1)  233/ C5B : BF                              phi     15
+(1)  234/ C5C : 0A                              ldn     10
+(1)  235/ C5D : AF                              plo     15
+(1)  236/ C5E : (MACRO)[193]                    call    SDREAD
+(1)  236/ C5E : D4                              sep     rcall
+(1)  236/ C5F : 09 E6                           db      (SDREAD>>8)&0FFh, SDREAD&0FFh
+(1)  237/ C61 : CA 0C E3                        lbnz    FERR
+(1)  238/ C64 : (MACRO)[194]                    ldptr   10,FDST
+(1)  238/ C64 : F8 FA                           ldi     (FDST)>>8
+(1)  238/ C66 : BA                              phi     10
+(1)  238/ C67 : F8 34                           ldi     (FDST)&0FFh
+(1)  238/ C69 : AA                              plo     10
+(1)  239/ C6A : 9F                              ghi     15
+(1)  240/ C6B : 5A                              str     10
+(1)  241/ C6C : 1A                              inc     10
+(1)  242/ C6D : 8F                              glo     15
+(1)  243/ C6E : 5A                              str     10
+(1)  244/ C6F : (MACRO)[195]                    ldptr   10,FSEC
+(1)  244/ C6F : F8 FA                           ldi     (FSEC)>>8
+(1)  244/ C71 : BA                              phi     10
+(1)  244/ C72 : F8 33                           ldi     (FSEC)&0FFh
+(1)  244/ C74 : AA                              plo     10
+(1)  245/ C75 : 0A                              ldn     10
+(1)  246/ C76 : FF 01                           smi     1
+(1)  247/ C78 : 5A                              str     10
+(1)  248/ C79 : C2 80 00                        lbz     FLOAD           ; whole file is in: run it
+(1)  249/ C7C : (MACRO)[196]                    call    SDINC
+(1)  249/ C7C : D4                              sep     rcall
+(1)  249/ C7D : 08 3C                           db      (SDINC>>8)&0FFh, SDINC&0FFh
+(1)  250/ C7F : (MACRO)[197]                    ldptr   10,FCNT
+(1)  250/ C7F : F8 FA                           ldi     (FCNT)>>8
+(1)  250/ C81 : BA                              phi     10
+(1)  250/ C82 : F8 36                           ldi     (FCNT)&0FFh
+(1)  250/ C84 : AA                              plo     10
+(1)  251/ C85 : 0A                              ldn     10
+(1)  252/ C86 : FF 01                           smi     1
+(1)  253/ C88 : 5A                              str     10
+(1)  254/ C89 : CA 0C 54                        lbnz    FC2
+(1)  255/ C8C :                                 ; next cluster from the FAT
+(1)  256/ C8C : (MACRO)[198]                    call    CPY4
+(1)  256/ C8C : D4                              sep     rcall
+(1)  256/ C8D : 0C EF                           db      (CPY4>>8)&0FFh, CPY4&0FFh
+(1)  257/ C8F : 24 38                           db      FFAT&0FFh, SDLBAW&0FFh
+(1)  258/ C91 : (MACRO)[199]                    ldptr   10,FCLU
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 37 - 12/29/26 22:10:49
+
+
+(1)  258/ C91 : F8 FA                           ldi     (FCLU)>>8
+(1)  258/ C93 : BA                              phi     10
+(1)  258/ C94 : F8 31                           ldi     (FCLU)&0FFh
+(1)  258/ C96 : AA                              plo     10
+(1)  259/ C97 : 0A                              ldn     10
+(1)  260/ C98 : AC                              plo     12
+(1)  261/ C99 : F8 00                           ldi     0
+(1)  262/ C9B : BC                              phi     12
+(1)  263/ C9C : (MACRO)[200]                    call    ADD16
+(1)  263/ C9C : D4                              sep     rcall
+(1)  263/ C9D : 0D 11                           db      (ADD16>>8)&0FFh, ADD16&0FFh
+(1)  264/ C9F : 38                              db      SDLBAW&0FFh
+(1)  265/ CA0 : (MACRO)[201]                    call    CPYLBA
+(1)  265/ CA0 : D4                              sep     rcall
+(1)  265/ CA1 : 0D 03                           db      (CPYLBA>>8)&0FFh, CPYLBA&0FFh
+(1)  266/ CA3 : 38                              db      SDLBAW&0FFh
+(1)  267/ CA4 : (MACRO)[202]                    call    RDBUF
+(1)  267/ CA4 : D4                              sep     rcall
+(1)  267/ CA5 : 0C E6                           db      (RDBUF>>8)&0FFh, RDBUF&0FFh
+(1)  268/ CA7 : CA 0C E3                        lbnz    FERR
+(1)  269/ CAA : (MACRO)[203]                    ldptr   10,FCLU+1
+(1)  269/ CAA : F8 FA                           ldi     (FCLU+1)>>8
+(1)  269/ CAC : BA                              phi     10
+(1)  269/ CAD : F8 32                           ldi     (FCLU+1)&0FFh
+(1)  269/ CAF : AA                              plo     10
+(1)  270/ CB0 : 0A                              ldn     10
+(1)  271/ CB1 : FE                              shl                     ; offset = low byte * 2
+(1)  272/ CB2 : AB                              plo     11
+(1)  273/ CB3 : F8 F8                           ldi     SDBUF>>8
+(1)  274/ CB5 : 7C 00                           adci    0
+(1)  275/ CB7 : BB                              phi     11
+(1)  276/ CB8 : 4B                              lda     11              ; new low byte
+(1)  277/ CB9 : 5A                              str     10
+(1)  278/ CBA : 2A                              dec     10
+(1)  279/ CBB : 0B                              ldn     11              ; new high byte
+(1)  280/ CBC : 5A                              str     10
+(1)  281/ CBD : FB FF                           xri     0FFh
+(1)  282/ CBF : CA 0C C9                        lbnz    FC3
+(1)  283/ CC2 : 1A                              inc     10
+(1)  284/ CC3 : 0A                              ldn     10
+(1)  285/ CC4 : FF F8                           smi     0F8h
+(1)  286/ CC6 : C3 0C E1                        lbdf    FE5
+(1)  287/ CC9 : C0 0C 26                FC3:    lbr     FCL
+(1)  288/ CCC :                         
+(1)  289/ CCC : F8 E1                   FE1:    ldi     0E1h
+(1)  290/ CCE : C0 0C E3                        lbr     FERR
+(1)  291/ CD1 : F8 E2                   FE2:    ldi     0E2h
+(1)  292/ CD3 : C0 0C E3                        lbr     FERR
+(1)  293/ CD6 : E2                      FE3:    sex     rSP
+(1)  294/ CD7 : F8 E3                           ldi     0E3h
+(1)  295/ CD9 : C0 0C E3                        lbr     FERR
+(1)  296/ CDC : F8 E4                   FE4:    ldi     0E4h
+(1)  297/ CDE : C0 0C E3                        lbr     FERR
+(1)  298/ CE1 : F8 E5                   FE5:    ldi     0E5h
+(1)  299/ CE3 : C0 03 7A                FERR:   lbr     BOOTERR         ; D = code; the includer reports it
+(1)  300/ CE6 :                         
+(1)  301/ CE6 :                         ; ---- helpers. Inline bytes are offsets into the FW page --------------------
+(1)  302/ CE6 : (MACRO)[204]            RDBUF:  ldptr   15,SDBUF
+(1)  302/ CE6 : F8 F8                           ldi     (SDBUF)>>8
+(1)  302/ CE8 : BF                              phi     15
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 38 - 12/29/26 22:10:49
+
+
+(1)  302/ CE9 : F8 00                           ldi     (SDBUF)&0FFh
+(1)  302/ CEB : AF                              plo     15
+(1)  303/ CEC : C0 09 E6                        lbr     SDREAD          ; returns to our caller
+(1)  304/ CEF :                         ; CPY4 src,dst : copy a 4 byte number inside FW
+(1)  305/ CEF : F8 FA                   CPY4:   ldi     FW>>8
+(1)  306/ CF1 : B8                              phi     8
+(1)  307/ CF2 : B9                              phi     9
+(1)  308/ CF3 : 46                              lda     rLNK
+(1)  309/ CF4 : A8                              plo     8
+(1)  310/ CF5 : 46                              lda     rLNK
+(1)  311/ CF6 : A9                              plo     9
+(1)  312/ CF7 : F8 04                   CP4:    ldi     4
+(1)  313/ CF9 : AA                              plo     10
+(1)  314/ CFA : 48                      CP41:   lda     8
+(1)  315/ CFB : 59                              str     9
+(1)  316/ CFC : 19                              inc     9
+(1)  317/ CFD : 2A                              dec     10
+(1)  318/ CFE : 8A                              glo     10
+(1)  319/ CFF : CA 0C FA                        lbnz    CP41
+(1)  320/ D02 : (MACRO)[205]                    rtn
+(1)  320/ D02 : D5                              sep     rret
+(1)  321/ D03 :                         ; CPYLBA src : SDLBA = FW number
+(1)  322/ D03 : F8 FA                   CPYLBA: ldi     FW>>8
+(1)  323/ D05 : B8                              phi     8
+(1)  324/ D06 : 46                              lda     rLNK
+(1)  325/ D07 : A8                              plo     8
+(1)  326/ D08 : (MACRO)[206]                    ldptr   9,SDLBA
+(1)  326/ D08 : F8 FA                           ldi     (SDLBA)>>8
+(1)  326/ D0A : B9                              phi     9
+(1)  326/ D0B : F8 00                           ldi     (SDLBA)&0FFh
+(1)  326/ D0D : A9                              plo     9
+(1)  327/ D0E : C0 0C F7                        lbr     CP4
+(1)  328/ D11 :                         ; ADD16 dst : FW number += register 12
+(1)  329/ D11 : F8 FA                   ADD16:  ldi     FW>>8
+(1)  330/ D13 : B8                              phi     8
+(1)  331/ D14 : 46                              lda     rLNK
+(1)  332/ D15 : FC 03                           adi     3
+(1)  333/ D17 : A8                              plo     8
+(1)  334/ D18 : E8                              sex     8
+(1)  335/ D19 : 8C                              glo     12
+(1)  336/ D1A : F4                              add
+(1)  337/ D1B : 58                              str     8
+(1)  338/ D1C : 28                              dec     8
+(1)  339/ D1D : 9C                              ghi     12
+(1)  340/ D1E : 74                              adc
+(1)  341/ D1F : 58                              str     8
+(1)  342/ D20 : 28                              dec     8
+(1)  343/ D21 : F8 00                           ldi     0
+(1)  344/ D23 : 74                              adc
+(1)  345/ D24 : 58                              str     8
+(1)  346/ D25 : 28                              dec     8
+(1)  347/ D26 : F8 00                           ldi     0
+(1)  348/ D28 : 74                              adc
+(1)  349/ D29 : 58                              str     8
+(1)  350/ D2A : E2                              sex     rSP
+(1)  351/ D2B : (MACRO)[207]                    rtn
+(1)  351/ D2B : D5                              sep     rret
+(1)  352/ D2C :                         
+     361/ D2C :                         
+     362/ D2C : =>FALSE                         if      $>3800h
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 39 - 12/29/26 22:10:49
+
+
+     363/ D2C :                                 error   "boot ROM does not fit below 3800h"
+     364/ D2C : [362]                           endif
+     365/ D2C :                                 end
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 40 - 12/29/26 22:10:49
+
+
+  Symbol Table (* = unused):
+  --------------------------
+
+ AB :                           21B C |  ABL1 :                         221 C |
+ ABL2 :                         224 C |  ABW :                          21F C |
+*ACC :                        0F000 - |  ADD16 :                       0D11 C |
+*AID :                        0EECE - | *ANDIM :                      0EEF1 - |
+*ARCHITECTURE :                                      "x86_64-unknown-linux" - |
+*ARYBOT :                     0EECA - |  ARYTOP :                      7A00 - |
+*ATOT :                       0EEFA - | *ATYPE :                      0EEF0 - |
+*AUTOF :                      0EEFC - |  A_512 :                        7DB C |
+ A_HCS :                        7D7 C |  A_VOLT :                       7D3 C |
+ A_ZERO :                       7CF C |  BASORG :                      8000 - |
+ BOOT :                         367 C |  BOOTERR :                      37A C |
+ BS :                         0F040 - |  BUFMAX :                        5E - |
+ BV :                         0F000 - | *CASESENSITIVE :                  0 - |
+ CHC1 :                         1DC C | *COL :                        0F04F - |
+*CONBRK :                       196 C |  CONCLR :                       1A8 C |
+ CONHC :                        1D0 C |  CONHEX2 :                      1C7 C |
+*CONIN :                        161 C |  CONOUT :                       121 C |
+ CONPAGE :                      100 C |  CONPUTS :                      1BC C |
+*CONSTPI :     3.141592653589793239 - |  CP4 :                         0CF7 C |
+ CP41 :                        0CFA C |  CPSX :                         1C6 C |
+ CPY4 :                        0CEF C |  CPYLBA :                      0D03 C |
+ CR :                            0D - | *CSP :                        0F044 - |
+ CSTK :                       0FB00 - |  CTRLC :                          3 - |
+*CURL :                       0F042 - |  CV0 :                          557 C |
+ CVBAD :                        572 C |  CVDIG :                        56F C |
+ CVT :                          549 C | *DATE :                  "12/29/26" - |
+*DBUF :                       0F200 - | *DGT :                        0F019 - |
+*DIGS :                       0F009 - | *DMODE :                      0EEEC - |
+*DPTR :                       0EEEA - | *DREC :                       0EEE8 - |
+*EPTR :                       0F050 - |  ESC :                           1B - |
+*ESPV :                       0F046 - |  ESTK :                       0FD00 - |
+*EXPV :                       0F017 - | *FALSE :                          0 - |
+ FB0 :                         0ABD C |  FB1 :                         0B03 C |
+ FB2 :                         0B49 C |  FB3 :                         0B5B C |
+ FB4 :                         0B67 C |  FBOOT :                       0AB4 C |
+ FBPB :                        0B15 C |  FC1 :                         0C47 C |
+ FC2 :                         0C54 C |  FC3 :                         0CC9 C |
+ FCL :                         0C26 C |  FCLU :                       0FA31 - |
+ FCNT :                       0FA36 - |  FD1 :                         0B9A C |
+ FD2 :                         0BAC C |  FD3 :                         0BBD C |
+ FDATA :                      0FA28 - |  FDIR :                        0B87 C |
+ FDST :                       0FA34 - |  FE1 :                         0CCC C |
+ FE2 :                         0CD1 C |  FE3 :                         0CD6 C |
+ FE4 :                         0CDC C |  FE5 :                         0CE1 C |
+ FERR :                        0CE3 C | *FERRV :                      0F06F - |
+ FFAT :                       0FA24 - |  FFOUND :                      0BE5 C |
+*FLG :                        0F01A - |  FLOAD :                       8000 - |
+*FLOATMAX :   1.18973149535725E4932 - |  FMAX :                          6A - |
+ FNAME :                       0AA9 C | *FNB :                        0F220 - |
+*FP1 :                        0FA40 - | *FP2 :                        0FA48 - |
+ FPART :                      0FA20 - | *FRE :                        0EEC4 - |
+ FROOT :                      0FA2C - | *FSBUF0 :                     0F300 - |
+*FSBUF1 :                     0F500 - |  FSEC :                       0FA33 - |
+ FSPC :                       0FA30 - |  FSW :                        0F700 - |
+*FS_AC :                      0F746 - | *FS_AL :                      0F748 - |
+*FS_BYTE :                    0F754 - | *FS_CH :                      0F728 - |
+*FS_CUR :                     0F744 - | *FS_DATA :                    0F70C - |
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 41 - 12/29/26 22:10:49
+
+
+*FS_DC :                      0F74B - | *FS_DIX :                     0F722 - |
+*FS_DN :                      0F74D - | *FS_DP :                      0F75B - |
+*FS_ERR :                     0F71A - | *FS_FAT :                     0F704 - |
+*FS_FCB0 :                    0F760 - | *FS_FCBP :                    0F729 - |
+*FS_FREEI :                   0F724 - | *FS_FSZ :                     0F713 - |
+*FS_HINT :                    0F720 - | *FS_MAG :                     0F75D - |
+*FS_MAXC :                    0F717 - | *FS_MBL :                     0F71C - |
+*FS_MBV :                     0F71B - | *FS_MNT :                     0F719 - |
+*FS_MODE :                    0F743 - | *FS_NAMEP :                   0F726 - |
+*FS_NB :                      0F737 - | *FS_NC :                      0F751 - |
+*FS_NFAT :                    0F712 - | *FS_PART :                    0F700 - |
+*FS_PH :                      0F74A - | *FS_RC :                      0F757 - |
+*FS_RENT :                    0F715 - | *FS_RN :                      0F759 - |
+*FS_ROOT :                    0F708 - | *FS_RP :                      0F755 - |
+*FS_SHIFT :                   0F711 - | *FS_SIC :                     0F753 - |
+*FS_SPC :                     0F710 - | *FS_T4A :                     0F72B - |
+*FS_T4B :                     0F72F - | *FS_TA :                      0F74F - |
+*FS_TC :                      0F733 - | *FS_TD :                      0F735 - |
+ FW :                         0FA20 - |  GETLN :                        300 C |
+*HAS64 :                          1 - |  HBE :                          5A0 C |
+ HBUF :                       0F100 - |  HEXB :                         575 C |
+ IBUF :                       0F100 - | *IDX :                        0F016 - |
+*IDXBUF :                     0EEF2 - | *INIMAGE :                        1 - |
+ INIT :                         200 C |  INIT3 :                        207 C |
+*INTWIDTH :                      80 - | *KEXP :                       0F013 - |
+ K_CB1 :                        19F C |  K_EXITC :                      100 C |
+ K_EXITR :                      112 C |  K_GB :                         179 C |
+ K_GD :                         175 C |  K_GH :                         167 C |
+ K_GJ :                         185 C |  K_GL :                         18E C |
+ K_GM :                         180 C |  K_GS :                         16F C |
+ K_GW :                         161 C |  K_GX :                         194 C |
+ K_PBIT :                       133 C |  K_PJOIN :                      13D C |
+ K_PONE :                       13B C |  K_PQ1 :                        12A C |
+ K_PQ1X :                       12B C |  K_PQ2 :                        141 C |
+ K_PQ2X :                       142 C |  K_PQ3 :                        158 C |
+ K_PQ3X :                       159 C |  K_PT1 :                        12F C |
+ K_PT2 :                        145 C |  K_PT3 :                        15C C |
+ LB :                           31E C |  LBAD :                         522 C |
+ LCK :                          500 C |  LCTL :                         34D C |
+ LD :                           31A C |  LD1 :                          4DF C |
+*LENV :                       0F06A - |  LEOL :                         360 C |
+ LERR :                         52C C |  LESC :                         359 C |
+ LF :                            0A - |  LH :                           30C C |
+*LIMF :                       0F053 - | *LINENO :                     0F048 - |
+*LISTON :                         1 - |  LJ :                           32A C |
+ LL :                           333 C |  LL1 :                          49B C |
+ LL2 :                          4B4 C |  LM :                           325 C |
+ LNEXT :                        4FC C | *LNLEN :                      0F068 - |
+ LOK :                          4FA C |  LRUN :                         51C C |
+ LS :                           314 C | *LSTHI :                      0F064 - |
+*LSTLO :                      0F062 - | *LTYPE :                      0EEC2 - |
+ LW :                           306 C |  LX :                           339 C |
+*MACEXP :                         7 - | *MM :                         0FA60 - |
+*MOMCPU :                      1802 - | *MOMCPUNAME :                "1802" - |
+ MW :                         0FA40 - |  M_01 :                         3C5 C |
+ M_E1 :                         3D8 C |  M_E2 :                         3F6 C |
+ M_E3 :                         410 C |  M_E4 :                         42C C |
+ M_E5 :                         452 C | *N32 :                        0F005 - |
+*NDIG :                       0F015 - | *NEGF :                       0F066 - |
+*NESTMAX :                      100 - | *NETV :                       0F018 - |
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 42 - 12/29/26 22:10:49
+
+
+*NUMOUT :                     0F03D - | *OBUF :                       0F020 - |
+*OUTMODE :                    0F06E - | *PEND :                       0F040 - |
+*PFLAG :                      0F052 - | *PKADR :                      0EECC - |
+*POWN :                       0F06C - |  PROG :                        4000 - |
+*R0 :                             0 - |  R1 :                             1 - |
+ R7 :                             7 - |  R8 :                             8 - |
+ R9 :                             9 - | *RA :                            0A - |
+ RACC :                          0F - | *RB :                            0B - |
+ RBAUD :                         0E - |  RC :                            0C - |
+ RCALL :                          4 - |  RCNT :                          0A - |
+*RD :                            0D - |  RDBUF :                       0CE6 C |
+ RE :                            0E - |  RECOVER :                      46C C |
+*RELAXED :                        0 - | *RELM :                       0F06B - |
+ REND :                           8 - |  RF :                            0F - |
+ RLNK :                           6 - |  RLP :                           0B - |
+ RPC :                            3 - |  RPTR :                           7 - |
+ RRET :                           5 - |  RSER :                           9 - |
+ RSP :                            2 - |  RTMP :                          0D - |
+*SAVR7 :                      0F05E - | *SAVTP :                      0F01B - |
+ SBC :                           0B - |  SBF :                           0F - |
+*SBUF :                       0EED0 - | *SCNT :                       0EEC9 - |
+ SCRTCALL :                     101 C |  SCRTRET :                      113 C |
+ SDA1 :                         89D C |  SDAH :                         88E C |
+ SDARG :                      0FA05 - |  SDARGB :                       85F C |
+ SDB1 :                         611 C |  SDB2 :                         626 C |
+ SDB3 :                         62A C |  SDBUF :                      0F800 - |
+ SDBYTE :                       607 C |  SDC1 :                         7E8 C |
+ SDC2 :                         7FE C |  SDC3 :                         809 C |
+ SDC4 :                         80B C |  SDC5 :                         811 C |
+ SDC6 :                         823 C |  SDCLK :                        630 C |
+ SDCMD :                        7DF C | *SDCNT :                      0FA0F - |
+ SDDESEL :                      646 C |  SDENSURE :                     9D9 C |
+ SDF1 :                         717 C |  SDF256 :                       710 C |
+ SDHCS :                      0FA0E - |  SDINC :                        83C C |
+ SDINIT :                       8A8 C |  SDIX :                         85E C |
+ SDK1 :                         634 C |  SDLBA :                      0FA00 - |
+ SDLBAW :                     0FA38 - |  SDN1 :                         82D C |
+ SDOCR :                      0FA09 - |  SDR0 :                         9ED C |
+ SDR1 :                       0FA0D - |  SDR1A :                       0A03 C |
+ SDR2 :                        0A06 C |  SDR3 :                        0A28 C |
+ SDRE :                        0A3A C |  SDREAD :                       9E6 C |
+ SDRN :                         82C C |  SDRT :                        0A23 C |
+ SDRTB :                        700 C |  SDTAB :                        600 C |
+ SDTYPE :                     0FA04 - |  SDW :                        0FA00 - |
+ SDW0 :                        0A47 C |  SDW1 :                        0A5D C |
+ SDW2 :                        0A89 C |  SDW256 :                       75E C |
+ SDW3 :                        0A9F C |  SDWE :                        0AA4 C |
+ SDWL :                         765 C | *SDWRITE :                     0A40 C |
+*SGNF :                       0F014 - |  SI0 :                          8B9 C |
+ SI1 :                          8D6 C |  SI2 :                          8FB C |
+ SI3 :                          923 C |  SI7 :                          934 C |
+ SI8 :                          955 C |  SI9 :                          95B C |
+ SIDN :                         9CB C |  SIE2 :                         920 C |
+ SIE4 :                         9AF C |  SIE6 :                         9D6 C |
+ SIF :                          928 C |  SIN :                           0A - |
+ SIOK :                         977 C |  SISC :                         9B5 C |
+*SIZB :                       0EEE0 - | *SLEN :                       0EEC0 - |
+ SRS :                           0D - |  SSH :                            9 - |
+*SSTART :                     0EEC8 - |  STAB :                           8 - |
+*STEPF :                      0F058 - |  STKTOP :                     0FFFF - |
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 43 - 12/29/26 22:10:49
+
+
+ STRTOP :                     0EB00 - |  SVARS :                      0EB00 - |
+ SWP :                           0C - |  SY1 :                          1B0 C |
+ SY2 :                          1B1 C |  SYNC :                         1AD C |
+*TBUF :                       0F180 - | *TIME :                  "22:10:49" - |
+*TMPF :                       0F038 - | *TMPW :                       0F04D - |
+*TOKV :                       0F06D - | *TRAMP :                      0F070 - |
+*TRUE :                           1 - | *TSP :                        0EEC6 - |
+*TSTK :                       0EE60 - | *TSTKEND :                    0EEC0 - |
+*USEREND :                    0F300 - | *USERML :                     0F230 - |
+*VADR :                       0F04B - | *VADR2 :                      0F060 - |
+*VARS :                        7A00 - | *VBUF :                       0EF00 - |
+*VERSION :                     142F - | *VTYPE :                      0EEC1 - |
+*XE :                         0FA51 - | *XG :                         0FA56 - |
+*XM :                         0FA52 - | *XS :                         0FA50 - |
+*YE :                         0FA59 - | *YM :                         0FA5A - |
+*YS :                         0FA58 - |
+
+    384 symbols
+    149 unused symbols
+
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 44 - 12/29/26 22:10:49
+
+
+  Defined Macros:
+  ---------------
+
+BITM                                  | CALL                                 
+LDP                                   | LDPTR                                
+RTN                                   | WBIT                                 
+
+      6 macros
+
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 45 - 12/29/26 22:10:49
+
+
+  Code Pages:
+  ----------
+
+STANDARD (0 changed characters)
+
+1 code page
+
+0.01 seconds assembly time
+
+   1675 lines source file
+   2263 lines incl. macro expansions
+      2 passes
+      0 errors
+      0 warnings

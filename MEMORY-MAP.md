@@ -26,7 +26,7 @@ Equation-level check of both versions together with the SD GAL: [`check.py`](scr
 
 | Range | Size | What | Select | Banked? |
 |---|---|---|---|---|
-| `0000-37FF` | 14 KB | EEPROM (monitor at the bottom, BASIC above it) | `/ROMCE` | No — reset vector lives here |
+| `0000-37FF` | 14 KB | EEPROM (boot ROM) | `/ROMCE` | No — reset vector lives here |
 | `3800-3FFF` | 2 KB | Expansion / I-O window | `/XSEL` | — (nothing on the board yet; reads as open bus) |
 | `4000-7FFF` | 16 KB | RAM chip **B** (new), one 16 KB half at a time | `/CEB` | **Yes** — bit `B0` picks the half |
 | `8000-FFFF` | 32 KB | RAM chip **A** (original) | `/CEA` | No — stack lives here |
@@ -37,7 +37,7 @@ Anything written for a flat map keeps working until it deliberately switches ban
 ```
  0000 ┌──────────────┐
       │              │
-      │ ROM 14K      │  fixed: monitor, BASIC
+      │ ROM 14K      │  fixed: boot ROM
       │              │
  3800 ├──────────────┤
       │ window 2K    │  /XSEL only (I/O, expansion)
@@ -74,9 +74,8 @@ no `A13` pin, so `2000-37FF` would just repeat `0000-17FF`. Use a 16 KB or large
   lower 16 KB of the chip is ever selected.
 - `/CE` = `/ROMCE`, `/OE` = `/MRD`, as before.
 
-The monitor image `emulator/mon8k.bin` is now 14,336 bytes (`0000-37FF`, padded with `FF`). Program it at address 0 of
-the chip. Today's code ends at `164F`, so `1650-37FF` (about 10 KB) is free for BASIC, and for the remaining ROM-side
-routines.
+The board's ROM is `emulator/bootrom.bin` (boot only, see SD-BOOT.md). It is 14,336 bytes (`0000-37FF`, padded with `FF`). Program it at address 0 of
+the chip. The boot ROM is 3372 bytes of code and padding (`0000-0D2B`); the rest reads `FF`.
 
 ## 2. Chip selects
 
@@ -138,7 +137,7 @@ B0.R = N2*/N1*N0*/MRD*D0 + /N2*B0 + N1*B0 + /N0*B0 + MRD*B0
 | 6 | reserved: the SD document's hardware shift-register upgrade (74HCT299) |
 | 7 | SD card port (CS/SCK/MOSI) |
 
-Port 0 is not an I/O instruction. The monitor (`mon8k.asm`) doesn't use `INP`/`OUT` at all; its serial port is
+Port 0 is not an I/O instruction. The serial port does not use `INP`/`OUT`: it is
 `Q` out and `EF3` in. To move the bank register to another free port, change the three `N` literals in each
 register equation. The cost is the same for any port.
 
@@ -214,7 +213,7 @@ Things the shared wiring changes:
 4. **Don't leave a bank-switched pointer live across a switch.** Anything in `4000-7FFF` changes meaning
    when `B0` changes.
 
-Setting the bank from `D` (monitor convention, `X = 2`, `R2` points at a free byte):
+Setting the bank from `D` (`X = 2`, `R2` points at a free byte):
 
 ```asm
 BANKPORT equ    5
@@ -230,8 +229,8 @@ SETBANK:
 
 ## 7. What the bank is good for
 
-- **BASIC:** at reset it sees a flat `4000-FFFF`, so an unmodified interpreter works. A bank-aware one can park
-  program text or arrays in the second half of chip B.
+- **BASIC:** program, arrays and numeric variables are in bank 0 at `4000-7FFF`; the image, strings and workspace are
+  in fixed chip A from `8000` (see `memlayout.inc`). The second half of chip B is not used yet.
 - **File system:** the hidden half of chip B (16 KB) can hold a sector cache, a FAT cache or a small RAM disk,
   filled directly from the SD card (see rule above).
 - **Growth:** swapping chip B for a larger SRAM needs no GAL change. Wire `B1`/`B2` to its extra address pins.
@@ -276,19 +275,16 @@ Still open, because they depend on your parts and wiring:
 - That the EEPROM and SRAM access times fit. At 4 MHz (`T` = 250 ns) the datasheet allows `5T - 225` = 1025 ns
   address-to-data for the BC, so any normal part passes.
 
-## 10. Follow-up changes (next pass)
+## 10. Emulator
 
-- `mon8k.asm`: `STACKTOP` `0BFFFh` → `0FFFFh`, `BUF` `0BE00h` → `0FE00h`. Optional: `BFFF` and `BE00` are already in
-  chip A (fixed), so the unchanged ROM obeys the software rules; the change only gives programs up to 16 KiB more
-  contiguous RAM. The monitor has no RAM bounds constants (writes are verified by read-back), and `test8k.js` passes on
-  the new map with `MAP=mini`. The header comment and the `p2bin` range now describe the 14K map; the code did not
-  change (the first 8 KB of the new image is byte-identical to a build of the same source with the old range).
-- `core.js` / emulator: **done, updated for the 14K ROM.** Map `'mini'` models ROM `0000-37FF` (an erased, `FF`,
-  EEPROM beyond the image), the `/XSEL` window `3800-3FFF` as open bus, chip B paged by `OUT 5` (32, 64 or 128 KiB
-  parts), chip A, and the SD port on `OUT 7` / `EF1`. `emulator/testmini.js` checks the ROM edge (`37FF` is ROM,
-  `3800` is not) with marker bytes, and runs `banktest.asm` and `sdtest.asm` under the monitor. This is the emulator
-  agreeing with this document, not with hardware.
-- Not modelled: an 8 KB ROM chip answering in `2000-37FF` (it would alias, see 1.1). The emulator always behaves as
-  if a big enough EEPROM is fitted.
+`emulator/core.js` map `'mini'` models ROM `0000-37FF` (erased, `FF`, beyond the image), the `/XSEL` window
+`3800-3FFF` as open bus, chip B paged by `OUT 5` (32, 64 or 128 KiB parts), chip A, and the SD port on `OUT 7` / `EF1`.
+`emulator/testmini.js` checks the ROM edge with marker bytes and runs `banktest` and `sdtest` through the boot ROM's
+HEX loader. This is the emulator agreeing with this document, not with hardware.
+
+To run either on the board: reset with no bootable card, press Enter, and send `banktest.hex` or `sdtest.hex`.
+`sdtest` writes block 5 of the card: use a scratch card.
+
+- Not modelled: an 8 KB ROM chip answering in `2000-37FF` (it would alias, see 1.1).
 - `SD-INTERFACE.md` refers to `gal/` but the folder is `GAL/`, and `GAL/bit-bang sd/` is a byte-identical copy of
   `GAL/mcsd.*`.

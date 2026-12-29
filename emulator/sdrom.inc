@@ -1,16 +1,15 @@
 ; ============================================================================
-;  sdrom.inc - SD card driver and wedge boot loader for MON8K (mini-cookie)
+;  sdrom.inc - SD card driver (mini-cookie)
 ;
-;  Included at the end of mon8k.asm.  Hardware: SD-INTERFACE.md (OUT 7 drives
-;  CS / SCK / MOSI one edge per OUT, MISO comes back on EF1, SPI mode 0).
-;  Everything here lives at 0900h and up, clear of the timing-critical serial code.
-;  The bit tables are in ROM, so the driver needs no RAM tables.
+;  Included by bootrom.asm and basic.asm.  Hardware: SD-INTERFACE.md (OUT 7
+;  drives CS / SCK / MOSI one edge per OUT, MISO comes back on EF1, SPI mode 0).
+;  The bit tables are part of the code, so the driver needs no RAM tables.
 ;
-;  Service vectors (SCRT calls, see the header of mon8k.asm):
-;     0022h SDINIT   initialise the card.                     D = 0 ok, else error
-;     0025h SDREAD   read block SDLBA to M(RF), RF += 512.     D = 0 ok, else error
-;     0028h SDWRITE  write 512 bytes at M(RF) to block SDLBA.  D = 0 ok, else error
-;     002Bh SDINC    SDLBA = SDLBA + 1
+;  Routines (SCRT calls):
+;     SDINIT   initialise the card.                     D = 0 ok, else error
+;     SDREAD   read block SDLBA to M(RF), RF += 512.     D = 0 ok, else error
+;     SDWRITE  write 512 bytes at M(RF) to block SDLBA.  D = 0 ok, else error
+;     SDINC    SDLBA = SDLBA + 1
 ;  SDLBA (4 bytes, big endian) is the block number as the host sees it.  For an
 ;  SDSC card the driver multiplies it by 512; the caller never has to know.
 ;  SDREAD / SDWRITE run SDINIT first if the card is not initialised yet.
@@ -24,13 +23,6 @@
 ;     04 CMD58 failed           06 CMD16 failed (SDSC only)
 ;     11 CMD17 rejected         12 no data token (timeout)    13 error token
 ;     21 CMD24 rejected         22 write data not accepted    23 busy too long
-;
-;  Monitor commands added here:
-;     S               initialise the card, report SDHC / SDSC
-;     R [lba [addr]]  read one block to addr (default: current address)
-;     W [lba [addr]]  write one block from addr    (overwrites the card!)
-;     B [lba]         boot a wedge image (format: SD-BOOT.md), default LBA 1
-;  lba is up to 8 hex digits.  R and W leave the current address at addr.
 ;
 ;  Workspace (RAM, fixed chip A / below the line buffer): see SDW below.
 ;  Registers inside the driver: R8 = OUT table pointer (and X during OUT),
@@ -54,20 +46,11 @@ ldptr   macro   reg,addr
         endm
 
 ; ---- RAM workspace (SDW is page aligned; SDBUF is the boot scratch sector) ---
-SDW     equ     BUF-100h
-SDBUF   equ     SDW-200h
-SDLBA   equ     SDW+00h         ; 4 bytes, big endian
-SDTYPE  equ     SDW+04h         ; 0 = not initialised, 1 = SDSC, 2 = SDHC
-SDARG   equ     SDW+05h         ; 4 bytes, command argument
-SDOCR   equ     SDW+09h         ; 4 bytes, OCR / CMD8 echo
-SDR1    equ     SDW+0Dh         ; last R1
-SDHCS   equ     SDW+0Eh         ; 1 = v2 card (ask for high capacity)
-SDCNT   equ     SDW+0Fh         ; boot: sectors left
 
 ; ============================================================================
-;  Page 09: bit tables and the byte-level primitives (short branches)
+;  First page: bit tables and the byte-level primitives (short branches)
 ; ============================================================================
-        org     0900h
+        align   256
 SDTAB:  db      01h,03h         ; +0  CS on, MOSI 0: SCK low, SCK high
         db      05h,07h         ; +2  CS on, MOSI 1
         db      04h,06h         ; +4  CS off, MOSI 1: idle clock
@@ -132,13 +115,13 @@ SDDESEL: ldi    8
         lbr     SDCLK
 
         if      (SDDESEL>>8)<>(SDTAB>>8)
-        error   "page 09 overflowed"
+        error   "SD table page overflowed"
         endif
 
 ; ============================================================================
-;  Page 0A: the 256 byte data loops, unrolled (short branches, one page)
+;  Second page: the 256 byte data loops, unrolled (short branches, one page)
 ; ============================================================================
-        org     0A00h
+        align   256
 SDRTB:  db      05h,07h,05h,07h,05h,07h,05h,07h     ; MOSI held high:
         db      05h,07h,05h,07h,05h,07h,05h,07h     ; 8 x (SCK low, SCK high)
 
@@ -213,13 +196,12 @@ SDWL:   lda     sBF
         rtn
 
         if      (SDW256>>8)<>(SDRTB>>8)
-        error   "page 0A overflowed"
+        error   "SD loop page overflowed"
         endif
 
 ; ============================================================================
 ;  Not timing critical from here on: long branches.
 ; ============================================================================
-        org     0B00h
 
 A_ZERO: db      00h,00h,00h,00h
 A_VOLT: db      00h,00h,01h,0AAh        ; CMD8: 2.7-3.6 V, check pattern AA
@@ -548,248 +530,3 @@ SDW3:   ldi     0
 SDWE:   ldi     22h
         lbr     SDRE
 
-; ============================================================================
-;  Monitor commands S, R, W, B  (entered from MAIN with the command letter in RF.0)
-; ============================================================================
-XCMD:   glo     rACC
-        xri     "S"
-        lbz     CMDS
-        glo     rACC
-        xri     "R"
-        lbz     CMDR
-        glo     rACC
-        xri     "W"
-        lbz     CMDW
-        glo     rACC
-        xri     "B"
-        lbz     CMDB
-        lbr     BAD
-
-; H3GET: parse up to 8 hex digits at rLP into R8:RC (R8 = high word).  D = digits.
-H3GET:  call    SKIPSP
-        ldi     0
-        phi     rVAL
-        plo     rVAL
-        phi     rEND
-        plo     rEND
-        plo     rTMP            ; digit count
-H3G1:   ldn     rLP
-        call    CVT
-        plo     rACC
-        xri     0FFh
-        lbz     H3G9
-        ldi     4
-        phi     rTMP
-H3G2:   glo     rVAL
-        shl
-        plo     rVAL
-        ghi     rVAL
-        shlc
-        phi     rVAL
-        glo     rEND
-        shlc
-        plo     rEND
-        ghi     rEND
-        shlc
-        phi     rEND
-        ghi     rTMP
-        smi     1
-        phi     rTMP
-        lbnz    H3G2
-        glo     rACC
-        str     rSP
-        glo     rVAL
-        or
-        plo     rVAL
-        inc     rLP
-        inc     rTMP
-        lbr     H3G1
-H3G9:   glo     rTMP
-        rtn
-
-; H3ST: SDLBA = R8:RC
-H3ST:   ldptr   rCNT,SDLBA
-        ghi     rEND
-        str     rCNT
-        inc     rCNT
-        glo     rEND
-        str     rCNT
-        inc     rCNT
-        ghi     rVAL
-        str     rCNT
-        inc     rCNT
-        glo     rVAL
-        str     rCNT
-        rtn
-
-; SDERRM: D = error code -> "SD ERR nn"
-SDERRM: plo     rTMP
-        call    PUTS
-        db      "SD ERR ",0
-        glo     rTMP
-        call    PHEX2
-        call    CRLF
-        lbr     MAIN
-
-CMDS:   call    SDINIT
-        lbnz    SDERRM
-        ldptr   rCNT,SDTYPE
-        ldn     rCNT
-        smi     2
-        lbz     CS1
-        call    PUTS
-        db      "SD OK SDSC",CR,LF,0
-        lbr     MAIN
-CS1:    call    PUTS
-        db      "SD OK SDHC",CR,LF,0
-        lbr     MAIN
-
-CMDR:   call    H3GET
-        call    H3ST
-        call    GETHEX
-        lbz     CR1
-        ghi     rVAL
-        phi     rPTR
-        glo     rVAL
-        plo     rPTR
-CR1:    ghi     rPTR
-        phi     rACC
-        glo     rPTR
-        plo     rACC
-        call    SDREAD
-        lbnz    SDERRM
-        call    PUTS
-        db      "OK",CR,LF,0
-        lbr     MAIN
-
-CMDW:   call    H3GET
-        call    H3ST
-        call    GETHEX
-        lbz     CW1
-        ghi     rVAL
-        phi     rPTR
-        glo     rVAL
-        plo     rPTR
-CW1:    ghi     rPTR
-        phi     rACC
-        glo     rPTR
-        plo     rACC
-        call    SDWRITE
-        lbnz    SDERRM
-        call    PUTS
-        db      "OK",CR,LF,0
-        lbr     MAIN
-
-; ---- B: boot a wedge image (SD-BOOT.md) ---------------------------------------------
-;  header sector at LBA: "WD", load addr (2), entry addr (2), sectors (1), check (1)
-;  payload = the next <sectors> blocks, loaded straight to the load address.
-CMDB:   call    H3GET
-        lbnz    CB0
-        ldi     1
-        plo     rVAL            ; default LBA 1 (R8:RC are already zero)
-CB0:    call    H3ST
-        ldptr   rACC,SDBUF
-        call    SDREAD
-        lbnz    SDERRM
-        ldptr   rCNT,SDBUF
-        lda     rCNT
-        xri     "W"
-        lbnz    CBNO
-        lda     rCNT
-        xri     "D"
-        lbnz    CBNO
-        inc     rCNT
-        inc     rCNT
-        inc     rCNT
-        inc     rCNT            ; -> sector count
-        ldn     rCNT
-        lbz     CBNO
-        shl                     ; pages = 2 * sectors
-        lbdf    CBRNG           ; more than 64 KB
-        str     rSP
-        ldptr   rCNT,SDBUF+2
-        ldn     rCNT            ; load address, high byte
-        add
-        lbdf    CBRNG           ; runs past FFFF
-        plo     rTMP            ; end page
-        ldn     rCNT
-        smi     (STACKTOP>>8)+1
-        lbdf    CB1             ; starts above the monitor's RAM: fine
-        glo     rTMP
-        smi     SDBUF>>8
-        lbnf    CB1             ; ends below the scratch sector: fine
-CBRNG:  call    PUTS
-        db      "RANGE",CR,LF,0
-        lbr     MAIN
-CBNO:   call    PUTS
-        db      "NO WEDGE",CR,LF,0
-        lbr     MAIN
-CB1:    ldptr   rLP,SDCNT
-        ldptr   rCNT,SDBUF+6
-        ldn     rCNT
-        str     rLP             ; sectors left
-        ldptr   rCNT,SDBUF+2
-        lda     rCNT
-        phi     rACC
-        lda     rCNT
-        plo     rACC            ; RF = load address (SDREAD advances it)
-        lda     rCNT
-        phi     rPTR
-        lda     rCNT
-        plo     rPTR            ; R7 = entry address
-CBL:    call    SDINC
-        call    SDREAD
-        lbnz    SDERRM
-        ldptr   rCNT,SDCNT
-        ldn     rCNT
-        smi     1
-        str     rCNT
-        lbnz    CBL
-; checksum: sum of all payload bytes plus the header's check byte must be 0
-        ldptr   rCNT,SDBUF+2
-        lda     rCNT
-        phi     rLP
-        lda     rCNT
-        plo     rLP             ; data pointer
-        inc     rCNT
-        inc     rCNT
-        lda     rCNT
-        shl
-        phi     rTMP            ; page counter = 2 * sectors
-        ldn     rCNT
-        plo     rVAL            ; running sum, seeded with the check byte
-CBP:    ldi     0
-        plo     rTMP            ; 256 bytes per page
-CBQ:    lda     rLP
-        str     rSP
-        glo     rVAL
-        add
-        plo     rVAL
-        glo     rTMP
-        smi     1
-        plo     rTMP
-        lbnz    CBQ
-        ghi     rTMP
-        smi     1
-        phi     rTMP
-        lbnz    CBP
-        glo     rVAL
-        lbnz    CBBAD
-        call    PUTS
-        db      "LOAD ",0
-        ldptr   rCNT,SDBUF+2
-        lda     rCNT
-        call    PHEX2
-        lda     rCNT
-        call    PHEX2
-        call    PUTS
-        db      " RUN ",0
-        ghi     rPTR
-        call    PHEX2
-        glo     rPTR
-        call    PHEX2
-        call    CRLF
-        lbr     G1              ; same entry state as the G command
-CBBAD:  call    PUTS
-        db      "CHECKSUM",CR,LF,0
-        lbr     MAIN

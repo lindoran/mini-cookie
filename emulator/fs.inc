@@ -1,5 +1,5 @@
 ; ============================================================================
-;  fs.inc - FAT16 file layer for MON8K (mini-cookie).  Included after fpmath.inc.
+;  fs.inc - FAT16 file layer (mini-cookie).  Part of the BASIC image.
 ;
 ;  Root directory only, 8.3 names, 512 byte sectors, FAT16 (superfloppy or MBR
 ;  partition 1).  Long file name entries are skipped.  Writes are write-through:
@@ -8,23 +8,23 @@
 ;  cluster) is updated by FSCLOSE.  A file that is not closed keeps size 0.
 ;  Files are written append-only from the start (opening for write replaces).
 ;
-;  Call through the jump table (SCRT calls), so the code behind it can move:
+;  SCRT calls.  Machine code reaches them through BASIC's entry table (basic/entry.inc).
 ;
-;    1700h FSMOUNT    (re)mount.  Other calls mount by themselves when needed.
-;    1703h FSOPEN     RF = 11 byte name "NAME    EXT", RA.0 = channel (0/1),
-;                     RA.1 = 0 read, 1 write (creates, replaces an existing file)
-;    1706h FSGETC     RA.0 = channel.  DF=0: D = byte.  DF=1: D = error (08 = end of file)
-;    1709h FSPUTC     RA.0 = channel, D = byte.  D = error
-;    170Ch FSREAD     RA.0 = channel, RF = destination, RC = count.  On return
-;                     RC = bytes read (less than asked at end of file), RF advanced
-;    170Fh FSWRITE    RA.0 = channel, RF = source, RC = count
-;    1712h FSCLOSE    RA.0 = channel
-;    1715h FSDELETE   RF = 11 byte name
-;    1718h FSDIRFIRST restart the directory listing
-;    171Bh FSDIRNEXT  RF = 16 byte buffer: name(11), attribute, size (4, big endian).
-;                     D = 08 when there are no more entries
-;    171Eh FSNAME     RF = "name.ext" (zero terminated, any case) -> 11 byte name at
-;                     FS_NB, RF = FS_NB on return
+;     FSMOUNT    (re)mount.  Other calls mount by themselves when needed.
+;     FSOPEN     RF = 11 byte name "NAME    EXT", RA.0 = channel (0/1),
+;                RA.1 = 0 read, 1 write (creates, replaces an existing file)
+;     FSGETC     RA.0 = channel.  DF=0: D = byte.  DF=1: D = error (08 = end of file)
+;     FSPUTC     RA.0 = channel, D = byte.  D = error
+;     FSREAD     RA.0 = channel, RF = destination, RC = count.  On return
+;                RC = bytes read (less than asked at end of file), RF advanced
+;     FSWRITE    RA.0 = channel, RF = source, RC = count
+;     FSCLOSE    RA.0 = channel
+;     FSDELETE   RF = 11 byte name
+;     FSDIRFIRST restart the directory listing
+;     FSDIRNEXT  RF = 16 byte buffer: name(11), attribute, size (4, big endian).
+;                D = 08 when there are no more entries
+;     FSNAME     RF = "name.ext" (zero terminated, any case) -> 11 byte name at
+;                FS_NB, RF = FS_NB on return
 ;
 ;  Every call returns D = 0 for success.  Errors: 01 card/SD error (detail in FS_ERR),
 ;  02 not a FAT16 volume, 03 file not found, 04 bad channel, 05 channel already open,
@@ -43,52 +43,7 @@ fa      equ     10
 f9      equ     9
 f8      equ     8
 
-FSBUF0  equ     0B000h
-FSBUF1  equ     0B200h
-FSW     equ     0B400h
 
-FS_PART equ     FSW+00h         ; 4 volume start (block number)
-FS_FAT  equ     FSW+04h         ; 4 first FAT
-FS_ROOT equ     FSW+08h         ; 4 root directory
-FS_DATA equ     FSW+0Ch         ; 4 cluster 2
-FS_SPC  equ     FSW+10h         ; sectors per cluster
-FS_SHIFT equ    FSW+11h         ; log2 of it
-FS_NFAT equ     FSW+12h
-FS_FSZ  equ     FSW+13h         ; 2 sectors per FAT
-FS_RENT equ     FSW+15h         ; 2 root directory entries
-FS_MAXC equ     FSW+17h         ; 2 highest valid cluster
-FS_MNT  equ     FSW+19h
-FS_ERR  equ     FSW+1Ah         ; last SD error
-FS_MBV  equ     FSW+1Bh         ; SDBUF holds the sector in FS_MBL
-FS_MBL  equ     FSW+1Ch         ; 4
-FS_HINT equ     FSW+20h         ; 2 where the free cluster search starts
-FS_DIX  equ     FSW+22h         ; 2 directory listing position
-FS_FREEI equ    FSW+24h         ; 2 free directory slot found by LOOKUP
-FS_NAMEP equ    FSW+26h         ; 2
-FS_CH   equ     FSW+28h
-FS_FCBP equ     FSW+29h         ; 2
-FS_T4A  equ     FSW+2Bh         ; 4
-FS_T4B  equ     FSW+2Fh         ; 4
-FS_TC   equ     FSW+33h         ; 2
-FS_TD   equ     FSW+35h         ; 2
-FS_NB   equ     FSW+37h         ; 12 name buffer
-FS_MODE equ     FSW+43h
-FS_CUR  equ     FSW+44h         ; 2 directory index in LOOKUP
-FS_AC   equ     FSW+46h         ; 2 ALLOC cursor
-FS_AL   equ     FSW+48h         ; 2 ALLOC limit
-FS_PH   equ     FSW+4Ah
-FS_DC   equ     FSW+4Bh         ; 2 chain walk
-FS_DN   equ     FSW+4Dh         ; 2
-FS_TA   equ     FSW+4Fh         ; 2
-FS_NC   equ     FSW+51h         ; 2
-FS_SIC  equ     FSW+53h
-FS_BYTE equ     FSW+54h
-FS_RP   equ     FSW+55h         ; 2
-FS_RC   equ     FSW+57h         ; 2
-FS_RN   equ     FSW+59h         ; 2
-FS_DP   equ     FSW+5Bh         ; 2 directory listing: caller's buffer
-FS_MAG  equ     FSW+5Dh         ; 2 A5 5A once the state has been initialised
-FS_FCB0 equ     FSW+60h         ; 32 bytes per channel
 FB_FL   equ     0               ; bit0 open, bit1 write, bit2 buffer holds the current sector
 FB_STC  equ     1               ; 2 first cluster
 FB_CLU  equ     3               ; 2 current cluster
@@ -135,19 +90,6 @@ fcbp    macro   reg,off         ; reg = address of field "off" of the current ch
         adci    0
         phi     reg
         endm
-
-        org     1700h
-FSVEC:  lbr     FSMOUNT
-        lbr     FSOPEN
-        lbr     FSGETC
-        lbr     FSPUTC
-        lbr     FSREAD
-        lbr     FSWRITE
-        lbr     FSCLOSE
-        lbr     FSDELETE
-        lbr     FSDIRFIRST
-        lbr     FSDIRNEXT
-        lbr     FSNAME
 
 ; ---- 32 bit helpers on big endian numbers in RAM --------------------------------------------
 FCP4:    ldi     4               ; copy 4 bytes (FA) -> (FB)

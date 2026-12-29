@@ -1,8 +1,10 @@
+// number and floating point routines of the BASIC image, called from stubs
 const L = require('./lib.js'), fs = require('fs');
-const img = fs.readFileSync(__dirname + '/../fptest.bin'), S = L.syms(__dirname + '/../fptest.lst');
+const img = fs.readFileSync(__dirname + '/../basic.bin'), S = L.syms(__dirname + '/../basic.lst');
 const t = L.boot(img); let fails = 0;
+[0xC0, S.CONOUT >> 8, S.CONOUT & 255].forEach((b, i) => t.m.poke(L.M.NUMOUT + i, b));   // NUMOUT
 const chk = (n, ok, x) => { if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (ok ? '' : '  ' + JSON.stringify(x))); };
-const FP1 = 0xBD40, FP2 = 0xBD48;
+const FP1 = L.M.FP1, FP2 = L.M.FP2;
 // ITOF
 for (const v of [0, 1, -1, 10, 255, 256, 1000, 32767, -32768, -12345, 65535 - 65536]) {
   L.callr(t, S.ITOF, { 15: v & 0xFFFF }); const r = L.val(L.peekN(t, FP1, 5));
@@ -26,7 +28,7 @@ for (const v of [0, 0.5, -0.5, 1.5, -1.5, 3, -3, 123.75, -123.75, 1e6 + 0.5, -2.
   chk('FINT ' + v, r === Math.floor(v), r);
 }
 // ATOF
-const ST = 0x9E00;
+const ST = 0x6E00;
 for (const s of ['0', '7', '65535', '65536', '123456789', '.5', '3.14159', '0.1', '1E3', '2.5e-3', '1E+10', '100000000000', '12abc', '0.000123', '1.5E38']) {
   L.pokeN(t, ST, [...Buffer.from(s + '\0')]); L.callr(t, S.ATOF, { 7: ST });
   const r = L.val(L.peekN(t, FP1, 5)); const want = parseFloat(s);

@@ -35,11 +35,11 @@ o = run(t, 'LOAD "NOPE"'); B.chk('missing file message', o, '?FILE NOT FOUND');
 o = run(t, 'KILL "NOPE.TXT"'); B.chk('KILL missing', o, '?FILE NOT FOUND');
 o = run(t, 'PRINT 1+1'); B.chk('still alive after errors', o, ' 2 \nOK');
 // binary
-run(t, 'POKE 40000,11:POKE 40001,22:POKE 40002,33');
-o = run(t, 'BSAVE "D.BIN",40000,3'); B.chk('BSAVE', o, 'OK\n');
+run(t, 'POKE 28672,11:POKE 28673,22:POKE 28674,33');
+o = run(t, 'BSAVE "D.BIN",28672,3'); B.chk('BSAVE', o, 'OK\n');
 okc('BSAVE contents', Buffer.from(fromcard(t, 'D.BIN'), 'latin1').equals(Buffer.from([11, 22, 33])), '');
-run(t, 'POKE 40000,0:POKE 40001,0:POKE 40002,0'); o = run(t, 'BLOAD "D.BIN",40000');
-o = run(t, 'PRINT PEEK(40000);PEEK(40001);PEEK(40002)'); B.chk('BLOAD restores memory', o, ' 11  22  33 ');
+run(t, 'POKE 28672,0:POKE 28673,0:POKE 28674,0'); o = run(t, 'BLOAD "D.BIN",28672');
+o = run(t, 'PRINT PEEK(28672);PEEK(28673);PEEK(28674)'); B.chk('BLOAD restores memory', o, ' 11  22  33 ');
 // a bigger program survives a round trip
 let prog = []; for (let i = 1; i <= 60; i++) prog.push(`${i * 10} PRINT "LINE ${i} OF A LONGER PROGRAM";${i}*${i}`);
 run(t, 'NEW', ...prog); const before = run(t, 'LIST'); run(t, 'SAVE "BIG.BAS"'); run(t, 'NEW'); run(t, 'LOAD "BIG.BAS"');

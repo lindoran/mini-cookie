@@ -1,72 +1,28 @@
 ; ============================================================================
-;  basic.asm - BASIC for the mini-cookie 1802, v0 (RAM image, loaded as .hex at 4000)
+;  basic.asm - BASIC for the mini-cookie 1802, v0 (RAM image at 8000, loaded by the boot ROM)
 ;
 ;  Language and number format follow SE BASIC 4 (Microsoft style, 40 bit floats in the
 ;  extended Microsoft Binary Format).  This is a new compact interpreter, not a line
 ;  by line transcode of the Z80 source (see BASIC-PORT.md for why).
 ;
 ;    asl -L -cpu 1802 basic.asm ; p2bin basic.p basic.bin -l 0 ; p2hex basic.p basic.hex -F Intel
-;    From the monitor:  L (paste basic.hex)   then   G 4000
+;    The boot ROM loads BASIC.BIN from the card, or basic.hex over serial
 ;
-;  Memory (see BASIC-PORT.md): code 4000-5FFF, program 6000-A7EF, variables A800-AD95,
-;  control stack B000-B3FF, expression stack B400-B5FF, CPU stack B600-B7FF (top B7FF),
-;  BASIC state B800-B8FF, line buffers B900-B9FF.  FP work area BD40 and the SD
-;  workspace BB00-BD3F belong to the monitor.
+;  Memory (see BASIC-PORT.md and ../memlayout.inc): program, arrays and numeric variables
+;  4000-7FFF, image 8000-, string heap from the page after the image to EAFF, workspace
+;  and stacks above.  Entry: 8000 cold start, 8003 warm start.  Calls nothing in ROM.
 ;
-;  Registers: R2 stack/X, R3 PC, R4 R5 R6 SCRT, R7 = BASIC text pointer (never
-;  touched by the monitor or FP routines).  Everything else is scratch across calls.
+;  Registers: R2 stack/X, R3 PC, R4 R5 R6 SCRT, R7 = BASIC text pointer (never touched
+;  by the console or FP routines), RE.0 = serial bit time, R1 = keys seen while sending.
+;  Everything else is scratch across calls.
 ; ============================================================================
+INIMAGE equ     1
         include "defs.inc"
+        include "../memlayout.inc"
+        include "entry.inc"
 
-V_FSMOUNT equ    1700h
-V_FSOPEN equ    1703h
-V_FSGETC equ    1706h
-V_FSPUTC equ    1709h
-V_FSREAD equ    170Ch
-V_FSWRITE equ   170Fh
-V_FSCLOSE equ   1712h
-V_FSDELETE equ  1715h
-V_FSDIRF equ    1718h
-V_FSDIRN equ    171Bh
-V_FSNAME equ    171Eh
-FS_NB   equ     0B437h          ; the ROM's 11 byte file name buffer (fs.inc)
-DBUF    equ     0BA00h          ; directory entry / file name scratch
-FNB     equ     0BA20h          ; 16 byte file name text
-STKTOP  equ     0B7FFh
-PROG    equ     6000h
-PROGLIM equ     0A700h          ; a new record must end below this
-VARS    equ     0A800h
 NVARS   equ     26*11           ; A..Z, A0..A9 -> 286 variables, 5 bytes each
-CSTK    equ     0AE00h          ; AE00-AFFF; B000-B5FF belongs to the ROM file layer (fs.inc)
-ESTK    equ     0B500h
-BS      equ     0B840h
-PEND    equ     BS+00h          ; 2 address of the end marker record (FF FF)
-CURL    equ     BS+02h          ; 2 current line record (0 = immediate mode)
-CSP     equ     BS+04h          ; 2 control stack pointer
-ESPV    equ     BS+06h          ; 2 expression stack pointer
-LINENO  equ     BS+08h          ; 2
-VADR    equ     BS+0Bh          ; 2 address of the variable being assigned / FOR variable
-TMPW    equ     BS+0Dh          ; 2
-COL     equ     BS+0Fh
-EPTR    equ     BS+10h          ; 2 control stack entry in use
-PFLAG   equ     BS+12h
-LIMF    equ     BS+13h          ; 5 FOR limit   (LIMF and STEPF must stay adjacent)
-STEPF   equ     BS+18h          ; 5 FOR step
-SAVR7   equ     BS+1Eh          ; 2
-VADR2   equ     BS+20h          ; 2
-LSTLO   equ     BS+22h          ; 2 LIST range
-LSTHI   equ     BS+24h          ; 2
-NEGF    equ     BS+26h
-LNLEN   equ     BS+28h
-LENV    equ     BS+2Ah
-RELM    equ     BS+2Bh
-POWN    equ     BS+2Ch
-OUTMODE equ    BS+2Eh          ; 0 = serial, 1 = file channel 1 (SAVE)
-FERRV   equ     BS+2Fh          ; first file error while saving
-TOKV    equ     BS+2Dh
-TRAMP   equ     BS+30h          ; 3 bytes of RAM code: LBR target
-IBUF    equ     0B900h
-TBUF    equ     0B980h
+MAXDIM  equ     4
 
 ; tokens
 T_END   equ     80h
@@ -102,7 +58,19 @@ T_FILES equ     9Dh
 T_KILL  equ     9Eh
 T_BLOAD equ     9Fh
 T_BSAVE equ     0A0h
-NTOK    equ     33
+T_LEFT  equ     0A1h            ; string functions: everything from here up
+T_MID   equ     0A2h
+T_RIGHT equ     0A3h
+T_LEN   equ     0A4h
+T_CHR   equ     0A5h
+T_ASC   equ     0A6h
+T_STR   equ     0A7h
+T_VAL   equ     0A8h
+T_DIM   equ     0A9h
+T_DATA  equ     0AAh
+T_READ  equ     0ABh
+T_REST  equ     0ACh
+NTOK    equ     45
 
 lw      macro   dst,addr
         ldp     r8,addr
@@ -120,19 +88,50 @@ sw      macro   src,addr
         str     r8
         endm
 
-        org     4000h
-        lbr     START
-
-        include "bfp.inc"
+        org     BASORG
+; ---- entry table: fixed addresses for BLOADed machine code (entry.inc).  Only ever append.
+ent     macro   at,target
+        if      $<>at
+        error   "entry table moved"
+        endif
+        lbr     target
+        endm
+        ent     E_COLD,START
+        ent     E_WARM,WARM
+        ent     E_CONOUT,CONOUT
+        ent     E_CONIN,CONIN
+        ent     E_CONBRK,CONBRK
+        ent     E_CONCLR,CONCLR
+        ent     E_CONPUTS,CONPUTS
+        ent     E_CONHEX2,CONHEX2
+        ent     E_SDINIT,SDINIT
+        ent     E_SDREAD,SDREAD
+        ent     E_SDWRITE,SDWRITE
+        ent     E_SDINC,SDINC
+        ent     E_FSMOUNT,FSMOUNT
+        ent     E_FSOPEN,FSOPEN
+        ent     E_FSGETC,FSGETC
+        ent     E_FSPUTC,FSPUTC
+        ent     E_FSREAD,FSREAD
+        ent     E_FSWRITE,FSWRITE
+        ent     E_FSCLOSE,FSCLOSE
+        ent     E_FSDELETE,FSDELETE
+        ent     E_FSDIRFIRST,FSDIRFIRST
+        ent     E_FSDIRNEXT,FSDIRNEXT
+        ent     E_FSNAME,FSNAME
+        ent     E_FADD,FADD
+        ent     E_FSUB,FSUB
+        ent     E_FMUL,FMUL
+        ent     E_FDIV,FDIV
 
 ; ---- output ---------------------------------------------------------------------------
 ;  OUTC preserves everything except D, R8, R9 (FOUT relies on that).
 OUTC:   plo     r8
         ldp     r9,OUTMODE
         ldn     r9
-        lbnz    OFILE
+        lbnz    OALT
         glo     r8
-        call    V_PUTC
+        call    CONOUT
         glo     r8
         xri     CR
         lbz     OC1
@@ -148,6 +147,23 @@ OC1:    ldp     r8,COL
         ldi     0
         str     r8
 OCX:    rtn
+OALT:   xri     1
+        lbz     OFILE
+        ldp     r9,SLEN         ; mode 2: collect for STR$ (only R8, R9 may change)
+        glo     r8
+        stxd
+        ldn     r9
+        adi     SBUF&0FFh
+        plo     r8
+        ldi     SBUF>>8
+        phi     r8
+        irx
+        ldx
+        str     r8
+        ldn     r9
+        adi     1
+        str     r9
+        rtn
 OFILE:  ghi     ra              ; SAVE: the character goes to channel 1.  The ROM file
         stxd                    ; calls clobber R8-RD and RF, so save what callers hold.
         glo     ra
@@ -171,7 +187,7 @@ OFILE:  ghi     ra              ; SAVE: the character goes to channel 1.  The RO
         ldi     1
         plo     ra
         glo     r8
-        call    V_FSPUTC
+        call    FSPUTC
         plo     r8              ; error code (0 = ok)
         irx
         ldx
@@ -220,7 +236,7 @@ PUTOK:  ldp     r8,COL
         ldn     r8
         lbz     PK1
         call    NEWLN
-PK1:    call    V_PUTS
+PK1:    call    CONPUTS
         db      "OK",CR,LF,0
         ldp     r8,COL
         ldi     0
@@ -269,28 +285,28 @@ PW2:    irx
         rtn
 
 ; ---- errors ----------------------------------------------------------------------------
-SYNERR: call    V_PUTS
+SYNERR: call    CONPUTS
         db      CR,LF,"?SYNTAX ERROR",0
         lbr     ERRTAIL
-ILLQ:   call    V_PUTS
+ILLQ:   call    CONPUTS
         db      CR,LF,"?ILLEGAL QUANTITY",0
         lbr     ERRTAIL
-UNDEF:  call    V_PUTS
+UNDEF:  call    CONPUTS
         db      CR,LF,"?UNDEFINED LINE",0
         lbr     ERRTAIL
-RETERR: call    V_PUTS
+RETERR: call    CONPUTS
         db      CR,LF,"?RETURN WITHOUT GOSUB",0
         lbr     ERRTAIL
-NXERR:  call    V_PUTS
+NXERR:  call    CONPUTS
         db      CR,LF,"?NEXT WITHOUT FOR",0
         lbr     ERRTAIL
-DIVZ:   call    V_PUTS
+DIVZ:   call    CONPUTS
         db      CR,LF,"?DIVISION BY ZERO",0
         lbr     ERRTAIL
-OMERR:  call    V_PUTS
+OMERR:  call    CONPUTS
         db      CR,LF,"?OUT OF MEMORY",0
         lbr     ERRTAIL
-BREAK:  call    V_PUTS
+BREAK:  call    CONPUTS
         db      CR,LF,"BREAK",0
 ERRTAIL: call    CLOSEALL
         lw      ra,CURL
@@ -298,7 +314,7 @@ ERRTAIL: call    CLOSEALL
         lbnz    ET1
         glo     ra
         lbz     ET2
-ET1:    call    V_PUTS
+ET1:    call    CONPUTS
         db      " IN ",0
         lw      ra,CURL
         lda     ra
@@ -306,7 +322,7 @@ ET1:    call    V_PUTS
         ldn     ra
         plo     rf
         call    PRTW
-ET2:    call    V_PUTS
+ET2:    call    CONPUTS
         db      CR,LF,0
         ldp     r8,COL
         ldi     0
@@ -314,17 +330,6 @@ ET2:    call    V_PUTS
         lbr     MAIN
 
 ; ---- small helpers -----------------------------------------------------------------------
-; SYNC: wait ~30 bit times so the host's character frame has finished
-SYNC:   ldi     24
-        plo     rc
-SY1:    glo     re
-SY2:    smi     1
-        lbnz    SY2
-        dec     rc
-        glo     rc
-        lbnz    SY1
-        rtn
-
 SKIP:   ldn     r7              ; skip spaces; D = the next character
         xri     ' '
         lbnz    SK1
@@ -401,7 +406,12 @@ PWL:    ldn     r7
 PWX:    rtn
 
 ; GETVAR: R7 at a variable name (letter [digit]) -> RF = address of its 5 bytes
-GETVAR: call    SKIP
+GETVAR: call    GETNAME         ; RF = address of a variable or array element
+        call    SKIP
+        xri     '('
+        lbz     ARRREF
+        rtn
+GETNAME: call   SKIP
         smi     'A'
         lbnf    SYNERR
         smi     26
@@ -440,6 +450,34 @@ GVD:    glo     rd
         ghi     rf
         adci    0
         phi     rf
+        ldn     r7
+        xri     '$'
+        lbnz    GVNUM
+        inc     r7
+        call    SETSTR
+        ghi     rf              ; RF = SVARS + index*3
+        phi     ra
+        glo     rf
+        plo     ra
+        glo     rf
+        shl
+        plo     rf
+        ghi     rf
+        shlc
+        phi     rf
+        glo     ra
+        str     rsp
+        glo     rf
+        add
+        plo     rf
+        ghi     ra
+        str     rsp
+        ghi     rf
+        adc
+        adi     SVARS>>8
+        phi     rf
+        rtn
+GVNUM:  call    SETNUM
         ghi     rf
         phi     ra
         glo     rf
@@ -562,7 +600,7 @@ FLGT:   ldi     1
 GETLINE: ldp    ra,LNLEN
         ldi     0
         str     ra
-GL1:    call    V_GETC
+GL1:    call    CONIN
         plo     r8
         xri     CR
         lbz     GLCR
@@ -729,7 +767,29 @@ TZKM:   inc     rc
         str     rb
         inc     rb
         xri     T_REM
+        lbz     TZR
+        glo     rd
+        xri     T_DATA
         lbnz    TZ0
+TZD:    ldn     ra              ; DATA items are kept as typed, up to a ':' outside quotes
+        lbz     TZEND
+        str     rb
+        inc     rb
+        inc     ra
+        xri     ':'
+        lbz     TZ0
+        dec     ra
+        lda     ra
+        xri     '"'
+        lbnz    TZD
+TZDQ:   ldn     ra
+        lbz     TZEND
+        str     rb
+        inc     rb
+        inc     ra
+        xri     '"'
+        lbnz    TZDQ
+        lbr     TZD
 TZR:    lda     ra
         str     rb
         inc     rb
@@ -772,6 +832,18 @@ KWTAB:  db      "EN",'D'+80h
         db      "KIL",'L'+80h
         db      "BLOA",'D'+80h
         db      "BSAV",'E'+80h
+        db      "LEFT",'$'+80h
+        db      "MID",'$'+80h
+        db      "RIGHT",'$'+80h
+        db      "LE",'N'+80h
+        db      "CHR",'$'+80h
+        db      "AS",'C'+80h
+        db      "STR",'$'+80h
+        db      "VA",'L'+80h
+        db      "DI",'M'+80h
+        db      "DAT",'A'+80h
+        db      "REA",'D'+80h
+        db      "RESTOR",'E'+80h
         db      0
 
 ; PRKW: print keyword number RC.0
@@ -805,7 +877,11 @@ RUNINIT: ldp    rf,CSTK
         sw      rf,CSP
         ldp     rf,ESTK
         sw      rf,ESPV
-        ldp     ra,VARS
+        call    CLEARV
+        call    DRESET
+        lbr     CONCLR
+; CLEARV: all numbers, strings and arrays to nothing
+CLEARV: ldp     ra,VARS
         ldi     (NVARS*5)>>8
         phi     rc
         ldi     (NVARS*5)&0FFh
@@ -818,20 +894,78 @@ CV1:    ldi     0
         lbnz    CV1
         glo     rc
         lbnz    CV1
+        ldp     ra,SVARS
+        ldi     (NVARS*3)>>8
+        phi     rc
+        ldi     (NVARS*3)&0FFh
+        plo     rc
+CV2:    ldi     0
+        str     ra
+        inc     ra
+        dec     rc
+        ghi     rc
+        lbnz    CV2
+        glo     rc
+        lbnz    CV2
+        ldp     rf,HEAP
+        sw      rf,FRE
+        ldp     rf,TSTK
+        sw      rf,TSP
+        ldp     rf,ARYTOP
+        sw      rf,ARYBOT
+        rtn
+
+; BANK0: the program window shows bank 0 of chip B
+BANK0:  sex     rsp
         ldi     0
-        phi     r1
-        plo     r1
+        str     rsp
+        out     5
+        dec     rsp
         rtn
 
 START:  ldp     rsp,STKTOP
         sex     rsp
-        ldp     r8,COL
+        call    BANK0
+        ldp     rcall,SCRTCALL
+        ldp     rret,SCRTRET
+        ldp     r8,COL          ; (ldp uses D: load the zero after it)
         ldi     0
         str     r8
+        ldp     r8,OUTMODE      ; console
+        ldi     0
+        str     r8
+        ldp     r8,SDTYPE       ; card and file system state: start from nothing
+        ldi     0
+        str     r8
+        ldp     r8,FS_MAG
+        ldi     0
+        str     r8
+        ldp     ra,NUMOUT       ; where FOUT prints
+        ldi     0C0h            ; LBR
+        str     ra
+        inc     ra
+        ldi     OUTC>>8
+        str     ra
+        inc     ra
+        ldi     OUTC&0FFh
+        str     ra
         call    NEWP
-        call    V_PUTS
-        db      CR,LF,"MINI-COOKIE BASIC",CR,LF,0
+        call    CONPUTS
+        db      CR,LF,"MINI-COOKIE BASIC",CR,LF,"OK",CR,LF,0
         lbr     MAIN0
+
+; warm start: program and variables are kept, open files are closed
+WARM:   ldp     rsp,STKTOP
+        sex     rsp
+        call    BANK0
+        ldp     rcall,SCRTCALL
+        ldp     rret,SCRTRET
+        ldp     r8,OUTMODE
+        ldi     0
+        str     r8
+        call    CLOSEALL
+        call    CONCLR
+        lbr     MAIN
 
 MAIN:   ldp     rsp,STKTOP
         sex     rsp
@@ -863,7 +997,8 @@ IMMED:  ldp     ra,IBUF
         lbr     XSTMT
 
 ; ---- program editing ------------------------------------------------------------------------
-ENTER:  call    PARSEW
+ENTER:  call    DRESET          ; editing moves DATA lines
+        call    PARSEW
         sw      rf,LINENO
         call    SKIP
         ghi     r7
@@ -938,7 +1073,39 @@ EDLX:   ldp     r8,LENV
         glo     rd
         adi     4
         str     r8
-        lw      rf,LINENO
+        lw      rf,PEND         ; RF = new end of program
+        glo     rf
+        adi     2
+        plo     rf
+        ghi     rf
+        adci    0
+        phi     rf
+        ldp     r8,LENV         ; (lw used R8)
+        ldn     r8
+        str     rsp
+        glo     rf
+        add
+        plo     rf
+        ghi     rf
+        adci    0
+        phi     rf
+        lw      ra,ARYBOT       ; still clear of the arrays?
+        glo     rf
+        str     rsp
+        glo     ra
+        sm
+        ghi     rf
+        str     rsp
+        ghi     ra
+        smb
+        lbdf    EDFIT
+        ghi     ra              ; no: if there are arrays, clear the variables
+        xri     ARYTOP>>8
+        lbnz    EDCLR
+        glo     ra
+        lbz     EDFIT
+EDCLR:  call    CLEARV
+EDFIT:  lw      rf,LINENO
         call    FINDLN
         sw      ra,TMPW         ; insert position
         ldp     r8,LENV
@@ -966,7 +1133,7 @@ EDLX:   ldp     r8,LENV
         adci    0
         phi     rf              ; rf = new end
         ghi     rf
-        smi     PROGLIM>>8
+        smi     ARYTOP>>8
         lbdf    OMERR
         glo     ra
         str     rsp
@@ -1027,7 +1194,10 @@ XNEXT:  call    SKIP
         xri     ':'
         lbnz    SYNERR
         inc     r7
-XSTMT:  call    SKIP
+XSTMT:  ldp     r8,TSP+1        ; no temporaries survive a statement
+        ldi     TSTK&0FFh
+        str     r8
+        call    SKIP
         lbz     XEOL
         xri     ':'
         lbz     XCOL
@@ -1062,15 +1232,8 @@ XEOL:   lw      ra,CURL
         lbnz    XE1
         glo     ra
         lbz     XDONE
-XE1:    ghi     r1
-        lbnz    XBK
-        glo     r1
-        lbz     XE2
-XBK:    call    SYNC            ; a key arrived while we were printing: break.  (PUTC only
-        ldi     0               ; notices the start bit, so the character itself is lost -
-        phi     r1              ; like the monitor's dump, any key breaks.)
-        plo     r1
-        lbr     BREAK
+XE1:    call    CONBRK          ; any key pressed while printing breaks (the key is lost)
+        lbnz    BREAK
 XE2:    lw      ra,CURL
         inc     ra
         inc     ra
@@ -1106,8 +1269,17 @@ DTAB:   dw      XDONE,DOFOR,DONEXT,DOINPUT,DOLET,DOIF,SYNERR,DOGOTO,DOGOSUB,DORE
         dw      DOPRINT,DOREM,DOSTOP,DOLIST,DORUN,DONEW,DOPOKE,DOBYE,SYNERR,SYNERR
         dw      SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,SYNERR
         dw      DOLOAD,DOSAVE,DOFILES,DOKILL,DOBLOAD,DOBSAVE
+        dw      SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,DODIM
+        dw      DODATA,DOREAD,DOREST
 
-DOBYE:  lbr     V_WARM
+; BYE: restart the machine, as the reset button would (the ROM takes over)
+DOBYE:  call    CLOSEALL
+        call    SYNC            ; let the rest of the Enter key go by
+        ldi     0
+        phi     r0
+        plo     r0
+        sex     r0
+        sep     r0              ; P = X = R(0) = 0, as after reset; 0000 is DIS 00
 DONEW:  call    NEWP
         lbr     MAIN
 DOSTOP: lbr     BREAK
@@ -1132,9 +1304,17 @@ DORUN:  call    RUNINIT
 
 DOLET:  call    GETVAR
         sw      rf,VADR
+        call    KEEPTY
         ldi     '='
         call    EXPCH
-        call    EEXPR
+        ldp     r8,LTYPE
+        ldn     r8
+        lbz     LETN
+        call    EVAL
+        call    NEEDSTR
+        call    SASSIGN
+        lbr     XNEXT
+LETN:   call    EEXPR
         lw      rf,VADR
         call    F1ST
         lbr     XNEXT
@@ -1142,7 +1322,7 @@ DOLET:  call    GETVAR
 DOPOKE: call    EEXPR
         call    FTOI
         lbnz    ILLQ
-        sw      rf,TMPW
+        sw      rf,PKADR
         ldi     ','
         call    EXPCH
         call    EEXPR
@@ -1150,7 +1330,7 @@ DOPOKE: call    EEXPR
         lbnz    ILLQ
         glo     rf
         plo     rc
-        lw      ra,TMPW
+        lw      ra,PKADR
         glo     rc
         str     ra
         lbr     XNEXT
@@ -1262,7 +1442,8 @@ IFF:    ldn     r7
         inc     r7
         lbr     IFF
 
-DOFOR:  call    GETVAR
+DOFOR:  call    GETNAME
+        call    NEEDNUM
         sw      rf,VADR
         ldi     '='
         call    EXPCH
@@ -1331,7 +1512,8 @@ DONEXT: ldp     ra,VADR2
         lbnf    NX1
         smi     26
         lbdf    NX1
-        call    GETVAR
+        call    GETNAME
+        call    NEEDNUM
         sw      rf,VADR2
 NX1:    lw      rf,CSP
 NX2:    ghi     rf
@@ -1385,7 +1567,7 @@ NX5:    sw      rf,EPTR
         call    F1LD
         ldp     rf,STEPF
         call    F2LD
-        call    V_FADD
+        call    FADD
         lw      rf,VADR
         call    F1ST
         ldp     rf,LIMF
@@ -1442,12 +1624,39 @@ DOINPUT: call   SKIP
 DI0:    inc     r7
 DI2:    call    GETVAR
         sw      rf,VADR
+        call    KEEPTY
         ldi     '?'
         call    OUTC
         ldi     ' '
         call    OUTC
         call    GETLINE
-        sw      r7,SAVR7
+        ldp     r8,LTYPE
+        ldn     r8
+        lbz     DIN
+        ldp     ra,LNLEN
+        ldn     ra
+        plo     rc              ; length
+        ldp     rf,IBUF
+        ldn     rf
+        xri     '"'
+        lbnz    DIS2
+        inc     rf              ; "quoted": drop the quotes
+        dec     rc
+        glo     rc
+        lbz     DIS2
+        adi     (IBUF&0FFh)
+        plo     ra
+        ldi     IBUF>>8
+        phi     ra
+        ldn     ra
+        xri     '"'
+        lbnz    DIS2
+        dec     rc
+DIS2:   glo     rc
+        call    MKSTR
+        call    SASSIGN
+        lbr     DIMORE
+DIN:    sw      r7,SAVR7
         ldp     r7,IBUF
         call    EEXPR
         call    SKIP
@@ -1455,7 +1664,7 @@ DI2:    call    GETVAR
         lw      r7,SAVR7
         lw      rf,VADR
         call    F1ST
-        call    SKIP
+DIMORE: call    SKIP
         xri     ','
         lbnz    XNEXT
         inc     r7
@@ -1480,25 +1689,21 @@ PRL:    call    SKIP
         xri     ':'
         lbz     PRE
         ldn     r7
-        xri     '"'
-        lbz     PRQ
-        ldn     r7
         xri     ';'
         lbz     PRSEM
         ldn     r7
         xri     ','
         lbz     PRCOM
-        call    EEXPR
+        call    EVAL
+        ldp     r8,VTYPE
+        ldn     r8
+        lbnz    PRS
         call    FOUT
         ldi     ' '
         call    OUTC
-        ldp     ra,PFLAG
-        ldi     0
-        str     ra
-        lbr     PRL
-PRQ:    inc     r7
-        call    PRSTR
-        ldp     ra,PFLAG
+        lbr     PRD
+PRS:    call    PRTOP
+PRD:    ldp     ra,PFLAG
         ldi     0
         str     ra
         lbr     PRL
@@ -1649,13 +1854,17 @@ POPF1:  lw      rb,ESPV
         ldp     rb,FP1
         lbr     MOV5
 
-EEXPR:  call    EAND
+EEXPR:  call    EVAL            ; numeric expression
+        lbr     NEEDNUM
+EVAL:   call    EAND            ; any type
 EOR1:   call    SKIP
         xri     T_OR
         lbnz    EORX
         inc     r7
+        call    NEEDNUM
         call    PUSHF
         call    EAND
+        call    NEEDNUM
         call    FTOI
         lbnz    ILLQ
         sw      rf,TMPW
@@ -1682,8 +1891,10 @@ EAN1:   call    SKIP
         xri     T_AND
         lbnz    EANX
         inc     r7
+        call    NEEDNUM
         call    PUSHF
         call    ENOT
+        call    NEEDNUM
         call    FTOI
         lbnz    ILLQ
         sw      rf,TMPW
@@ -1710,6 +1921,7 @@ ENOT:   call    SKIP
         lbnz    EREL
         inc     r7
         call    ENOT
+        call    NEEDNUM
         call    FTOI
         lbnz    ILLQ
         glo     rf
@@ -1751,12 +1963,23 @@ ERX:    ldp     ra,RELM
         ldn     ra
         lbz     ERRET
         stxd                    ; keep the operator mask on the stack: the right side may nest
-        call    PUSHF
+        ldp     r8,VTYPE
+        ldn     r8
+        lbz     ERNUM
         call    EADD
+        call    NEEDSTR
+        call    SCMP
+        plo     rd
+        call    SETNUM
+        glo     rd
+        lbr     ERCMP
+ERNUM:  call    PUSHF
+        call    EADD
+        call    NEEDNUM
         call    F1TO2
         call    POPF1
         call    FCMP
-        lbnz    ER4
+ERCMP:  lbnz    ER4
         ldi     2
         lbr     ER6
 ER4:    smi     1
@@ -1783,20 +2006,32 @@ EA1:    call    SKIP
         ldn     r7
         xri     '-'
         lbnz    EAX
-EA2:    ldn     r7
+EA2:    ldp     r8,VTYPE
+        ldn     r8
+        lbz     EA2N
+        ldn     r7
+        xri     '+'
+        lbnz    TMERR
+        inc     r7
+        call    EMUL
+        call    NEEDSTR
+        call    SCAT
+        lbr     EA1
+EA2N:   ldn     r7
         stxd
         inc     r7
         call    PUSHF
         call    EMUL
+        call    NEEDNUM
         call    F1TO2
         call    POPF1
         irx
         ldx
         xri     '+'
         lbz     EA3
-        call    V_FSUB
+        call    FSUB
         lbr     EA1
-EA3:    call    V_FADD
+EA3:    call    FADD
         lbr     EA1
 EAX:    rtn
 
@@ -1810,8 +2045,10 @@ EM1:    call    SKIP
 EM2:    ldn     r7
         stxd
         inc     r7
+        call    NEEDNUM
         call    PUSHF
         call    EUN
+        call    NEEDNUM
         call    F1TO2
         call    POPF1
         irx
@@ -1821,9 +2058,9 @@ EM2:    ldn     r7
         ldp     ra,FP2
         ldn     ra
         lbz     DIVZ
-        call    V_FDIV
+        call    FDIV
         lbr     EM1
-EM3:    call    V_FMUL
+EM3:    call    FMUL
         lbr     EM1
 EMX:    rtn
 
@@ -1832,20 +2069,24 @@ EUN:    call    SKIP
         lbnz    EU1
         inc     r7
         call    EUN
+        call    NEEDNUM
         lbr     FNEG
 EU1:    ldn     r7
         xri     '+'
         lbnz    EPOW
         inc     r7
-        lbr     EUN
+        call    EUN
+        lbr     NEEDNUM
 
 EPOW:   call    EPRIM
 EP1:    call    SKIP
         xri     '^'
         lbnz    EPX
         inc     r7
+        call    NEEDNUM
         call    PUSHF
         call    EUN
+        call    NEEDNUM
         call    FTOI
         lbnz    ILLQ
         sw      rf,TMPW
@@ -1880,7 +2121,7 @@ EPL:    ldp     ra,POWN
         str     ra
         ldp     rf,TMPF
         call    F2LD
-        call    V_FMUL
+        call    FMUL
         lbr     EPL
 EPD:    ldp     ra,NEGF
         ldn     ra
@@ -1891,7 +2132,7 @@ EPD:    ldp     ra,NEGF
         lbz     DIVZ
         ldp     rf,CONE
         call    F1LD
-        call    V_FDIV
+        call    FDIV
         lbr     EP1
 EPX:    rtn
 
@@ -1900,6 +2141,9 @@ EPRIM:  call    SKIP
         plo     rc
         xri     '('
         lbz     EPAR
+        glo     rc
+        xri     '"'
+        lbz     STRLIT
         glo     rc
         xri     '.'
         lbz     EPNUM
@@ -1912,13 +2156,20 @@ EPT:    glo     rc
         smi     80h
         lbdf    EPFN
         call    GETVAR
+        ldp     r8,VTYPE
+        ldn     r8
+        lbnz    STRVAR
         lbr     F1LD
-EPNUM:  lbr     ATOF
+EPNUM:  call    SETNUM
+        lbr     ATOF
 EPAR:   inc     r7
-        call    EEXPR
+        call    EVAL
         ldi     ')'
         lbr     EXPCH
 EPFN:   ldn     r7
+        smi     T_LEFT
+        lbdf    SFN
+        ldn     r7
         stxd                    ; function token (nested calls must not disturb it)
         inc     r7
         ldi     '('
@@ -1972,13 +2223,17 @@ FNPEEK: call    FTOI
         phi     rf
         lbr     ITOF
 
+        include "strings.inc"
+        include "arrays.inc"
+        include "data.inc"
+
 ; ---- file statements (ROM file layer, see emulator/fs.inc) ------------------------------------------------
 CLOSEALL: ldi   0
         plo     ra
-        call    V_FSCLOSE
+        call    FSCLOSE
         ldi     1
         plo     ra
-        call    V_FSCLOSE
+        call    FSCLOSE
         rtn
 ; FILERR: D = file layer error code
 FILERR: plo     rc
@@ -1999,16 +2254,16 @@ FILERR: plo     rc
         ldn     ra
         xri     7
         lbz     FE6
-        call    V_PUTS
+        call    CONPUTS
         db      CR,LF,"?FILE ERROR ",0
         ldp     ra,TOKV
         ldn     ra
-        call    V_PHEX2
+        call    CONHEX2
         lbr     ERRTAIL
-FE3:    call    V_PUTS
+FE3:    call    CONPUTS
         db      CR,LF,"?FILE NOT FOUND",0
         lbr     ERRTAIL
-FE6:    call    V_PUTS
+FE6:    call    CONPUTS
         db      CR,LF,"?DISK FULL",0
         lbr     ERRTAIL
 
@@ -2063,7 +2318,7 @@ GF3:    ldi     '.'
         ldi     0
         str     rb
 GF5:    ldp     rf,FNB
-        call    V_FSNAME
+        call    FSNAME
         lbnz    FILERR
         rtn
 
@@ -2073,7 +2328,7 @@ RDLINE: ldp     ra,LNLEN
         str     ra
 RL1:    ldi     0
         plo     ra
-        call    V_FSGETC
+        call    FSGETC
         lbdf    RLE
         plo     rd
         xri     CR
@@ -2127,14 +2382,12 @@ RLEOF:  ldi     1
 RLERR:  xri     E_EOF
         lbr     FILERR
 
-E_EOF   equ     8
-
 DOLOAD: ldi     1
         call    GETFN
         ldi     0
         phi     ra
         plo     ra
-        call    V_FSOPEN
+        call    FSOPEN
         lbnz    FILERR
         call    NEWP
 LD1:    call    RDLINE
@@ -2155,7 +2408,7 @@ DOSAVE: ldi     1
         ldi     1
         phi     ra
         plo     ra
-        call    V_FSOPEN
+        call    FSOPEN
         lbnz    FILERR
         ldp     ra,FERRV
         ldi     0
@@ -2179,7 +2432,7 @@ DOSAVE: ldi     1
         str     ra
         ldi     1
         plo     ra
-        call    V_FSCLOSE
+        call    FSCLOSE
         lbnz    FILERR
         ldp     ra,FERRV
         ldn     ra
@@ -2188,14 +2441,14 @@ DOSAVE: ldi     1
 
 DOKILL: ldi     0
         call    GETFN
-        call    V_FSDELETE
+        call    FSDELETE
         lbnz    FILERR
         lbr     XNEXT
 
-DOFILES: call   V_FSDIRF
+DOFILES: call   FSDIRFIRST
         lbnz    FILERR
 DF1:    ldp     rf,DBUF
-        call    V_FSDIRN
+        call    FSDIRNEXT
         lbz     DF2
         xri     E_EOF
         lbz     XNEXT
@@ -2225,7 +2478,7 @@ DF4:    lda     rb
         lda     rb              ; attribute
         ani     10h
         lbz     DF5
-        call    V_PUTS
+        call    CONPUTS
         db      "<DIR>",0
         lbr     DF7
 DF5:    ldp     rb,N32
@@ -2251,24 +2504,24 @@ DOBLOAD: ldi    0
         call    FTOU
         lbnz    ILLQ
         lbdf    ILLQ
-        sw      rf,TMPW
+        sw      rf,PKADR
         ldp     rf,FS_NB
         ldi     0
         phi     ra
         plo     ra
-        call    V_FSOPEN
+        call    FSOPEN
         lbnz    FILERR
-        lw      rf,TMPW
+        lw      rf,PKADR
         ldi     0FFh
         phi     rc
         plo     rc
         ldi     0
         plo     ra
-        call    V_FSREAD
+        call    FSREAD
         lbnz    FILERR
         ldi     0
         plo     ra
-        call    V_FSCLOSE
+        call    FSCLOSE
         lbnz    FILERR
         lbr     XNEXT
 DOBSAVE: ldi    0
@@ -2279,7 +2532,7 @@ DOBSAVE: ldi    0
         call    FTOU
         lbnz    ILLQ
         lbdf    ILLQ
-        sw      rf,TMPW
+        sw      rf,PKADR
         ldi     ','
         call    EXPCH
         call    EEXPR
@@ -2291,18 +2544,30 @@ DOBSAVE: ldi    0
         ldi     1
         phi     ra
         plo     ra
-        call    V_FSOPEN
+        call    FSOPEN
         lbnz    FILERR
-        lw      rf,TMPW
+        lw      rf,PKADR
         lw      rc,VADR2
         ldi     1
         plo     ra
-        call    V_FSWRITE
+        call    FSWRITE
         lbnz    FILERR
         ldi     1
         plo     ra
-        call    V_FSCLOSE
+        call    FSCLOSE
         lbnz    FILERR
         lbr     XNEXT
+
+; ---- the rest of the image: console, SD, floating point, files, number library ----------
+        include "console.inc"
+        include "../emulator/sdrom.inc"
+        include "../emulator/fpmath.inc"
+        include "../emulator/fs.inc"
+        include "../emulator/numlib.inc"
+IMGEND:
+HEAP    equ     (IMGEND+0FFh)&0FF00h    ; string heap: first page after the image
+        if      HEAP+1000h>STRTOP
+        error   "less than 4K left for strings"
+        endif
 
         end

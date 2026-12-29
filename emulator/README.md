@@ -1,55 +1,33 @@
-# COSMAC 1802 — mini-cookie Emulator (banked RAM and SD card)
+# mini-cookie emulator
 
-A small browser-based emulator for the mini-cookie COSMAC CDP1802 system: a 14 KiB ROM (the MON8K monitor plus room for BASIC), two 32 KiB RAM chips (one paged into `4000–7FFF` by a bank register), a bit-banged serial console and an SD card on a bit-banged SPI port.
+A browser emulator of the mini-cookie CDP1802 computer: 14 KiB boot ROM, two 32 KiB RAM chips (one banked), a
+bit-banged serial console and an SD card on a bit-banged SPI port. Open `mc1802-8k.html`; nothing to install.
 
-The project brings together a 1802 CPU emulator, the MON8K ROM monitor, an Intel HEX loader, and a simple 1802 assembler. Everything needed to run the emulator is included in the standalone HTML page.
+1. Click the terminal and press Enter. The boot ROM measures the baud rate.
+2. It loads `BASIC.BIN` from the card built into the page and prints `OK`.
 
-No installation or external libraries are required to use the browser emulator.
+`SAVE` writes to the card in memory; **SD → Save image** keeps it. Reset keeps RAM but BASIC starts with an empty
+program.
 
-## Features
+## Controls
 
-- CDP1802 CPU emulation.
-- 14 KiB ROM (`0000–37FF`), 32 KiB fixed RAM and a second 32 KiB RAM chip banked into `4000–7FFF` (`OUT 5`).
-- SD card in SPI mode on `OUT 7` / `EF1`, backed by a raw image you load, create and save in the browser.
-- MON8K ROM monitor with serial console.
-- Bit-banged serial interface using the 1802 Q and EF3 signals.
-- Automatic baud-rate detection when the monitor starts.
-- Monitor commands for memory dump, examine, deposit, and program execution.
-- Intel HEX loader.
-- Built-in 1802 assembler.
-- Load assembled programs directly into RAM.
-- Terminal keyboard input, paste support, and file-based HEX loading.
-- Reset and break controls.
-- Standalone HTML version requiring no server or installation.
+| Control | Function |
+|---|---|
+| Reset, Break | CPU reset; serial break |
+| Caps, Turbo, Baud | Upper-case input; run as fast as the browser allows; serial rate (600-9600, 300 gives garbage) |
+| Send HEX | Types a file over the serial line, for the ROM's recovery prompt (eject the card, then Reset) |
+| Paste | Paste as typed input |
+| Assembler | 1802 assembler. **To RAM** loads the result, **Run** starts it while BASIC waits at its prompt |
+| SD | New, load, save, eject a card image; SDHC/SDSC; command log |
 
-## Getting started
-
-The easiest way to run the emulator is to open:
-
-`mc1802-8k.html`
-
-in a modern web browser.
-
-The emulator runs entirely in the browser. There is no backend or external dependency.
-
-1. Open `mc1802-8k.html`.
-2. Click inside the terminal.
-3. Press Enter.
-4. The monitor will measure the incoming character timing and determine the serial baud rate.
-5. When the monitor prompt appears, you are ready to go.
-
-The default baud-rate selection is 4800.
-
-The emulator assumes a 4 MHz system clock.
+**Run** is an emulator shortcut: BASIC has no statement that calls machine code yet. The starting example uses the
+entry table in `../basic/entry.inc`.
 
 ## Memory map
 
-The page and `testmini.js` use `core.js` with `map: 'mini'`, the map of the board with the second GAL (see
-[../MEMORY-MAP.md](../MEMORY-MAP.md)):
-
 | Address range | Description |
 |---|---|
-| `0000–37FF` | 14 KiB ROM (the monitor uses `0000–164F`; an erased EEPROM reads `FF` beyond the image) |
+| `0000–37FF` | 14 KiB ROM (boot ROM; an erased EEPROM reads `FF` beyond the image) |
 | `3800–3FFF` | 2 KiB window, nothing fitted (`/XSEL`): reads `FF`, writes ignored |
 | `4000–7FFF` | 16 KiB window onto chip B; `OUT 5` picks which half |
 | `8000–FFFF` | Chip A, 32 KiB, never banked |
@@ -68,12 +46,9 @@ B1/B2 wired (banks then no longer alias). Code that switches banks must run from
 Reset (the page's Reset button, `reset()` in the API) clears the bank register and sets the SD port to CS deasserted,
 SCK low, MOSI high. RAM and the card's own state are kept. `EF1` is the card's MISO: `B1` branches when MISO is 1.
 
-The older 8K map is still in `core.js` as `map: 'rom8k'` (8 KiB ROM, one 32 KiB RAM chip at `4000–BFFF`, no ports).
-Unmapped memory reads `FF`; writes outside RAM are ignored.
+The older 8K map is still in `core.js` as `map: 'rom8k'`; no software here runs on it. The ROM image is `bootrom.bin`.
 
-The monitor ROM is loaded at address `0000`. `mon8k.bin` is a 14,336 byte image (`0000–37FF`, padded with `FF`); a shorter image is accepted and the rest of the 14 KiB reads `FF`, and bytes past `37FF` in a longer one are ignored, since the GAL never selects the ROM there.
-
-RAM is initialized when the emulator is created. A monitor reset does not clear RAM, matching the intended behavior of the hardware reset.
+RAM is initialized when the emulator is created. A reset does not clear RAM, matching the intended behavior of the hardware reset.
 
 ## CPU and hardware emulation
 
@@ -95,35 +70,13 @@ The serial interface is implemented as a peer connected to the processor's Q and
 
 The `mini` map has two output ports (`OUT 5`, `OUT 7`) and `EF1`; see the memory map above and the SD card section below. The older maps have no I/O ports.
 
-This is a practical functional emulator intended to run the monitor and user programs. It is not intended to model every electrical detail or timing characteristic of a physical 1802 system.
+This is a practical functional emulator intended to run the boot ROM, BASIC and user programs. It is not intended to model every electrical detail or timing characteristic of a physical 1802 system.
 
-## Serial interface
+## Serial
 
-Serial communication is implemented in software rather than through a memory-mapped UART.
-
-The signal assignments are:
-
-| 1802 signal | Function |
-|---|---|
-| Q | Transmit data (TXD) |
-| EF3 | Receive data (RXD) |
-
-Q is high when the serial line is idle. EF3 represents the inverted receive-line level expected by the monitor.
-
-The monitor derives its bit timing from the first carriage return received after reset. Pressing Enter allows it to measure the incoming serial timing and configure its transmit and receive routines.
-
-The ROM source documents an operating range of approximately 600 to 9600 baud at 4 MHz. The automated monitor tests exercise autobaud at 600, 1200, 2400, 4800, and 9600 baud.
-
-The browser interface offers these baud-rate selections:
-
-- 300
-- 600
-- 1200
-- 2400
-- 4800
-- 9600
-
-**Note:** 300 baud is selectable in the interface, but the ROM documentation warns that it produces unreliable output at the assumed 4 MHz clock.
+Q is TXD (idle high), EF3 is the inverted RXD. The boot ROM takes its bit time from the first Enter. A HEX file needs a
+line delay of at least 20 ms. At 600 baud use CR line endings only. `testserial.js` prints the character delay that
+echoed (typed or pasted) input needs at each rate.
 
 ## SD card
 
@@ -150,204 +103,9 @@ Behaviour worth knowing when you write a driver:
 
 In the browser, **SD** opens a panel to create a blank card (1, 8 or 32 MB), load a raw image (a multiple of 512
 bytes), save the image back to a file, eject, switch SDHC/SDSC, and see the last commands. Writes live in the page's
-memory until you save the image. Nothing is stored between page loads.
+memory until you save the image. Nothing is stored between page loads: each load starts with a new card holding `BASIC.BIN`.
 
-## MON8K monitor
-
-The monitor ROM provides a simple serial command interface.
-
-Commands are case-insensitive. Hexadecimal addresses and values are entered without a prefix.
-
-| Command | Description |
-|---|---|
-| `D [start [end]]` | Dump memory |
-| `E [addr]` | Examine and deposit memory |
-| `M [addr] b b ...` | Deposit multiple bytes |
-| `G [addr]` | Execute code at an address |
-| `L` | Load an Intel HEX file |
-| `S` | Initialise the SD card, report SDHC or SDSC |
-| `R [lba [addr]]` | Read one 512-byte SD block to `addr` (default: current address) |
-| `W [lba [addr]]` | Write one SD block from `addr` (**overwrites the card**) |
-| `B [lba]` | Boot a wedge from the SD card (header at `lba`, default 1) |
-| `H` or `?` | Display help |
-| `ESC` or `Ctrl-C` | Abort supported operations |
-
-### Memory dump
-
-Display memory:
-
-```text
-D 4000 401F
-```
-
-If no address is supplied, the monitor continues from the previous dump address. The default dump length is 128 bytes.
-
-During a dump, any received key stops the operation.
-
-### Examine and deposit
-
-Examine memory starting at an address:
-
-```text
-E 4000
-```
-
-The monitor displays the current address and byte.
-
-- Enter a hexadecimal byte followed by Enter to deposit it.
-- Press Enter alone to leave the byte unchanged and advance.
-- Enter `.` to leave examine mode.
-
-ESC or Ctrl-C aborts the operation.
-
-### Deposit multiple bytes
-
-Write several bytes beginning at an address:
-
-```text
-M 4000 11 22 33 44 55
-```
-
-The monitor verifies deposited bytes by reading them back. Writes to ROM or unmapped memory are rejected.
-
-### Execute a program
-
-Start execution at an address:
-
-```text
-G 4000
-```
-
-The monitor transfers control to the specified address.
-
-## Running your own programs
-
-The monitor provides a small set of routines that user programs can call.
-
-When a program is started with `G`, the monitor establishes the following register arrangement:
-
-| Register | Purpose |
-|---|---|
-| R2 | Stack pointer |
-| R3 | Program counter |
-| R4 | SCRT call entry |
-| R5 | SCRT return entry |
-| R6 | SCRT link register |
-
-The stack starts at `BFFF` and grows downward. That is in chip A, so it is never banked away; the line buffer at `BE00` is too.
-
-The monitor uses `RE.0` as its serial bit-time constant. User programs should preserve this value if they intend to use the monitor's serial routines.
-
-### Monitor service routines
-
-The monitor provides these service vectors:
-
-| Address | Routine | Description |
-|---|---|---|
-| `0010` | PUTC | Send character in D |
-| `0013` | GETC | Receive character into D |
-| `0016` | PHEX2 | Print byte in D as two hex digits |
-| `0019` | PUTS | Print a zero-terminated inline string |
-| `001C` | CRLF | Send carriage return and line feed |
-| `001F` | WARM | Return directly to the monitor prompt |
-| `0022` | SDINIT | Initialise the SD card. D = 0 ok, else error code |
-| `0025` | SDREAD | Read block `SDLBA` (4 bytes at `BD00`) to `M(RF)`, `RF += 512` |
-| `0028` | SDWRITE | Write 512 bytes at `M(RF)` to block `SDLBA`, `RF += 512` |
-| `002B` | SDINC | `SDLBA = SDLBA + 1` |
-
-These routines use the monitor's SCRT calling convention.
-
-To call a service, use `SEP R4` followed by the service vector address:
-
-```asm
-        SEP     R4
-        DW      0010h
-```
-
-To return from a user program to the monitor, use:
-
-```asm
-        SEP     R5
-```
-
-Alternatively, jump directly to the WARM entry at `001F`.
-
-The SD services, the error codes, the `B` boot format and the RAM they use (`BB00–BFFF` is reserved) are described in
-[`SD-BOOT.md`](../SD-BOOT.md). The driver source is `sdrom.inc`, included by `mon8k.asm`.
-
-### Example program
-
-This example prints a message through the monitor's PUTS service and returns to the monitor.
-
-```asm
-        ORG     4000h
-
-        SEP     R4
-        DW      0019h
-        DB      "HELLO FROM RAM",13,10,0
-
-        SEP     R5
-```
-
-Assemble and load the program, then execute:
-
-```text
-G 4000
-```
-
-## Intel HEX loading
-
-The monitor supports Intel HEX loading through the `L` command.
-
-```text
-L
-```
-
-The monitor displays:
-
-```text
-SEND HEX
-```
-
-It then accepts HEX records without echoing the incoming characters.
-
-The ROM loader handles:
-
-- Record type `00` — data records.
-- Record type `01` — end-of-file.
-- Record types `03` and `05` — ignored.
-
-Data records are written to memory and checked by reading the data back. Attempts to write to ROM or unmapped memory are counted as errors.
-
-The loader reports the number of bytes loaded when successful.
-
-### Upload timing
-
-The ROM loader does not echo characters, but it cannot receive another line while it is parsing the current one.
-
-The source documents approximately 14 ms of processing time for a 16-byte record.
-
-For reliable uploads, configure your terminal or transfer program with:
-
-- No per-character delay required.
-- A line delay of at least 20 ms.
-
-For typed or pasted monitor commands, which are echoed, use a character delay of approximately:
-
-- 3 ms at 4800 baud.
-- 2 ms at 9600 baud.
-
-A line delay of approximately 20 ms is also recommended.
-
-The browser's built-in HEX loader is separate from the ROM's serial loader. It parses Intel HEX records in JavaScript and writes the resulting data directly into emulated RAM. Bytes outside `4000–FFFF` are skipped. Bytes for `4000–7FFF` go to whichever half of chip B is selected at that moment.
-
-## Built-in assembler
-
-The browser page includes a small assembler for the CDP1802.
-
-Open it using the **Assembler** button.
-
-The assembler supports the 1802 instruction set used by the project and provides a two-pass assembly process with symbol handling and Intel HEX output.
+## Assembler
 
 ### Directives
 
@@ -377,186 +135,39 @@ It also supports `HIGH(x)` and `LOW(x)` expressions.
 
 Register names use the conventional `R0` through `RF` notation.
 
-### Assembler workflow
-
-1. Open the assembler.
-2. Enter or load an assembly source file.
-3. Select **Assemble**.
-4. Review the generated listing and any errors.
-5. Select **To RAM** to load the assembled program into emulated RAM.
-6. Close the assembler and execute the program using the monitor's `G` command.
-
-The assembler can also generate Intel HEX output for use outside the browser emulator.
-
-## Browser controls
-
-The standalone HTML page provides the following controls:
-
-| Control | Function |
-|---|---|
-| Reset | Reset the CPU and monitor |
-| Break | Interrupt the current operation |
-| Caps | Convert lowercase keyboard input to uppercase |
-| Turbo | Run the emulator as quickly as the browser loop allows |
-| Baud | Select the serial baud rate |
-| Load HEX | Load an Intel HEX file directly into RAM |
-| Paste | Paste terminal input |
-| Assembler | Open the built-in assembler |
-| SD | Open the SD card panel |
-| Keyboard | Toggle the on-screen keyboard |
-
-The terminal also provides buttons for Enter, Esc, Ctrl-C, and Backspace.
-
-TX and RX indicators show serial activity. The SD indicator lights while CS is asserted, and the page shows the bank register (`bank n`).
-
-## Project files
-
-The project is organized around a standalone browser emulator, a reusable CPU core, an assembler, and the monitor ROM source.
+## Files
 
 | File | Description |
 |---|---|
-| `mc1802-8k.html` | Complete standalone browser emulator |
-| `core.js` | CDP1802 CPU core and serial interface |
-| `asm.js` | CDP1802 assembler and Intel HEX generation |
-| `mon8k.bin` | 14 KiB ROM image (`0000–37FF`): monitor, padded with `FF` |
-| `mon8k.asm` | MON8K monitor assembly source |
-| `mon8k.lst` | Monitor assembly listing |
-| `test8k.js` | Monitor and functional tests |
-| `testmini.js` | Bank register, SD port and SD card tests (`map: 'mini'`) |
-| `sdrom.inc` | SD driver, `S` `R` `W` `B` commands and wedge loader (included by `mon8k.asm`) |
-| `wedgedemo.asm`, `.bin`, `.lst` | Smallest example wedge: banner, then a block read through the ROM's `SDREAD` |
-| `testsdrom.js` | Tests of the ROM's SD commands, services and wedge boot (`map: 'mini'`) |
-| `../scripts/mkwedge.py` | Wraps a binary in the wedge boot format, optionally into a card image |
-| `banktest.asm`, `.bin`, `.lst` | On-CPU test of the memory map and `OUT 5` |
-| `sdtest.asm`, `.bin`, `.lst` | Bit-bang SD driver and on-CPU test of `OUT 7` / `EF1` |
-| `testlib.inc` | Shared macros and result printer for the two test programs |
-| `stress8k.js` | Serial timing and upload stress tests |
-| `break8k.js` | Serial break-handling tests |
-| `test.js` | Earlier/legacy emulator test |
-| `build.py` | HTML build helper |
+| `bootrom.asm`, `.bin`, `.lst` | The board's ROM (see `../SD-BOOT.md`) |
+| `sdrom.inc`, `fat16.inc` | SD driver; `BASIC.BIN` loader |
+| `fpmath.inc`, `fs.inc`, `numlib.inc` | Floating point, FAT16 files, number conversion (part of the BASIC image) |
+| `core.js`, `asm.js`, `stackwater.js` | CPU, card and serial model; assembler; stack measurement |
+| `tpl.html`, `build.py`, `mc1802-8k.html` | Page source, builder, built page |
+| `banktest.*`, `sdtest.*`, `testlib.inc` | Board tests for the memory map and SD port |
 
-The HTML file contains the browser-ready emulator, including the CPU and assembler code. It can be opened directly without running the build helper.
+## Building and testing
 
-## Running the tests
-
-The automated tests use Node.js.
-
-From the project directory:
+Needs `asl`, `p2bin`, `p2hex`, Node, `python3`, `dosfstools` and `mtools`.
 
 ```sh
-node test8k.js
+../basic/build.sh          # BASIC and boot ROM, their tests
+python3 build.py           # the web page (after build.sh)
+node testmini.js           # bank register, SD model, banktest and sdtest
+node testserial.js         # serial timing and break
+node testfp.js             # floating point in basic.bin
+node testfs.js             # file layer in basic.bin
 ```
 
-An alternate ROM image can be supplied as an argument:
-
-```sh
-node test8k.js mon8k.bin
-```
-
-`MAP=mini` runs the same monitor tests on the banked map (the open-bus address changes from `C000` to `3800`, and the
-top of memory is RAM):
-
-```sh
-MAP=mini node test8k.js
-MAP=mini node stress8k.js
-MAP=mini node break8k.js
-node testmini.js
-node testsdrom.js
-```
-
-`testsdrom.js` needs `wedgedemo.bin` (included) and `python3` (it runs `scripts/mkwedge.py` to build its card images).
-It runs the ROM's own `S`, `R`, `W` and `B` commands and the `0022–002B` services against the card model, on SDHC and
-SDSC cards, with block numbers above 16 bits, and covers every `B` failure (no card, no wedge, bad checksum, range).
-
-`testmini.js` needs `banktest.bin`, `sdtest.bin` and `sdtest.lst`, which are included. It checks:
-
-- The bank register: reset state, D2..D0 only, aliasing on a 32 KiB chip B, separate pages on 64 and 128 KiB parts, ports
-  1–4 and 6 inert, `INP` inert, `7FFF`/`8000` being different chips.
-- The ROM window: marker bytes show `37FF` is ROM and `3800` is open bus, writes to both are ignored, a short image
-  reads `FF` beyond its end, and `mon8k.bin` fits in `0000–37FF`.
-- The SD card protocol bit by bit through `OUT 7`: init, CRC checks, SDSC and SDHC addressing, read, write, aborts,
-  CRC16, busy, the pull-up, and reset behaviour.
-- `banktest.bin` and `sdtest.bin` running under the monitor (`G 8000`): all checks printed `ok`, the image holds the
-  written block and nothing else changed, and the CRC the CPU received matches. It also prints how long one block read
-  takes in emulated cycles.
-
-The functional test exercises:
-
-- Monitor startup and baud-rate detection.
-- Memory dump, examine, and deposit.
-- ROM and unmapped-memory write protection.
-- Intel HEX loading and checksum handling.
-- Program execution and return to the monitor.
-- ESC and Ctrl-C handling.
-- Receive timing tolerance.
-- Transmit bit timing.
-
-The serial stress tests can be run separately:
-
-```sh
-node stress8k.js
-node break8k.js
-```
-
-`stress8k.js` exercises serial upload pacing and command-character timing using a bit-level receive signal.
-
-`break8k.js` checks break handling at different points in a long memory dump, including different serial timing phases.
-
-## Building and modifying
-
-The browser-ready version is `mc1802-8k.html`.
-
-The CPU implementation and assembler are also maintained as separate source files:
-
-- `core.js`
-- `asm.js`
-
-The monitor ROM source is `mon8k.asm`. Its header documents the intended assembler and ROM-generation commands:
-
-```sh
-asl -L -cpu 1802 mon8k.asm
-p2bin mon8k.p mon8k.bin -r 0x0000-0x37FF -l 0xFF
-```
-
-The test programs are assembled with `asl` (the `.bin` and `.lst` files are committed, as for the monitor):
-
-```sh
-asl -L -cpu 1802 banktest.asm
-p2bin banktest.p banktest.bin -l 0x00
-asl -L -cpu 1802 sdtest.asm
-p2bin sdtest.p sdtest.bin -l 0x00
-```
-
-They are loaded at `8000`; start them with `G 8000` (`sdtest` also has `G 8003`, a single block read).
-
-`build.py` rebuilds `mc1802-8k.html` from `tpl.html` (the page), `core.js`, `asm.js` and `mon8k.bin`. Run it after
-changing any of them.
+`banktest` and `sdtest`: `asl -L -cpu 1802 x.asm && p2bin x.p x.bin -l 0 && p2hex x.p x.hex -F Intel`.
 
 ## Limitations
 
-This project is intended to provide a practical, self-contained environment for experimenting with the CDP1802 and running the MON8K monitor.
-
-Some limitations are intentional:
-
-- The SD card is a behavioural model of the specification as documented here; access times are byte counts and the card is not checked against a real one.
-- The GAL is not simulated: the memory map and bank register follow `MEMORY-MAP.md`, not the fuse map or the board.
-- `INP` from the new ports and a floating MISO are assumptions (`FF` and a pull-up), not measurements.
-- Unmapped memory reads return `FF`.
-- Serial communication is modeled through Q and EF3 rather than a hardware UART.
-- The browser emulator assumes a 4 MHz clock.
-- The monitor's serial timing limits the useful baud-rate range.
-- The emulator is not a cycle-accurate electrical simulation of a complete physical computer.
-
-Contributions, bug reports, and improvements are welcome.
+- The SD card is a behavioural model; access times are byte counts.
+- The GAL is not simulated: the map follows `../MEMORY-MAP.md`, not the fuse map or the board.
+- `INP` from the ports and a floating MISO are assumptions (`FF`, pull-up).
+- Not a cycle-accurate electrical simulation; 4 MHz is assumed.
 
 ## License
 
-This project is open source and released under the **MIT License**.
-
-Copyright (c) 2026 David Collins
-
-You are free to use, copy, modify, merge, publish, distribute, sublicense, and sell copies of this software, subject to the conditions of the MIT License.
-
-See the [LICENSE](LICENSE) file for the complete license text.
-
-SPDX-License-Identifier: MIT
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 David Collins.

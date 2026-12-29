@@ -1,13 +1,13 @@
 // node testmini.js  -- mini-cookie map: bank register (OUT 5), SD port (OUT 7 / EF1) and the SD card model.
 //  1. raw machine-code checks of port decode, reset and chip B size
 //  2. SD card protocol checks, driven bit by bit through the same OUT 7 interface the CPU uses
-//  3. banktest.bin and sdtest.bin run for real under MON8K (assemble them with asl first: see README)
-const { MC, SDCard } = require('./core.js'), fs = require('fs');
+//  3. banktest.bin and sdtest.bin run for real through the boot ROM (assemble them with asl first: see README)
+const { MC, SDCard } = require('./stackwater.js'), fs = require('fs');
 let fails = 0;
 const chk = (name, ok, detail) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '   ' + (detail === undefined ? '' : detail))); if (!ok) fails++; };
 const hx = (v, n) => v.toString(16).toUpperCase().padStart(n || 2, '0');
 const eq = (name, got, want) => chk(name, got === want, 'got ' + got + ', want ' + want);
-const ROM = fs.readFileSync(__dirname + '/mon8k.bin');
+const ROM = fs.readFileSync(__dirname + '/bootrom.bin');
 
 // reference CRC16-CCITT (XMODEM), table driven: deliberately not the card model's bitwise code
 const T16 = Array.from({ length: 256 }, (_, i) => { let c = i << 8; for (let k = 0; k < 8; k++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; return c; });
@@ -75,8 +75,8 @@ function exec(m, code, data) {
     const short = MC(new Uint8Array(8192).fill(0x55), () => {}, { map: 'mini' });
     chk('short (8K) ROM image: rest of the 14K window reads FF like an erased EEPROM', short.peek(0x1FFF) === 0x55 && short.peek(0x2000) === 0xFF && short.peek(0x37FF) === 0xFF);
     const real = MC(ROM, () => {}, { map: 'mini' });
-    chk('mon8k.bin fits the 14K window (<= 14336 bytes)', ROM.length <= 0x3800, ROM.length);
-    chk('mon8k.bin runs from 0000 (DIS = 71) and its padding reads FF up to 37FF', real.peek(0) === 0x71 && real.peek(0x1650) === 0xFF && real.peek(0x37FF) === 0xFF, real.peek(0));
+    chk('bootrom.bin fits the 14K window (<= 14336 bytes)', ROM.length <= 0x3800, ROM.length);
+    chk('bootrom.bin runs from 0000 (DIS = 71) and its padding reads FF up to 37FF', real.peek(0) === 0x71 && real.peek(ROM.findLastIndex(v => v !== 0xFF) + 1) === 0xFF && real.peek(0x37FF) === 0xFF, real.peek(0));
   }
 }
 
@@ -177,26 +177,28 @@ const lastWarn = sd => sd.log.filter(l => l[0] === '!');
   m.reset(); eq('system reset: CMD58 still answers ready (the card keeps its own state)', (m.sd.out(0x05), cmd(m.sd, 58, 0).r1), 0);
 }
 
-// ---------------------------------------------------------------- 3. real programs under MON8K
+// ---------------------------------------------------------------- 3. real programs through the boot ROM
 function sym(lst, name) { const m = new RegExp('[ *]' + name + ' :\\s+([0-9A-F]+) [C-]').exec(lst); return m ? parseInt(m[1], 16) : null; }
-function onCpu(bin, entry, img, sdOpts) {
-  const m = machine({ map: 'mini', sd: sdOpts || {} }); if (img) m.sd.insert(img);
-  const settle = () => { let q = 0, l = -1; for (let i = 0; i < 400000 && q < 30; i++) { m.run(20000); if (m.o.length === l && m.waiting()) q++; else q = 0; l = m.o.length; } };
-  const type = s => { for (const ch of s) m.key(ch.charCodeAt(0)); settle(); };
-  type('\r'); fs.readFileSync(bin).forEach((v, i) => m.poke(0x8000 + i, v));
-  const k = m.o.length; type('g ' + entry + '\r');
+const settle = m => { let q = 0, l = -1; for (let i = 0; i < 400000 && q < 30; i++) { m.run(20000); if (m.o.length === l && m.waiting()) q++; else q = 0; l = m.o.length; } };
+// boot ROM with no card -> recovery prompt, then the program's .hex over serial, as on the board
+function onCpu(name, img, sdOpts) {
+  const m = machine({ map: 'mini', sd: sdOpts || {} });
+  const type = s => { for (const ch of s) m.key(ch.charCodeAt(0)); settle(m); };
+  type('\r'); if (img) m.sd.insert(img);
+  const k = m.o.length;
+  for (const line of fs.readFileSync(__dirname + '/' + name + '.hex', 'latin1').split(/\r?\n/).filter(Boolean)) type(line + '\r');
   return { m, text: Buffer.from(m.o.slice(k)).toString('latin1') };
 }
 const have = f => fs.existsSync(__dirname + '/' + f);
-if (!have('banktest.bin') || !have('sdtest.bin')) { chk('banktest.bin / sdtest.bin present (assemble with asl, see README)', false); }
+if (!have('banktest.hex') || !have('sdtest.hex')) { chk('banktest.hex / sdtest.hex present (assemble with asl, see README)', false); }
 else {
-  const b = onCpu(__dirname + '/banktest.bin', '8000');
+  const b = onCpu('banktest');
   const bl = b.text.split('\r\n').filter(l => /^(ok|FAIL) /.test(l));
   chk('banktest: ' + bl.length + ' checks ran', bl.length === 14, b.text);
   chk('banktest: no FAIL lines, FAILS=00', !/FAIL /.test(b.text) && /FAILS=00/.test(b.text), b.text);
 
   const lst = fs.readFileSync(__dirname + '/sdtest.lst', 'latin1'), A = n => sym(lst, n);
-  const img = pattern(16), orig = Uint8Array.from(img), s = onCpu(__dirname + '/sdtest.bin', '8000', img);
+  const img = pattern(16), orig = Uint8Array.from(img), s = onCpu('sdtest', img);
   const sl = s.text.split('\r\n').filter(l => /^(ok|FAIL) /.test(l));
   chk('sdtest: ' + sl.length + ' checks ran', sl.length === 17, s.text);
   chk('sdtest: no FAIL lines, FAILS=00', !/FAIL /.test(s.text) && /FAILS=00/.test(s.text), s.text);
@@ -213,8 +215,7 @@ else {
   // time one block read in emulated 4 MHz machine cycles (informational: this is a naive, un-unrolled driver)
   const sd = s.m.sd, realOut = sd.out; let t0 = null, t1 = 0;
   sd.out = v => { if (t0 === null) t0 = s.m.c.cycles; t1 = s.m.c.cycles; return realOut(v); };
-  const settle = () => { let q = 0, l = -1; for (let i = 0; i < 400000 && q < 30; i++) { s.m.run(20000); if (s.m.o.length === l && s.m.waiting()) q++; else q = 0; l = s.m.o.length; } };
-  const k = s.m.o.length; for (const ch of 'g 8003\r') s.m.key(ch.charCodeAt(0)); settle();
+  const k = s.m.o.length, c = s.m.c; c.p = 3; c.r[3] = 0x8003; c.idle = 0; settle(s.m);   // READ1 entry, stack left as the first run had it
   const t = Buffer.from(s.m.o.slice(k)).toString('latin1');
   chk('READ1 entry reads block 3 again with the card already initialised', /READ1 R=00/.test(t), t);
   const ms = (t1 - t0) * 2 / 1000;       // one machine cycle = 8 clocks = 2 us at 4 MHz

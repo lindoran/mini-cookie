@@ -5,5 +5,5 @@ cd "$(dirname "$0")"
 asl -L -cpu 1802 -q basic.asm
 p2bin basic.p basic.bin -l 0
 p2hex basic.p basic.hex -F Intel
-asl -L -cpu 1802 -q fptest.asm; p2bin fptest.p fptest.bin -l 0
-if [ "$1" != "-n" ]; then (cd t && node basic.js && node hexload.js && node fptest.js | tail -1 && node files.js | tail -1); fi
+(cd ../emulator && asl -L -cpu 1802 -q bootrom.asm && p2bin -q bootrom.p bootrom.bin -r '$0000-$37FF' -l 0xFF)
+if [ "$1" != "-n" ]; then (cd ../emulator && node testboot.js) && (cd t && node basic.js && node entry.js && node hexload.js && node fptest.js | tail -1 && node files.js | tail -1 && node strings.js && node arrays.js && node data.js && node standalone.js && node layout.js); fi
