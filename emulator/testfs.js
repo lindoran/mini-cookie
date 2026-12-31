@@ -1,4 +1,4 @@
-// node testfs.js  -- the FAT16 file layer as shipped in basic.bin, against real mkfs.fat images, checked with
+// node testfs.js  -- the FAT16 file layer in the boot ROM, against real mkfs.fat images, checked with
 // fsck.fat and mtools.  Routines are reached through BASIC's entry table (basic/entry.inc).
 const { basicMC: MC, layout: M } = require('./stackwater.js'), fs = require('fs'), cp = require('child_process');
 const ROM = fs.readFileSync(__dirname + '/bootrom.bin'), IMG = fs.readFileSync(__dirname + '/../basic/basic.bin');

@@ -1,7 +1,8 @@
 # mini-cookie file layer (`emulator/fs.inc`)
 
-FAT16 on the SD card, read and write, built on the SD driver (`SDREAD` / `SDWRITE`). It is part of the BASIC image; BASIC (`LOAD SAVE FILES KILL BLOAD BSAVE`)
-is the first user, and machine code reaches it through the entry table (`basic/entry.inc`).
+FAT16 on the SD card, read and write, built on the SD driver (`SDREAD` / `SDWRITE`). It is in the boot ROM; BASIC (`LOAD SAVE FILES KILL BLOAD BSAVE`)
+is the first user, through the ROM jump table (`osapi.inc`); machine code under BASIC reaches it through BASIC's entry table
+(`basic/entry.inc`), which passes on to the ROM.
 
 ## What it does
 - FAT16 volumes, superfloppy or MBR partition 1 (types 04, 06, 0E); 512 byte sectors; any power-of-two cluster size
@@ -44,8 +45,7 @@ Errors in D: 01 card/SD error (detail in `FS_ERR`), 02 not FAT16, 03 file not fo
 | F800-F9FF | SD driver's boot buffer, used here for FAT and directory sectors (one sector cached) |
 
 RAM is random at power-up; the first call clears the state (two magic bytes at F75D).
-Cost: about 4.4K of ROM and 1.2K of RAM. The used ROM now ends at `2816`; `2900-3150` now holds BASIC's number
-library (`emulator/numlib.inc`); `3151-37FF` (about 1.7K) is free.
+Cost: about 4.3K of ROM and 1.2K of RAM.
 
 ## Tests
 `emulator/testfs.js` builds real FAT16 images with `mkfs.fat` / `mtools`, runs the ROM in the emulator, and checks the card

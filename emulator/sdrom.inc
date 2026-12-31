@@ -1,7 +1,7 @@
 ; ============================================================================
 ;  sdrom.inc - SD card driver (mini-cookie)
 ;
-;  Included by bootrom.asm and basic.asm.  Hardware: SD-INTERFACE.md (OUT 7
+;  In the boot ROM (table: ../osapi.inc).  Hardware: SD-INTERFACE.md (OUT 7
 ;  drives CS / SCK / MOSI one edge per OUT, MISO comes back on EF1, SPI mode 0).
 ;  The bit tables are part of the code, so the driver needs no RAM tables.
 ;

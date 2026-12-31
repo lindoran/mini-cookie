@@ -39,7 +39,7 @@ run('NEW', '10 K$="KEEP"+"ME":E$="":M$=MID$("ABCDEF",2,3)', '20 FOR I=1 TO 1500:
 k = run('RUN'); for (let i = 0; i < 100 && !k.includes('OK\n'); i++) { L = require('./lib.js'); L.settle(t); k = Buffer.from(t.o).toString('latin1').replace(/\r/g, '').split('RUN\n').pop(); }
 B.chk('collector keeps live strings (about 90K allocated)', k, 'KEEPME BCD ');
 // fill the heap with live strings
-const names = []; for (const a of 'ABCDEFGHIJ') for (let d = 0; d < 6; d++) names.push(a + d + '$');
+const names = []; for (const a of 'ABCDEFGHIJ') for (let d = 0; d < 8; d++) names.push(a + d + '$');
 run('NEW', '10 A$="0123456789":FOR I=1 TO 4:A$=A$+A$:NEXT:A$=A$+LEFT$(A$,80)', ...names.map((n, i) => `${20 + i} ${n}=A$`));
 k = run('RUN'); B.chk('full heap is reported', k, '?OUT OF STRING SPACE');
 B.chk('still usable', run('A0$="":A1$="":PRINT LEFT$(A$,4)'), '0123');

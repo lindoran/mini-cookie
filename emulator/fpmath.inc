@@ -1,5 +1,6 @@
 ; fpmath.inc - 40 bit floating point (8 bit exponent bias 128, 32 bit mantissa,
 ; sign in the mantissa MSB; exponent 0 = zero). FP1 = FP1 op FP2.
+; In the boot ROM (table: ../osapi.inc).
 ; D = 0 ok, 1 overflow, 2 divide by zero. Uses R8, R10-R13.
 
 at      macro   reg,addr        ; point reg at addr inside the MW page

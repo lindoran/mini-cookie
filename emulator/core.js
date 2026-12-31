@@ -283,6 +283,7 @@ function MC(rom, out, opts) {
     get bank() { return bank; },
     // tests: overwrite the whole ROM window with IDL (00), so that anything still running in ROM stops dead
     eraseRom() { rm.fill(0, 0, ROMTOP); },
+    pokeRom(a, v) { rm[a] = v; },       // tests: patch the ROM, as if a different one were fitted
     peekB(page, off) { return ramB[((page & bankMask) << 14) | (off & 0x3FFF)]; },   // chip B page, whatever is mapped now
     peek(a) { return rd(a & 0xFFFF); },
     run(n) { const end = c.cycles + n; while (c.cycles < end) { toCard(); if (c.ef[2] !== pe) { pe = c.ef[2]; act.rx++; } step(); fromCard(); } },

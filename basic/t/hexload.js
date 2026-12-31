@@ -12,7 +12,7 @@ chk('bad checksum is reported, not run', out(k).includes('HEX ERRORS: 01') && !o
 k = t.o.length;
 for (const line of hex) L.send(t, line + '\r');
 chk('hex load starts BASIC', out(k).endsWith('MINI-COOKIE BASIC\r\nOK\r\n'));
-t.m.eraseRom(); k = t.o.length;
+k = t.o.length;
 L.send(t, '10 PRINT "LOOP";\r20 GOTO 10\r');
 for (const ch of 'RUN\r') t.m.key(ch.charCodeAt(0)); t.m.run(3000000); t.m.key(0x1b); L.settle(t);
 chk('ESC breaks the program', /BREAK IN (10|20)/.test(out(k)));

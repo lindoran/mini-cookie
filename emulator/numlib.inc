@@ -1,9 +1,8 @@
-; numlib.inc - number library, part of the BASIC image (basic.asm includes it).
+; numlib.inc - number library, in the boot ROM (table: ../osapi.inc).
 ;  Text to number, number to text, integer conversion and compare, on top of
 ;  FADD/FSUB/FMUL/FDIV (fpmath.inc).  5 byte numbers: [exp][sign|m1][m2][m3][m4],
 ;  exp 0 = zero.  Clobbers R8-RD, RF and D; keeps R7, R2 (X=2), R4-R6, RE.0.
 ;  FOUT prints through NUMOUT, a RAM jump the caller must set: LBR <print D>.
-        db      "NUM1"             ; signature BASIC checks
 ; ---- constants -----------------------------------------------------------------
 C10:    db      84h,20h,00h,00h,00h
 C1E9:   db      9Eh,6Eh,6Bh,28h,00h

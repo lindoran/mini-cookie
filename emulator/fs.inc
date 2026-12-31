@@ -1,5 +1,5 @@
 ; ============================================================================
-;  fs.inc - FAT16 file layer (mini-cookie).  Part of the BASIC image.
+;  fs.inc - FAT16 file layer (mini-cookie).  In the boot ROM (table: ../osapi.inc).
 ;
 ;  Root directory only, 8.3 names, 512 byte sectors, FAT16 (superfloppy or MBR
 ;  partition 1).  Long file name entries are skipped.  Writes are write-through:
@@ -8,7 +8,7 @@
 ;  cluster) is updated by FSCLOSE.  A file that is not closed keeps size 0.
 ;  Files are written append-only from the start (opening for write replaces).
 ;
-;  SCRT calls.  Machine code reaches them through BASIC's entry table (basic/entry.inc).
+;  SCRT calls.  BASIC uses the ROM jump table; machine code its entry table (basic/entry.inc).
 ;
 ;     FSMOUNT    (re)mount.  Other calls mount by themselves when needed.
 ;     FSOPEN     RF = 11 byte name "NAME    EXT", RA.0 = channel (0/1),
@@ -52,19 +52,7 @@ FB_POS  equ     9               ; 4
 FB_SIC  equ     13              ; sector within cluster (FF = none yet)
 FB_DIX  equ     14              ; 2 directory index
 
-E_DISK  equ     01h
-E_FMT   equ     02h
-E_NOFILE equ    03h
-E_CHAN  equ     04h
-E_OPEN  equ     05h
-E_FULL  equ     06h
-E_DFULL equ     07h
-E_EOF   equ     08h
-E_NOTOP equ     09h
-E_DEND  equ     0Ah
-E_NAME  equ     0Bh
-E_MODE  equ     0Ch
-E_CORR  equ     0Dh
+; error codes E_xxx: ../osapi.inc
 
 stp     macro   reg,addr        ; store a 16 bit register (clobbers R8)
         ldptr   f8,addr

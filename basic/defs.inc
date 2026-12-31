@@ -34,3 +34,9 @@ ldp     macro   reg,addr
         ldi     (addr)&0FFh
         plo     reg
         endm
+
+; call op with RF = addr (number library copy routines)
+fop     macro   op,addr
+        ldp     rf,addr
+        call    op
+        endm

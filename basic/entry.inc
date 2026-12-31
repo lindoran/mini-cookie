@@ -1,5 +1,6 @@
 ;  entry.inc - fixed entry points of the BASIC image, for BLOADed machine code.
 ;
+;  The console, SD, file and FP entries pass on to the boot ROM (../osapi.inc).
 ;  Addresses never change: new entries are only added at the end (basic.asm
 ;  checks every one).  Call with the SCRT call BASIC uses (SEP R4 / DW address),
 ;  except E_COLD and E_WARM, which are jumps (LBR).

@@ -11,13 +11,15 @@
 ;  bit time is measured from it, about 600 to 9600 baud).  Send HEX with a
 ;  line delay of 20 ms or more.
 ;
-;  BASIC is entered with P = 3 and RE.0 = the bit time.  It needs nothing else.
+;  BASIC is entered with P = 3, R4/R5 = SCRT and RE.0 = the bit time.  It uses the
+;  console, SD, file and number routines here through the jump table at 0100 (../osapi.inc).
 ;  The ROM's stack is at STKTOP, its HEX line buffer is BASIC's IBUF, and the
 ;  SD workspace is BASIC's own, all above the loaded image.
 ;============================================================================
 INIMAGE equ     1               ; we are the includer of the library sources
         include "../basic/defs.inc"
         include "../memlayout.inc"
+        include "../osapi.inc"
 
 HBUF    equ     IBUF            ; HEX line buffer (page aligned)
 BUFMAX  equ     94
@@ -37,6 +39,60 @@ rACC    equ     15
         dis                     ; interrupts off, X = P = 0
         db      00h
         lbr     INIT
+
+; ---- OS interface: signature, version, jump table (../osapi.inc) ------------
+osent   macro   at,target
+        if      $<>at
+        error   "OS jump table moved"
+        endif
+        lbr     target
+        endm
+
+        org     OSJT
+        db      OSSIG1,OSSIG2,OSVER
+        osent   OS_SCALL,SCRTCALL
+        osent   OS_SRET,SCRTRET
+        osent   OS_CONOUT,CONOUT
+        osent   OS_CONIN,CONIN
+        osent   OS_CONBRK,CONBRK
+        osent   OS_CONCLR,CONCLR
+        osent   OS_CONPUTS,CONPUTS
+        osent   OS_CONHEX2,CONHEX2
+        osent   OS_SYNC,SYNC
+        osent   OS_SDINIT,SDINIT
+        osent   OS_SDREAD,SDREAD
+        osent   OS_SDWRITE,SDWRITE
+        osent   OS_SDINC,SDINC
+        osent   OS_FSMOUNT,FSMOUNT
+        osent   OS_FSOPEN,FSOPEN
+        osent   OS_FSGETC,FSGETC
+        osent   OS_FSPUTC,FSPUTC
+        osent   OS_FSREAD,FSREAD
+        osent   OS_FSWRITE,FSWRITE
+        osent   OS_FSCLOSE,FSCLOSE
+        osent   OS_FSDELETE,FSDELETE
+        osent   OS_FSDIRFIRST,FSDIRFIRST
+        osent   OS_FSDIRNEXT,FSDIRNEXT
+        osent   OS_FSNAME,FSNAME
+        osent   OS_FADD,FADD
+        osent   OS_FSUB,FSUB
+        osent   OS_FMUL,FMUL
+        osent   OS_FDIV,FDIV
+        osent   OS_MOV5,MOV5
+        osent   OS_F1LD,F1LD
+        osent   OS_F2LD,F2LD
+        osent   OS_F1ST,F1ST
+        osent   OS_F1TO2,F1TO2
+        osent   OS_FZERO1,FZERO1
+        osent   OS_FNEG,FNEG
+        osent   OS_ITOF,ITOF
+        osent   OS_FTOU,FTOU
+        osent   OS_FTOI,FTOI
+        osent   OS_FCMP,FCMP
+        osent   OS_FINT,FINT
+        osent   OS_ATOF,ATOF
+        osent   OS_FOUT,FOUT
+        osent   OS_DIV10,DIV10
 
         include "../basic/console.inc"  ; SCRT, CONOUT, SYNC, CONPUTS, CONHEX2
 
@@ -357,6 +413,9 @@ HBE:    ldi     0FFh
 
 
         include "sdrom.inc"
+        include "fs.inc"
+        include "fpmath.inc"
+        include "numlib.inc"
         include "fat16.inc"
 
         if      $>3800h

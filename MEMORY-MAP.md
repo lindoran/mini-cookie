@@ -75,7 +75,7 @@ no `A13` pin, so `2000-37FF` would just repeat `0000-17FF`. Use a 16 KB or large
 - `/CE` = `/ROMCE`, `/OE` = `/MRD`, as before.
 
 The board's ROM is `emulator/bootrom.bin` (boot only, see SD-BOOT.md). It is 14,336 bytes (`0000-37FF`, padded with `FF`). Program it at address 0 of
-the chip. The boot ROM is 3372 bytes of code and padding (`0000-0D2B`); the rest reads `FF`.
+the chip. The boot ROM is 10898 bytes of code and padding (`0000-2A91`); the rest reads `FF`. The OS jump table for BASIC is at `0100` (`osapi.inc`).
 
 ## 2. Chip selects
 

@@ -1,14 +1,15 @@
-// node testfp.js  -- runs the FP routines in basic.bin on random operands, checks against exact BigInt arithmetic
+// node testfp.js  -- runs the FP routines in the boot ROM on random operands, checks against exact BigInt arithmetic
 const { MC, layout: M } = require('./stackwater.js'), fs = require('fs');
 const ROM = fs.readFileSync(__dirname + '/bootrom.bin'), IMG = fs.readFileSync(__dirname + '/../basic/basic.bin');
 const lst = fs.readFileSync(__dirname + '/../basic/basic.lst', 'utf8');
-const sym = n => parseInt(lst.match(new RegExp('[ *]' + n + ' :\\s+([0-9A-F]+) '))[1], 16);
+const romlst = fs.readFileSync(__dirname + '/bootrom.lst', 'utf8');
+const sym = (n, l = lst) => parseInt(l.match(new RegExp('[ *]' + n + ' :\\s+([0-9A-F]+) '))[1], 16);
 const m = MC(ROM, () => {}, { map: 'mini', sd: {} }); m.reset(); IMG.forEach((v, i) => m.poke(M.BASORG + i, v));
 const ops = { add: 'FADD', sub: 'FSUB', mul: 'FMUL', div: 'FDIV' }, stat = {};
-const CALL = sym('SCRTCALL'), RET = sym('SCRTRET');
+const CALL = sym('SCRTCALL', romlst), RET = sym('SCRTRET', romlst);
 function run(op, a, b) {
   a.forEach((v, i) => m.poke(M.MW + i, v)); b.forEach((v, i) => m.poke((M.MW + 8) + i, v));
-  const at = sym(ops[op]); [0xD4, at >> 8, at & 255, 0x00].forEach((v, i) => m.poke(0x6F00 + i, v));
+  const at = sym(ops[op], romlst); [0xD4, at >> 8, at & 255, 0x00].forEach((v, i) => m.poke(0x6F00 + i, v));
   const r = m.c.r; r[2] = M.STKTOP; r[3] = 0x6F00; r[4] = CALL; r[5] = RET; m.c.p = 3; m.c.x = 2; m.c.idle = 0;
   const c0 = m.c.cycles; let g = 0; while (!m.c.idle && g++ < 20000) m.run(50);
   if (!m.c.idle) throw new Error('hang ' + op + ' ' + a + ' ' + b);

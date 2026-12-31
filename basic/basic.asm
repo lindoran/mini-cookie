@@ -10,7 +10,8 @@
 ;
 ;  Memory (see BASIC-PORT.md and ../memlayout.inc): program, arrays and numeric variables
 ;  4000-7FFF, image 8000-, string heap from the page after the image to EAFF, workspace
-;  and stacks above.  Entry: 8000 cold start, 8003 warm start.  Calls nothing in ROM.
+;  and stacks above.  Entry: 8000 cold start, 8003 warm start.  Console, SD, files, numbers
+;  are in the boot ROM, reached through the jump table (../osapi.inc).
 ;
 ;  Registers: R2 stack/X, R3 PC, R4 R5 R6 SCRT, R7 = BASIC text pointer (never touched
 ;  by the console or FP routines), RE.0 = serial bit time, R1 = keys seen while sending.
@@ -19,6 +20,8 @@
 INIMAGE equ     1
         include "defs.inc"
         include "../memlayout.inc"
+        include "../osapi.inc"
+        include "rom.inc"
         include "entry.inc"
 
 NVARS   equ     26*11           ; A..Z, A0..A9 -> 286 variables, 5 bytes each
@@ -70,7 +73,18 @@ T_DIM   equ     0A9h
 T_DATA  equ     0AAh
 T_READ  equ     0ABh
 T_REST  equ     0ACh
-NTOK    equ     45
+T_RND   equ     0ADh            ; numeric functions again from here
+T_SQR   equ     0AEh
+T_TAB   equ     0AFh            ; only inside PRINT
+T_CLS   equ     0B0h
+T_ELSE  equ     0B1h
+T_ON    equ     0B2h
+T_SIN   equ     0B3h            ; SIN and up: one argument numeric functions
+T_COS   equ     0B4h
+T_ATN   equ     0B5h
+T_LOG   equ     0B6h
+T_EXP   equ     0B7h
+NTOK    equ     56
 
 lw      macro   dst,addr
         ldp     r8,addr
@@ -123,6 +137,33 @@ ent     macro   at,target
         ent     E_FSUB,FSUB
         ent     E_FMUL,FMUL
         ent     E_FDIV,FDIV
+
+; ---- the ROM must have our interface version ------------------------------------------
+;  Checked at cold and warm start, before anything in ROM is called.
+romchk  macro
+        ldp     r8,OSJT
+        lda     r8
+        xri     OSSIG1
+        lbnz    OLDROM
+        lda     r8
+        xri     OSSIG2
+        lbnz    OLDROM
+        ldn     r8
+        smi     OSVER
+        lbnf    OLDROM
+        endm
+
+; Uses no SCRT, stack or ROM.  RE.0 = bit time, from whichever ROM started us.
+OLDROM: ldp     r8,OLDMSG
+OLD1:   lda     r8
+        bz      OLD2
+        include "conout.inc"
+        br      OLD1
+OLD2:   br      OLD2
+OLDMSG: db      CR,LF,"BASIC.BIN NEEDS A NEWER BOOT ROM",CR,LF,0
+        if      (OLD2>>8)<>(OLD1>>8)
+        error   "ROM refusal loop crosses a page"
+        endif
 
 ; ---- output ---------------------------------------------------------------------------
 ;  OUTC preserves everything except D, R8, R9 (FOUT relies on that).
@@ -299,6 +340,9 @@ RETERR: call    CONPUTS
         lbr     ERRTAIL
 NXERR:  call    CONPUTS
         db      CR,LF,"?NEXT WITHOUT FOR",0
+        lbr     ERRTAIL
+OVERR:  call    CONPUTS
+        db      CR,LF,"?OVERFLOW",0
         lbr     ERRTAIL
 DIVZ:   call    CONPUTS
         db      CR,LF,"?DIVISION BY ZERO",0
@@ -844,6 +888,17 @@ KWTAB:  db      "EN",'D'+80h
         db      "DAT",'A'+80h
         db      "REA",'D'+80h
         db      "RESTOR",'E'+80h
+        db      "RN",'D'+80h
+        db      "SQ",'R'+80h
+        db      "TA",'B'+80h
+        db      "CL",'S'+80h
+        db      "ELS",'E'+80h
+        db      "O",'N'+80h
+        db      "SI",'N'+80h
+        db      "CO",'S'+80h
+        db      "AT",'N'+80h
+        db      "LO",'G'+80h
+        db      "EX",'P'+80h
         db      0
 
 ; PRKW: print keyword number RC.0
@@ -923,11 +978,13 @@ BANK0:  sex     rsp
         dec     rsp
         rtn
 
-START:  ldp     rsp,STKTOP
+START:
+        romchk
+        ldp     rsp,STKTOP
         sex     rsp
         call    BANK0
-        ldp     rcall,SCRTCALL
-        ldp     rret,SCRTRET
+        ldp     rcall,OS_SCALL
+        ldp     rret,OS_SRET
         ldp     r8,COL          ; (ldp uses D: load the zero after it)
         ldi     0
         str     r8
@@ -940,6 +997,18 @@ START:  ldp     rsp,STKTOP
         ldp     r8,FS_MAG
         ldi     0
         str     r8
+        ldp     ra,RNDSEED        ; RND starts the same way after every boot
+        ldi     092h
+        str     ra
+        inc     ra
+        ldi     0D6h
+        str     ra
+        inc     ra
+        ldi     08Ch
+        str     ra
+        inc     ra
+        ldi     0A2h
+        str     ra
         ldp     ra,NUMOUT       ; where FOUT prints
         ldi     0C0h            ; LBR
         str     ra
@@ -955,11 +1024,13 @@ START:  ldp     rsp,STKTOP
         lbr     MAIN0
 
 ; warm start: program and variables are kept, open files are closed
-WARM:   ldp     rsp,STKTOP
+WARM:
+        romchk
+        ldp     rsp,STKTOP
         sex     rsp
         call    BANK0
-        ldp     rcall,SCRTCALL
-        ldp     rret,SCRTRET
+        ldp     rcall,OS_SCALL
+        ldp     rret,OS_SRET
         ldp     r8,OUTMODE
         ldi     0
         str     r8
@@ -1192,8 +1263,12 @@ EDRET:  rtn
 XNEXT:  call    SKIP
         lbz     XEOL
         xri     ':'
-        lbnz    SYNERR
-        inc     r7
+        lbz     XN1
+        ldn     r7
+        xri     T_ELSE          ; end of a THEN part: skip the rest of the line
+        lbz     DOREM
+        lbr     SYNERR
+XN1:    inc     r7
 XSTMT:  ldp     r8,TSP+1        ; no temporaries survive a statement
         ldi     TSTK&0FFh
         str     r8
@@ -1271,6 +1346,18 @@ DTAB:   dw      XDONE,DOFOR,DONEXT,DOINPUT,DOLET,DOIF,SYNERR,DOGOTO,DOGOSUB,DORE
         dw      DOLOAD,DOSAVE,DOFILES,DOKILL,DOBLOAD,DOBSAVE
         dw      SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,SYNERR,DODIM
         dw      DODATA,DOREAD,DOREST
+        dw      SYNERR,SYNERR,SYNERR,DOCLS,DOREM,DOON     ; ELSE reached in line: skip the rest
+        dw      SYNERR,SYNERR,SYNERR,SYNERR,SYNERR
+
+; CLS: ANSI erase screen and cursor home.  A display driver replaces CONCLS.
+DOCLS:  call    CONCLS
+        ldp     r8,COL
+        ldi     0
+        str     r8
+        lbr     XNEXT
+CONCLS: call    CONPUTS
+        db      ESC,"[2J",ESC,"[H",0
+        rtn
 
 ; BYE: restart the machine, as the reset button would (the ROM takes over)
 DOBYE:  call    CLOSEALL
@@ -1288,7 +1375,11 @@ DOREM:  ldn     r7
         inc     r7
         lbr     DOREM
 
-DORUN:  call    RUNINIT
+DORUN:  call    SKIP
+        xri     '"'
+        lbnz    RUN1
+        call    LOADF           ; RUN "name": replace the program, then run it
+RUN1:   call    RUNINIT
         ldp     ra,PROG
         ldn     ra
         xri     0FFh
@@ -1358,7 +1449,8 @@ DOGOSUB: call   SKIP
         smi     10
         lbdf    SYNERR
         call    PARSEW
-        sw      rf,TMPW
+; GOSUBLN: push a return to R7, then go to line RF
+GOSUBLN: sw     rf,TMPW
         lw      rf,CSP
         ghi     rf
         smi     (CSTK>>8)+2
@@ -1431,16 +1523,42 @@ DOIF:   call    EEXPR
         inc     r7
         lbr     DOGOTO
 IFT:    inc     r7
-        call    SKIP
+IFT1:   call    SKIP
         smi     '0'
         lbnf    XSTMT
         smi     10
         lbdf    XSTMT
         lbr     DOGOTO
-IFF:    ldn     r7
+; false: find the ELSE that belongs to this IF (each IF passed on the way takes one ELSE)
+IFF:    ldi     0
+        plo     rc
+IFS:    ldn     r7
+        lbz     XSTMT           ; end of line: no ELSE
+        lda     r7
+        plo     rd
+        xri     '"'
+        lbz     IFQ
+        glo     rd
+        xri     T_REM
+        lbz     DOREM
+        glo     rd
+        xri     T_IF
+        lbnz    IFS1
+        inc     rc
+        lbr     IFS
+IFS1:   glo     rd
+        xri     T_ELSE
+        lbnz    IFS
+        glo     rc
+        lbz     IFT1            ; ours: a line number or statements follow, as after THEN
+        dec     rc
+        lbr     IFS
+IFQ:    ldn     r7
         lbz     XSTMT
-        inc     r7
-        lbr     IFF
+        lda     r7
+        xri     '"'
+        lbnz    IFQ
+        lbr     IFS
 
 DOFOR:  call    GETNAME
         call    NEEDNUM
@@ -1689,11 +1807,17 @@ PRL:    call    SKIP
         xri     ':'
         lbz     PRE
         ldn     r7
+        xri     T_ELSE
+        lbz     PRE
+        ldn     r7
         xri     ';'
         lbz     PRSEM
         ldn     r7
         xri     ','
         lbz     PRCOM
+        ldn     r7
+        xri     T_TAB
+        lbz     PRTAB
         call    EVAL
         ldp     r8,VTYPE
         ldn     r8
@@ -1724,6 +1848,30 @@ TBM:    smi     14
         lbdf    TBM
         adi     14
         lbnz    TBZ
+        lbr     PRL
+; TAB(n): spaces up to column n (first column is 0); nothing if already there or past it
+PRTAB:  inc     r7
+        ldi     '('
+        call    EXPCH
+        call    EEXPR
+        ldi     ')'
+        call    EXPCH
+        call    FTOI
+        lbnz    ILLQ
+        ghi     rf
+        lbnz    ILLQ            ; 0..255 (negative numbers have a high byte)
+PRT1:   ldp     ra,COL
+        glo     rf
+        str     rsp
+        ldn     ra
+        sm                      ; COL - n
+        lbdf    PRT2
+        ldi     ' '
+        call    OUTC
+        lbr     PRT1
+PRT2:   ldp     ra,PFLAG        ; like ';': a TAB at the end holds the line
+        ldi     1
+        str     ra
         lbr     PRL
 PRE:    ldp     ra,PFLAG
         ldn     ra
@@ -2087,17 +2235,21 @@ EP1:    call    SKIP
         call    PUSHF
         call    EUN
         call    NEEDNUM
-        call    FTOI
-        lbnz    ILLQ
-        sw      rf,TMPW
+        fop     F1ST,POWY        ; y
         call    POPF1
-        lw      rf,TMPW
+        fop     F1ST,POWX        ; x
+        fop     F1LD,POWY
+        call    FINT
+        fop     F2LD,POWY
+        call    FCMP
+        lbnz    EPGEN           ; not a whole number
+        fop     F1LD,POWY
+        call    FTOI
+        lbnz    EPGEN
         ldp     ra,NEGF
         ghi     rf
         ani     80h
         str     ra
-        ghi     rf
-        ani     80h
         lbz     EPA
         glo     rf
         sdi     0
@@ -2106,22 +2258,21 @@ EP1:    call    SKIP
         sdbi    0
         phi     rf
 EPA:    ghi     rf
-        lbnz    ILLQ
+        lbnz    EPGEN           ; over 255: too many multiplications
         ldp     ra,POWN
         glo     rf
         str     ra
-        ldp     rf,TMPF
-        call    F1ST
-        ldp     rf,CONE
-        call    F1LD
+        fop     F1LD,POWX
+        fop     F1ST,TMPF
+        fop     F1LD,CONE
 EPL:    ldp     ra,POWN
         ldn     ra
         lbz     EPD
         smi     1
         str     ra
-        ldp     rf,TMPF
-        call    F2LD
+        fop     F2LD,TMPF
         call    FMUL
+        lbnz    EPGEN           ; overflow: POWGEN decides (x^-n may still fit)
         lbr     EPL
 EPD:    ldp     ra,NEGF
         ldn     ra
@@ -2129,10 +2280,11 @@ EPD:    ldp     ra,NEGF
         call    F1TO2
         ldp     ra,FP2
         ldn     ra
-        lbz     DIVZ
-        ldp     rf,CONE
-        call    F1LD
+        lbz     EPGEN
+        fop     F1LD,CONE
         call    FDIV
+        lbz     EP1
+EPGEN:  call    POWGEN
         lbr     EP1
 EPX:    rtn
 
@@ -2167,9 +2319,18 @@ EPAR:   inc     r7
         ldi     ')'
         lbr     EXPCH
 EPFN:   ldn     r7
+        smi     T_SIN
+        lbdf    EPF2
+        ldn     r7
+        smi     T_RND
+        lbnf    EPF1
+        smi     T_TAB-T_RND     ; RND and SQR are numeric
+        lbnf    EPF2
+        lbr     SYNERR
+EPF1:   ldn     r7
         smi     T_LEFT
         lbdf    SFN
-        ldn     r7
+EPF2:   ldn     r7
         stxd                    ; function token (nested calls must not disturb it)
         inc     r7
         ldi     '('
@@ -2191,6 +2352,27 @@ EPFN:   ldn     r7
         glo     rc
         xri     T_PEEK
         lbz     FNPEEK
+        glo     rc
+        xri     T_RND
+        lbz     FNRND
+        glo     rc
+        xri     T_SQR
+        lbz     FNSQR
+        glo     rc
+        xri     T_SIN
+        lbz     FNSIN
+        glo     rc
+        xri     T_COS
+        lbz     FNCOS
+        glo     rc
+        xri     T_ATN
+        lbz     FNATN
+        glo     rc
+        xri     T_LOG
+        lbz     FNLOG
+        glo     rc
+        xri     T_EXP
+        lbz     FNEXP
         lbr     SYNERR
 FNABS:  ldp     ra,FP1+1
         ldn     ra
@@ -2223,6 +2405,9 @@ FNPEEK: call    FTOI
         phi     rf
         lbr     ITOF
 
+        include "flow.inc"
+        include "math.inc"
+        include "trans.inc"
         include "strings.inc"
         include "arrays.inc"
         include "data.inc"
@@ -2382,13 +2567,21 @@ RLEOF:  ldi     1
 RLERR:  xri     E_EOF
         lbr     FILERR
 
-DOLOAD: ldi     1
+DOLOAD: call    LOADF
+        lbr     XDONE
+; LOADF: R7 at "name".  Replaces the program; returns when the file is read.
+LOADF:  ldi     1
         call    GETFN
         ldi     0
         phi     ra
         plo     ra
         call    FSOPEN
         lbnz    FILERR
+        ldp     r8,CURL         ; the old program is going: errors from here name no line
+        ldi     0
+        str     r8
+        inc     r8
+        str     r8
         call    NEWP
 LD1:    call    RDLINE
         lbnz    LD9
@@ -2400,8 +2593,7 @@ LD1:    call    RDLINE
         lbdf    LD1
         call    ENTER
         lbr     LD1
-LD9:    call    CLOSEALL
-        lbr     XDONE
+LD9:    lbr     CLOSEALL        ; (returns to LOADF's caller)
 
 DOSAVE: ldi     1
         call    GETFN
@@ -2559,11 +2751,11 @@ DOBSAVE: ldi    0
         lbr     XNEXT
 
 ; ---- the rest of the image: console, SD, floating point, files, number library ----------
-        include "console.inc"
-        include "../emulator/sdrom.inc"
-        include "../emulator/fpmath.inc"
-        include "../emulator/fs.inc"
-        include "../emulator/numlib.inc"
+
+; constants BASIC loads itself; the ROM's copies (numlib.inc) have no fixed address
+CHALF:  db      80h,00h,00h,00h,00h
+CNEG1:  db      81h,80h,00h,00h,00h
+CONE:   db      81h,00h,00h,00h,00h
 IMGEND:
 HEAP    equ     (IMGEND+0FFh)&0FF00h    ; string heap: first page after the image
         if      HEAP+1000h>STRTOP

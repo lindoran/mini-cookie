@@ -13,9 +13,21 @@ Make a card image: `python3 scripts/mkfat16.py -o card.img --partition --file ba
 
 ## SD driver
 
-`emulator/sdrom.inc` is assembled into both the boot ROM and the BASIC image. Machine code loaded under BASIC calls
-BASIC's copy through the entry table (`basic/entry.inc`): `E_SDINIT`, `E_SDREAD`, `E_SDWRITE`, `E_SDINC`. ROM
-addresses are not fixed and should not be called.
+`emulator/sdrom.inc` is in the boot ROM only; the boot loader and BASIC use the same copy. BASIC calls it through
+the jump table at `0100` (`osapi.inc`). Machine code loaded under BASIC can keep using BASIC's entry table
+(`basic/entry.inc`): `E_SDINIT`, `E_SDREAD`, `E_SDWRITE`, `E_SDINC`, which pass on to the ROM.
+
+## ROM interface
+
+| Address | Contents |
+|---|---|
+| `0100-0101` | signature `MC` |
+| `0102` | interface version (2) |
+| `0103-` | one `LBR` per routine: SCRT call and return, console, SD, file layer, floating point, numbers |
+
+The list is `osapi.inc`. It is append only, and the version goes up when entries are added. `BASIC.BIN` accepts its own
+version or later; on an older ROM, or one with no table, it prints `BASIC.BIN NEEDS A NEWER BOOT ROM` and stops.
+A fix in a ROM routine means reprogramming the ROM.
 
 `SDLBA` (4 bytes, big endian, at `FA00`) is the block number; `RF` is the buffer and advances by 512. On an SDSC card the
 driver multiplies the block number by 512 itself (card type at `FA04`: 1 = SDSC, 2 = SDHC). `SDREAD` and `SDWRITE` call

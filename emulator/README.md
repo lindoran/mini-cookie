@@ -140,8 +140,8 @@ Register names use the conventional `R0` through `RF` notation.
 | File | Description |
 |---|---|
 | `bootrom.asm`, `.bin`, `.lst` | The board's ROM (see `../SD-BOOT.md`) |
-| `sdrom.inc`, `fat16.inc` | SD driver; `BASIC.BIN` loader |
-| `fpmath.inc`, `fs.inc`, `numlib.inc` | Floating point, FAT16 files, number conversion (part of the BASIC image) |
+| `sdrom.inc`, `fs.inc`, `fat16.inc` | SD driver, FAT16 files (both used by BASIC too); `BASIC.BIN` loader |
+| `fpmath.inc`, `numlib.inc` | Floating point, number conversion (in the ROM, used by BASIC) |
 | `core.js`, `asm.js`, `stackwater.js` | CPU, card and serial model; assembler; stack measurement |
 | `tpl.html`, `build.py`, `mc1802-8k.html` | Page source, builder, built page |
 | `banktest.*`, `sdtest.*`, `testlib.inc` | Board tests for the memory map and SD port |

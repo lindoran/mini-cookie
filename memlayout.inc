@@ -117,6 +117,18 @@ TOKV    equ     BS+2Dh
 OUTMODE equ     BS+2Eh          ; 0 = serial, 1 = file channel 1 (SAVE)
 FERRV   equ     BS+2Fh          ; first file error while saving
 TRAMP   equ     BS+30h          ; 3 bytes of RAM code: LBR target
+RNDSEED   equ     BS+34h          ; 4 RND state, never zero
+RNDTMP    equ     BS+38h          ; 4 RND scratch
+SQX     equ     BS+3Ch          ; 5 SQR argument
+MX      equ     BS+41h          ; 5 SIN..EXP (trans.inc): series variable
+MY      equ     BS+46h          ; 5
+MN      equ     BS+4Bh          ; 5 multiple taken out of the argument
+MPTR    equ     BS+50h          ; 2 constant table pointer
+MCNT    equ     BS+52h          ; 1
+MFL     equ     BS+53h          ; 1
+POWX     equ     BS+54h          ; 5 ^ base
+POWY     equ     BS+59h          ; 5 ^ exponent
+POWF     equ     BS+5Eh          ; 1 ^ result sign
 IBUF    equ     0F100h
 TBUF    equ     0F180h
 DBUF    equ     0F200h          ; directory entry / file name scratch

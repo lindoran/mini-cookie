@@ -1,8 +1,9 @@
-// number and floating point routines of the BASIC image, called from stubs
+// number and floating point routines of the boot ROM, called from stubs
 const L = require('./lib.js'), fs = require('fs');
-const img = fs.readFileSync(__dirname + '/../basic.bin'), S = L.syms(__dirname + '/../basic.lst');
+const img = fs.readFileSync(__dirname + '/../basic.bin'), S = L.syms(__dirname + '/../../emulator/bootrom.lst');
 const t = L.boot(img); let fails = 0;
-[0xC0, S.CONOUT >> 8, S.CONOUT & 255].forEach((b, i) => t.m.poke(L.M.NUMOUT + i, b));   // NUMOUT
+const CONOUT = parseInt(fs.readFileSync(__dirname + '/../../osapi.inc', 'latin1').match(/^OS_CONOUT\s+equ\s+([0-9A-F]+)h/m)[1], 16);
+[0xC0, CONOUT >> 8, CONOUT & 255].forEach((b, i) => t.m.poke(L.M.NUMOUT + i, b));   // NUMOUT
 const chk = (n, ok, x) => { if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (ok ? '' : '  ' + JSON.stringify(x))); };
 const FP1 = L.M.FP1, FP2 = L.M.FP2;
 // ITOF
