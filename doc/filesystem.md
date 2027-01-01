@@ -17,7 +17,10 @@ is the first user, through the ROM jump table (`osapi.inc`); machine code under 
 Not supported: subdirectories, creating long names, seek / append / read-write on one channel, FAT12/FAT32, time stamps (new
 files get 2000-01-01), opening the same file on both channels (read while writing it is unspecified).
 
-## Calls (SCRT `call`, through BASIC's entry table)
+## Calls (SCRT `call`)
+
+The addresses below are BASIC's entry table, for machine code under BASIC. BASIC itself uses the ROM jump table.
+
 | address | name | in | out |
 |---|---|---|---|
 | 8024 | FSMOUNT | | D |
@@ -35,6 +38,9 @@ files get 2000-01-01), opening the same file on both channels (read while writin
 Every call mounts the card by itself the first time. All calls clobber R8-RD and RF (the SD driver does), keep R2, R4-R7, RE.0.
 Errors in D: 01 card/SD error (detail in `FS_ERR`), 02 not FAT16, 03 file not found, 04 bad channel, 05 channel already open,
 06 disk full, 07 root directory full, 08 end of file, 09 channel not open, 0B bad name, 0C wrong mode, 0D damaged chain.
+
+ROM jump table only (`osapi.inc`, `emulator/fsline.inc`): `FSGETLN` reads a line, `FSEOF` tests for the end,
+`FSOUTC` writes a character and keeps the caller's registers.
 
 ## RAM (chip A, fixed)
 | range | use |

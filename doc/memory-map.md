@@ -8,11 +8,11 @@ GAL #2 (a GAL22V10, the same part as the SD GAL) does two jobs:
 It is written in the same style as the SD GAL (`mcsd.pld`): same control inputs, registers clocked by `TPB`,
 loaded only during an `OUT` to its own port, cleared by `CLEAR`.
 
-Source: [`GAL/memory-map/memmap2-14k.pld`](GAL/memory-map/memmap2-14k.pld) (GALasm syntax) →
-[`memmap2-14k.jed`](GAL/memory-map/memmap2-14k.jed). This is the current map.
-[`memmap2.pld`](GAL/memory-map/memmap2.pld) / `.jed` in the same folder are the first version (8 KB ROM at
+Source: [`GAL/memory-map/memmap2-14k.pld`](../GAL/memory-map/memmap2-14k.pld) (GALasm syntax) →
+[`memmap2-14k.jed`](../GAL/memory-map/memmap2-14k.jed). This is the current map.
+[`memmap2.pld`](../GAL/memory-map/memmap2.pld) / `.jed` in the same folder are the first version (8 KB ROM at
 `0000-1FFF`, 8 KB expansion at `2000-3FFF`); they are kept for reference and decode everything else identically.
-Equation-level check of both versions together with the SD GAL: [`check.py`](scripts/memory-map-test/check.py).
+Equation-level check of both versions together with the SD GAL: [`check.py`](../scripts/memory-map-test/check.py).
 
 > **Status.** `memmap2-14k.pld` assembles with GALasm 2.1, and the committed `memmap2-14k.jed` is byte-identical to
 > a fresh assembly of it. `check.py` checks the equations as written, for all 65,536 addresses and every
@@ -53,7 +53,7 @@ Anything written for a flat map keeps working until it deliberately switches ban
 Chip B is 32 KB but only a 16 KB window is visible at once, so the other half is hidden until the bank
 register selects it. Total RAM is 64 KB; 48 KB is visible at any moment.
 
-The SD interface decodes by **I/O port, not by address** (`SD-INTERFACE.md`), so it uses none of this map.
+The SD interface decodes by **I/O port, not by address** ([sd-interface.md](sd-interface.md)), so it uses none of this map.
 The memory decode that exists today is not in the repository; this GAL replaces it.
 
 The ROM now ends at `37FF`, not `1FFF`: the GAL gives the ROM the whole low 16 KB *except* the top 2 KB, which
@@ -74,8 +74,8 @@ no `A13` pin, so `2000-37FF` would just repeat `0000-17FF`. Use a 16 KB or large
   lower 16 KB of the chip is ever selected.
 - `/CE` = `/ROMCE`, `/OE` = `/MRD`, as before.
 
-The board's ROM is `emulator/bootrom.bin` (boot only, see SD-BOOT.md). It is 14,336 bytes (`0000-37FF`, padded with `FF`). Program it at address 0 of
-the chip. The boot ROM is 10898 bytes of code and padding (`0000-2A91`); the rest reads `FF`. The OS jump table for BASIC is at `0100` (`osapi.inc`).
+The ROM image is `emulator/bootrom.bin` (boot only, see [boot.md](boot.md)). It is 14,336 bytes (`0000-37FF`, padded with `FF`). Program it at address 0 of
+the chip. The boot ROM is 11270 bytes of code and padding (`0000-2C05`); the rest reads `FF`. The OS jump table for BASIC is at `0100` (`osapi.inc`).
 
 ## 2. Chip selects
 
@@ -178,7 +178,7 @@ not in the read or write strobe path.
 
 ## 5. Overlap check against the SD interface
 
-Compared against `SD-INTERFACE.md` and `GAL/mcsd.pld`:
+Compared against [sd-interface.md](sd-interface.md) and `GAL/bit-bang sd/mcsd.pld`:
 
 | Resource | SD GAL | GAL #2 | Overlap? |
 |---|---|---|---|
@@ -286,5 +286,3 @@ To run either on the board: reset with no bootable card, press Enter, and send `
 `sdtest` writes block 5 of the card: use a scratch card.
 
 - Not modelled: an 8 KB ROM chip answering in `2000-37FF` (it would alias, see 1.1).
-- `SD-INTERFACE.md` refers to `gal/` but the folder is `GAL/`, and `GAL/bit-bang sd/` is a byte-identical copy of
-  `GAL/mcsd.*`.

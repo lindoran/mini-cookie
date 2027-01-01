@@ -40,3 +40,6 @@ FINT        equ     OS_FINT
 ATOF        equ     OS_ATOF
 FOUT        equ     OS_FOUT
 DIV10       equ     OS_DIV10
+FSGETLN     equ     OS_FSGETLN
+FSEOF       equ     OS_FSEOF
+FSOUTC      equ     OS_FSOUTC

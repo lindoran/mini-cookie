@@ -8,7 +8,7 @@ B.run(t, '20 GOTO 10\r');
 let k = t.o.length;
 for (const ch of 'RUN\r') t.m.key(ch.charCodeAt(0));
 // A key is seen only while a character is being sent, so one that lands between output lines is
-// lost (see BASIC-PORT.md).  Press again, as a user would: whether one press hits depends on timing.
+// lost (see ../../doc/basic.md).  Press again, as a user would: whether one press hits depends on timing.
 const broke = () => Buffer.from(t.o.slice(k)).toString('latin1').includes('BREAK IN ');
 t.m.run(3000000);
 for (let i = 0; i < 6 && !broke(); i++) { t.m.key(0x20); for (let j = 0; j < 330; j++) t.m.run(20000); }

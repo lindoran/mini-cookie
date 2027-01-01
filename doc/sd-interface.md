@@ -2,7 +2,7 @@
 
 Minimal SD card port for the hand-wired 1802 card: one GAL22V10, a 5 V SD card module, and software bit-bang SPI. No other chips.
 
-**Status:** designed and assembled, not yet run on hardware. Sections marked *unverified* are from memory or untested; see [Unverified items](#unverified-items) before trusting them.
+**Status:** designed, not built. The GAL equations have been assembled with GALasm; no hardware exists and everything is tested only in emulation. Sections marked *unverified* are from memory or untested; see [Unverified items](#unverified-items) before trusting them.
 
 ## How it works
 
@@ -28,7 +28,7 @@ Selection is by I/O port, not by memory address: the 1802 presents the port numb
 
 | Port | Use |
 | :-- | :-- |
-| 5 | Memory bank register (second GAL, see [MEMORY-MAP.md](MEMORY-MAP.md)) |
+| 5 | Memory bank register (second GAL, see [memory-map.md](memory-map.md)) |
 | 6 | Reserved for the hardware shift-register upgrade (see [Upgrade path](#upgrade-path)) |
 | 7 | SD card (this document) |
 | 1-4 | Free |
@@ -37,7 +37,7 @@ Selection is by I/O port, not by memory address: the 1802 presents the port numb
 
 | Part | Notes |
 | :-- | :-- |
-| GAL22V10 (DIP-24) | Programmed with `GAL/mcsd.jed`. A GAL16V8 will not work (cannot mix registered and combinational outputs). |
+| GAL22V10 (DIP-24) | Programmed with `GAL/bit-bang sd/mcsd.jed`. A GAL16V8 will not work (cannot mix registered and combinational outputs). |
 | 5 V SD card module (SPI) | Has its own 3.3 V regulator and level shifting on CS/SCK/MOSI. |
 | 10 kΩ resistor | CS pull-up to 5 V (keeps CS high before the GAL drives it). |
 | 10 µF or larger capacitor | Across the module's 5 V and GND, close to the module. |
@@ -200,11 +200,11 @@ If bit-bang is too slow, add a **74HCT299** (not HC or LS) as a hardware shift r
 
 | File | Purpose |
 | :-- | :-- |
-| `GAL/mcsd.jed` | JEDEC file to program the GAL22V10 |
-| `GAL/mcsd.pld` | GALasm source |
-| `GAL/mcsd.pin` | Pin listing from the assembler |
+| `GAL/bit-bang sd/mcsd.jed` | JEDEC file to program the GAL22V10 |
+| `GAL/bit-bang sd/mcsd.pld` | GALasm source |
+| `GAL/bit-bang sd/mcsd.pin` | Pin listing from the assembler |
 
-Rebuild: `galasm mcsd.pld` (GALasm 2.1, GAL22V10).
+Rebuild in `GAL/bit-bang sd/`: `galasm mcsd.pld` (GALasm 2.1, GAL22V10).
 
 ### GAL equations (port 7, N2 N1 N0 = 111)
 

@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>1802 mini-cookie Emulator: BASIC from an SD card</title>
+<meta name="claude:search" content="Browser emulator of a hand-wired RCA CDP1802 (COSMAC) computer that boots BASIC from an emulated FAT16 SD card over an 80 column serial terminal. Includes a small 1802 assembler and SD card image load and save.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f4f2;--fg:#1d1d1b;--bd:#c9c9c4;--btn:#fff;--ac:#0b6b3a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141414;--fg:#e8e8e4;--bd:#3a3a38;--btn:#222;--ac:#5fd08c}}
+:root[data-theme="dark"]{--bg:#141414;--fg:#e8e8e4;--bd:#3a3a38;--btn:#222;--ac:#5fd08c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;padding:10px}
+h1{font-size:16px;margin:0 0 8px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;align-items:center}
+button,select{font:inherit;color:var(--fg);background:var(--btn);border:1px solid var(--bd);border-radius:6px;padding:6px 10px}
+button.on{border-color:var(--ac);color:var(--ac)}
+#wrap{overflow:auto;max-width:100%;border:1px solid var(--bd);border-radius:6px;background:#000}
+canvas{display:block}
+#kb{position:fixed;left:-100px;top:0;width:10px;height:10px;opacity:0}
+small{display:block;margin-top:8px;opacity:.75}
+#asm,#sdp{position:fixed;inset:0;z-index:9;display:flex;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px);background:rgba(0,0,0,.55)}
+#asm[hidden],#sdp[hidden]{display:none}
+.pn{margin:auto;width:min(760px,100%);max-height:100%;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px}
+.pn textarea{width:100%;box-sizing:border-box;height:240px;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;color:var(--fg);background:var(--btn);border:1px solid var(--bd);border-radius:6px;padding:6px;white-space:pre;overflow:auto}
+#aOut,#sLog{margin:6px 0 0;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;max-height:200px}
+#aOut.err{color:#d33}
+.led{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--bd);margin:0 4px 0 8px;vertical-align:middle}
+#ltx.on{background:#f5a524;box-shadow:0 0 6px #f5a524}#lrx.on{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
+#lsd.on{background:#4aa8ff;box-shadow:0 0 6px #4aa8ff}#sInfo{margin:6px 0;white-space:pre-wrap}#bk{margin-left:8px;font:12px ui-monospace,Menlo,Consolas,monospace}
+</style></head><body>
+<h1>1802 mini-cookie: BASIC from an SD card</h1>
+<div class="bar">
+<button id="bReset">Reset</button><button id="bBrk">Break</button>
+<button id="bCaps" class="on">Caps</button><button id="bTurbo">Turbo</button>
+<select id="sBaud"><option>300</option><option>600</option><option>1200</option><option>2400</option><option selected>4800</option><option>9600</option></select>
+<button id="bHex">Send HEX</button><button id="bPaste">Paste</button><button id="bAsm">Assembler</button><button id="bSd">SD</button><span><span class="led" id="ltx"></span>TX<span class="led" id="lrx"></span>RX<span class="led" id="lsd"></span>SD</span><span id="bk">bank 0</span><input type="file" id="fHex" accept=".hex,.ihx,.h86,.txt,text/plain" hidden>
+</div>
+<div id="st" role="status" style="margin:0 0 8px;min-height:1.4em"></div>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<div class="bar" style="margin-top:8px"><button data-k="13">Enter</button><button data-k="27">Esc</button><button data-k="3">Ctrl-C</button><button data-k="8">Bksp</button><button id="bKey">Keyboard</button></div>
+<small>Click the terminal and press Enter: the boot ROM measures the baud rate and loads BASIC.BIN from the card. 4 MHz clock assumed; 300 baud gives garbage. Reset keeps RAM, but BASIC starts with an empty program. The card lives in this page: SAVE writes to it, and SD → Save image keeps it. Send HEX types a file over the serial line to the ROM's recovery prompt (eject the card, then Reset, to get there). Memory: ROM 0000-37FF, program 4000-79FF, BASIC 8000 up, strings above it.</small>
+<div id="asm" hidden><div class="pn">
+<div class="bar"><b>1802 assembler</b><button id="aNew">New</button><button id="aOpen">Load</button><button id="aSave">Save</button><input type="file" id="aFile" accept=".asm,.s,.a18,.txt,text/plain" hidden><button id="aGo">Assemble</button><button id="aLoad" disabled>To RAM</button><button id="aRun" disabled>Run</button><button id="aCopy" disabled>Copy HEX</button><button id="aX">Close</button></div>
+<textarea id="aSrc" spellcheck="false" autocapitalize="off" autocorrect="off">        ORG 0F230h
+; Machine code that uses BASIC's fixed entry table (basic/entry.inc).
+; F230-F2FF is free. Boot BASIC, then Assemble, To RAM and Run.
+        SEP R4
+        DW  8012h          ; CONPUTS: print the string that follows
+        DB  "HELLO FROM MACHINE CODE",13,10,0
+        LBR 8003h          ; warm start BASIC, keeping your program
+</textarea>
+<pre id="aOut">Assemble to see the listing. Origin defaults to F230h. Run is an emulator shortcut; from BASIC use CALL or USR. Directives: ORG, DB, DW, DS, EQU. Numbers: 12, 0Ch, $0C, 0x0C, 'A'. HIGH(x), LOW(x). Registers R0-RF.</pre>
+</div></div>
+<div id="sdp" hidden><div class="pn">
+<div class="bar"><b>SD card</b><button id="sNew">New blank</button><select id="sSize"><option value="1">1 MB</option><option value="8" selected>8 MB</option><option value="32">32 MB</option></select><button id="sOpen">Load image</button><button id="sSave">Save image</button><button id="sEj">Eject</button><select id="sType"><option value="1">SDHC</option><option value="0">SDSC</option></select><input type="file" id="sFile" hidden><button id="sX">Close</button></div>
+<div id="sInfo"></div>
+<pre id="sLog"></pre>
+</div></div>
+<input id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+<script>
+// ---- SD card, SPI mode 0, as wired on the mini-cookie SD port (see ../doc/sd-interface.md) ----
+// out(v) takes the byte written by OUT 7 (D0 = CS asserted, D1 = SCK, D2 = MOSI); miso is the level the
+// card puts on the MISO line (1 when no card is inserted or CS is deasserted: a pull-up is assumed).
+// Behavioural model: commands and framing are real, access times are byte counts (cfg.ncr / nac / busy).
+function SDCard(o) {
+  o = o || {};
+  const cfg = { sdhc: o.sdhc !== false, ncr: o.ncr == null ? 1 : o.ncr, nac: o.nac == null ? 2 : o.nac,
+                busy: o.busy == null ? 4 : o.busy, polls: o.initPolls == null ? 2 : o.initPolls };
+  const st = { cmds: 0, reads: 0, writes: 0, warns: 0 }, log = [];
+  const hx = (v, n) => (v >>> 0).toString(16).toUpperCase().padStart(n || 2, '0');
+  const say = (s, w) => { if (w) st.warns++; log.push((w ? '! ' : '  ') + s); if (log.length > 200) log.shift(); };
+  const crc7 = b => { let c = 0; for (const x of b) for (let i = 7; i >= 0; i--) { const f = ((c >> 6) ^ (x >> i)) & 1; c = (c << 1) & 0x7F; if (f) c ^= 9; } return c; };
+  const crc16 = b => { let c = 0; for (const x of b) { c ^= x << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c; };
+  let img = null, blocks = 0, cs = 0, sck = 0, mosi = 1, setupWarn = 0;
+  let spi, idle, app, crcOn, clocks, polls;          // card state (survives CS toggles)
+  let q, qi, cb, wst, wbuf, waddr, shIn, nbit, outB, miso;   // transfer state (cleared by CS)
+  function abort() { q = []; qi = 0; cb = []; wst = 0; wbuf = null; shIn = 0; nbit = 0; outB = 0xFF; miso = 1; }
+  function power() { spi = false; idle = true; app = false; crcOn = false; clocks = 0; polls = cfg.polls; abort(); }
+  const R1 = () => idle ? 1 : 0;
+  const push = (...b) => { for (const v of b) q.push(v & 255); };
+  const reply = (...b) => { for (let i = 0; i < cfg.ncr; i++) q.push(0xFF); push(...b); };
+  const nextOut = () => { if (qi < q.length) { const v = q[qi++]; if (qi === q.length) { q = []; qi = 0; } return v; } return 0xFF; };
+  function command(b) {
+    const n = b[0] & 63, arg = ((b[1] << 24) | (b[2] << 16) | (b[3] << 8) | b[4]) >>> 0;
+    const isApp = app; app = false; st.cmds++; q = []; qi = 0;
+    const name = (isApp ? 'ACMD' : 'CMD') + n, head = name + ' ' + hx(arg, 8) + ' -> ';
+    if (n === 0 || n === 8 || crcOn) {
+      const want = (crc7(b.slice(0, 5)) << 1) | 1;
+      if (want !== b[5]) {
+        say(name + ' bad CRC ' + hx(b[5]) + ' (should be ' + hx(want) + ')' + (spi ? ', R1 CRC error' : ', no response'), 1);
+        if (spi) reply(R1() | 0x08);
+        return;
+      }
+    }
+    if (!spi && n !== 0) { say(name + ' before CMD0: card is not in SPI mode, no response', 1); return; }
+    const illegal = () => reply(R1() | 0x04);
+    switch (isApp ? 100 + n : n) {
+      case 0:
+        if (clocks < 74) say('CMD0 after only ' + clocks + ' idle clocks (74 needed with CS high)', 1);
+        spi = true; idle = true; polls = cfg.polls; reply(1); break;
+      case 8:
+        if (!cfg.sdhc || !idle) { illegal(); break; }
+        reply(R1(), arg >>> 24, arg >> 16, ((arg >> 8) & 15) === 1 ? (arg >> 8) : 0, arg); break;
+      case 55: app = true; reply(R1()); break;
+      case 141: if (idle) { if (polls > 0) polls--; else idle = false; } reply(R1()); break;
+      case 58: {
+        const ocr = ((idle ? 0 : 0x80000000) | (!idle && cfg.sdhc ? 0x40000000 : 0) | 0x00FF8000) >>> 0;
+        reply(R1(), ocr >>> 24, ocr >> 16, ocr >> 8, ocr); break;
+      }
+      case 16: if (idle) illegal(); else reply(arg === 512 ? 0 : 0x40); break;
+      case 59: crcOn = !!(arg & 1); reply(R1()); break;
+      case 17: case 24: {
+        if (idle) { illegal(); break; }
+        if (!cfg.sdhc && (arg & 511)) { reply(0x20); say(name + ' byte address ' + hx(arg, 8) + ' is not a multiple of 512', 1); break; }
+        const blk = cfg.sdhc ? arg : arg >>> 9;
+        if (blk >= blocks) { reply(0x40); say(name + ' block ' + blk + ' is past the end of the image (' + blocks + ' blocks)', 1); break; }
+        reply(0);
+        if (n === 17) {
+          const d = img.subarray(blk * 512, blk * 512 + 512), c = crc16(d);
+          for (let i = 0; i < cfg.nac; i++) q.push(0xFF);
+          q.push(0xFE); for (let i = 0; i < 512; i++) q.push(d[i]); push(c >> 8, c);
+          st.reads++; say('read block ' + blk);
+        } else { wst = 1; waddr = blk; }
+        break;
+      }
+      default: illegal(); say(name + ' is not modelled: R1 illegal command', 1);
+    }
+    say(head + (q.length ? 'R1 ' + hx(q[cfg.ncr]) : 'no response'));
+  }
+  function finishWrite() {
+    const d = wbuf.slice(0, 512), c = (wbuf[512] << 8) | wbuf[513]; wst = 0; wbuf = null;
+    if (crcOn && c !== crc16(d)) { q.push(0xEB); say('write block ' + waddr + ': data CRC error, not written', 1); return; }
+    img.set(d, waddr * 512); st.writes++; say('write block ' + waddr);
+    q.push(0xE5); for (let i = 0; i < cfg.busy; i++) q.push(0x00);   // data response xxx00101 (x = 1), then busy = DO low
+  }
+  function rx(b) {
+    if (wst === 1) { if (b === 0xFE) { wst = 2; wbuf = []; } else if (b !== 0xFF) say('write: expected data token FE, got ' + hx(b), 1); return; }
+    if (wst === 2) { wbuf.push(b); if (wbuf.length === 514) finishWrite(); return; }
+    if (!cb.length) {
+      if ((b & 0xC0) !== 0x40) return;                       // idle FF and anything that is not a command start
+      if (qi < q.length) say('command sent while the card still had response data pending', 1);
+    }
+    cb.push(b);
+    if (cb.length === 6) { const c = cb; cb = []; command(c); }
+  }
+  function rise() {
+    if (!img) return;
+    if (!cs) { clocks++; return; }
+    shIn = ((shIn << 1) | mosi) & 255;
+    if (++nbit === 8) { const b = shIn; nbit = 0; shIn = 0; rx(b); outB = nextOut(); }
+  }
+  const fall = () => { if (cs && img) miso = (outB >> (7 - nbit)) & 1; };
+  const api = {
+    cfg, st, log,
+    get present() { return !!img; }, get image() { return img; }, get blocks() { return blocks; },
+    get selected() { return !!(cs && img); },
+    get miso() { return img && cs ? miso : 1; },
+    insert(buf) {
+      if (!buf.length || buf.length % 512) throw new Error('image size must be a non-zero multiple of 512 bytes (got ' + buf.length + ')');
+      img = buf; blocks = buf.length / 512; power(); say('card inserted: ' + blocks + ' blocks, ' + (cfg.sdhc ? 'SDHC' : 'SDSC'));
+    },
+    eject() { img = null; blocks = 0; abort(); },
+    setType(sdhc) { cfg.sdhc = !!sdhc; if (img) { power(); say('card type now ' + (cfg.sdhc ? 'SDHC' : 'SDSC') + ', power-cycled'); } },
+    out(v) {
+      const ncs = v & 1, nsck = (v >> 1) & 1, nmosi = (v >> 2) & 1, was = mosi;
+      if (ncs !== cs) { cs = ncs; abort(); }                 // select or deselect: restart framing, keep init state
+      mosi = nmosi;
+      if (nsck !== sck) {
+        sck = nsck;
+        if (sck) {
+          if (cs && img && nmosi !== was && setupWarn++ < 3) say('MOSI changed in the same OUT 7 as SCK rising (no set-up time)', 1);
+          rise();
+        } else fall();
+      }
+    },
+    reset() { api.out(0x04); },                              // CLEAR: CS deasserted, SCK low, MOSI high; the card keeps its own state
+  };
+  power();
+  return api;
+}
+
+// opts.map: 'rom8k'  = 8K ROM at 0000-1FFF, 32K RAM at 4000-BFFF, all else open bus (FF), no I/O ports
+//           omitted or 'mini' = mini-cookie with GAL #2 (../doc/memory-map.md, memmap2-14k.pld): ROM 0000-37FF (14K, EEPROM /CE),
+//                      3800-3FFF open bus (2K /XSEL window, nothing fitted: reads FF, writes ignored),
+//                      chip B 4000-7FFF (16K window, OUT 5 picks the page), chip A 8000-FFFF fixed,
+//                      OUT 5 = bank register, OUT 7 = SD port (CS/SCK/MOSI), EF1 = SD MISO.
+//                      opts.chipBKB: 32 (default) | 64 | 128, size of chip B; opts.sd: SDCard options.
+function MC(rom, out, opts) {
+  opts = opts || {};
+  const k8 = opts.map === 'rom8k', mini = !k8;
+  const ROMTOP = 0x3800;                                 // mini: first address past the 14K ROM window (/ROMCE = 0000-37FF)
+  const rm = new Uint8Array(65536); if (mini) rm.fill(0xFF);   // mini: an unprogrammed EEPROM reads FF
+  rm.set(mini ? rom.slice(0, ROMTOP) : rom);          // mini: bytes past 37FF are never selected by the GAL
+  const ram = new Uint8Array(32768);                     // mini: chip A (8000-FFFF)
+  const ramB = new Uint8Array(mini ? (opts.chipBKB || 32) * 1024 : 0);   // mini: chip B, banked into 4000-7FFF
+  const bankMask = mini ? (ramB.length >> 14) - 1 : 0;
+  let bank = 0;                                          // bank register B2..B0 (OUT 5), cleared by CLEAR
+  const sd = mini ? SDCard(opts.sd) : null;
+  const c = { r: new Uint16Array(16), d: 0, df: 0, p: 0, x: 0, t: 0, ie: 1, q: 0, idle: 0, ef: [0, 0, 0, 0], cycles: 0, ef3: 0 };
+  const ramBase = 0x4000, ramEnd = k8 ? 0xBFFF : 0xFFFF;
+  const bOff = a => ((bank & bankMask) << 14) | (a & 0x3FFF);   // chip B address lines: A13..A0 from the CPU, A14.. from B0..
+  const rd = mini ? (a => a < ROMTOP ? rm[a] : a < 0x4000 ? 0xFF : a < 0x8000 ? ramB[bOff(a)] : ram[a - 0x8000])
+           : (a => a < 0x2000 ? rm[a] : (a >= 0x4000 && a < 0xC000) ? ram[a - 0x4000] : 0xFF);
+  const wr = mini ? ((a, v) => { if (a >= 0x8000) ram[a - 0x8000] = v; else if (a >= 0x4000) ramB[bOff(a)] = v; })
+           : ((a, v) => { if (a >= 0x4000 && a < 0xC000) ram[a - 0x4000] = v; });
+  // opts.watch(a, v, r2): optional observer of CPU writes (poke is not reported)
+  const cpuWr = opts.watch ? (a, v) => { opts.watch(a, v, c.r[2]); wr(a, v); } : wr;
+  // OUT n (mini only): the GAL latches D2..D0 of the byte at M(R(X)); INP 5 / INP 7 do nothing (bus not driven)
+  const outp = (p, v) => { if (p === 5) bank = v & 7; else if (p === 7) sd.out(v); };
+  const imm = () => { const a = c.r[c.p]; c.r[c.p] = a + 1; return rd(a); };
+  const add = (a, b, k) => { const s = a + b + k; c.d = s & 255; c.df = s >> 8; };
+  const nt = v => (~v) & 255;
+  function cond(n) {
+    let t;
+    switch (n & 7) {
+      case 0: t = 1; break; case 1: t = c.q; break; case 2: t = c.d === 0 ? 1 : 0; break;
+      case 3: t = c.df; break; case 6: c.ef3++; t = c.ef[2]; break; default: t = c.ef[(n & 7) - 4];
+    }
+    return (n & 8) ? !t : !!t;
+  }
+  function longOp(n) {
+    let take = 0;
+    switch (n) {
+      case 0: case 8: take = 1; break;
+      case 1: case 9: case 5: case 0xD: take = c.q; break;
+      case 2: case 0xA: case 6: case 0xE: take = c.d === 0 ? 1 : 0; break;
+      case 3: case 0xB: case 7: case 0xF: take = c.df; break;
+      case 0xC: take = c.ie; break;
+      case 4: return;
+    }
+    const pc = c.p;
+    if (n <= 3 || (n >= 9 && n <= 0xB)) {
+      if (n >= 9) take = take ? 0 : 1;
+      if (take) { const hi = rd(c.r[pc]), lo = rd((c.r[pc] + 1) & 0xFFFF); c.r[pc] = hi << 8 | lo; }
+      else c.r[pc] += 2;
+      return;
+    }
+    if (n >= 5 && n <= 7) take = take ? 0 : 1;
+    if (take) c.r[pc] += 2;
+  }
+  function step() {
+    if (c.idle) { c.cycles++; return; }
+    const op = imm(), n = op & 15, r = c.r; let m, b;
+    c.cycles += 2;
+    switch (op >> 4) {
+      case 0: if (n) c.d = rd(r[n]); else c.idle = 1; break;
+      case 1: r[n]++; break;
+      case 2: r[n]--; break;
+      case 3: { const pc = c.p; if (cond(n)) r[pc] = (r[pc] & 0xFF00) | rd(r[pc]); else r[pc]++; break; }
+      case 4: { const a = r[n]++; c.d = rd(a); break; }
+      case 5: cpuWr(r[n], c.d); break;
+      case 6:
+        if (n === 0) r[c.x]++;
+        else if (n < 8) { const a = r[c.x]++; m = rd(a); if (mini) outp(n, m); /* rom8k: OUT ignored */ }
+        else { m = 0xFF; cpuWr(r[c.x], m);   /* INP: no device drives the bus */ c.d = m; }
+        break;
+      case 7:
+        switch (n) {
+          case 0: case 1: { m = rd(r[c.x]++ ); c.x = m >> 4; c.p = m & 15; c.ie = n === 0 ? 1 : 0; break; }
+          case 2: { const a = r[c.x]++; c.d = rd(a); break; }
+          case 3: { const a = r[c.x]--; cpuWr(a, c.d); break; }
+          case 4: add(rd(r[c.x]), c.d, c.df); break;
+          case 5: add(rd(r[c.x]), nt(c.d), c.df); break;
+          case 6: b = c.d & 1; c.d = (c.d >> 1 | c.df << 7) & 255; c.df = b; break;
+          case 7: add(c.d, nt(rd(r[c.x])), c.df); break;
+          case 8: cpuWr(r[c.x], c.t); break;
+          case 9: c.t = (c.x << 4 | c.p) & 255; cpuWr(r[2], c.t); c.x = c.p; r[2]--; break;
+          case 0xA: c.q = 0; break;
+          case 0xB: c.q = 1; break;
+          case 0xC: m = imm(); add(m, c.d, c.df); break;
+          case 0xD: m = imm(); add(m, nt(c.d), c.df); break;
+          case 0xE: b = c.d >> 7; c.d = (c.d << 1 | c.df) & 255; c.df = b; break;
+          case 0xF: m = imm(); add(c.d, nt(m), c.df); break;
+        }
+        break;
+      case 8: c.d = r[n] & 255; break;
+      case 9: c.d = r[n] >> 8; break;
+      case 0xA: r[n] = (r[n] & 0xFF00) | c.d; break;
+      case 0xB: r[n] = (r[n] & 0x00FF) | c.d << 8; break;
+      case 0xC: c.cycles++; longOp(n); break;
+      case 0xD: c.p = n; break;
+      case 0xE: c.x = n; break;
+      case 0xF:
+        if (n === 6) { c.df = c.d & 1; c.d >>= 1; break; }
+        if (n === 0xE) { c.df = c.d >> 7; c.d = (c.d << 1) & 255; break; }
+        m = n < 8 ? rd(r[c.x]) : imm();
+        switch (n & 7) {
+          case 0: c.d = m; break; case 1: c.d |= m; break; case 2: c.d &= m; break; case 3: c.d ^= m; break;
+          case 4: add(m, c.d, 0); break; case 5: add(m, nt(c.d), 1); break; case 7: add(c.d, nt(m), 1); break;
+        }
+    }
+  }
+  // ---- serial peer (Q = TXD, /EF3 = RXD) ----
+  let forceSec = 1, clockHz = 4e6, baud = 4800, bitCyc = clockHz / 8 / baud, upper = true;
+  let inq = [], tx = { busy: 0, bit: 0, sh: 0, next: 0, lastq: 0 };
+  let rx = { busy: 0, armed: 0, seen: 0, ch: 0, start: 0, freeAt: 0 };
+  let act = { tx: 0, rx: 0 }, pe = 0;
+  let pollRun = 0, pollLast = 0, waitingSince = 0, breakUntil = 0, seen = 0;
+  function fromCard() {
+    const now = c.cycles;
+    if (!tx.busy) {
+      if (tx.lastq && !c.q) { tx.busy = 1; tx.bit = 0; tx.sh = 0; tx.next = now + 1.5 * bitCyc; }
+    } else if (now >= tx.next) {
+      if (tx.bit < 8) { tx.sh |= c.q << tx.bit; tx.bit++; tx.next += bitCyc; }
+      else { if (c.q) out(tx.sh); tx.busy = 0; }
+    }
+    if (c.q !== tx.lastq) act.tx++;
+    tx.lastq = c.q;
+  }
+  let rawFn = null;
+  function toCard() {
+    const now = c.cycles;
+    if (sd) c.ef[0] = sd.miso;                  // EF1 branches (B1) when MISO = 1 (the GAL drives the EF1 pin as /MISO)
+    if (rawFn) { c.ef[2] = rawFn(now) ? 1 : 0; return; }
+    if (c.ef3 !== seen) { seen = c.ef3; pollRun = (now - pollLast < 16) ? pollRun + 1 : 1; /* real wait loops read /EF3 every few cycles; PUTC's once-per-bit RX poll must not count as listening */ pollLast = now; }
+    if (now < breakUntil) { c.ef[2] = 1; return; }
+    if (rx.busy && rx.armed) {
+      c.ef[2] = 1;
+      if (c.ef3 !== rx.seen || now - rx.start > clockHz / 8) { rx.armed = 0; rx.start = now; }
+      return;
+    }
+    if (rx.busy) {
+      const slot = Math.floor((now - rx.start) / bitCyc);
+      const level = slot === 0 ? 0 : slot <= 8 ? (rx.ch >> (slot - 1)) & 1 : 1;
+      c.ef[2] = level ? 0 : 1;
+      if (slot >= 10) { rx.busy = 0; rx.freeAt = now + 2 * bitCyc; waitingSince = 0; }
+      return;
+    }
+    c.ef[2] = 0;
+    if (!inq.length || now < rx.freeAt) return;
+    const ch = inq[0];
+    if (tx.busy && ch !== 0x1B) return;
+    if (!waitingSince) waitingSince = now;
+    const polling = pollRun >= 8 && now - pollLast < 64;
+    if (ch === 0x1B || polling || now - waitingSince > clockHz / 8 * forceSec) {
+      inq.shift();
+      rx.busy = 1; rx.ch = ch; rx.start = now; rx.armed = ch === 0x1B && !polling ? 1 : 0; rx.seen = c.ef3; pollRun = 0;
+    }
+  }
+  const api = {
+    c, ram, ramB, sd, act, ramBase, ramEnd, romTop: mini ? ROMTOP : 0x2000,
+    poke(a, v) { if (a < ramBase || a > ramEnd) return false; if (mini) wr(a, v); else ram[a - ramBase] = v; return true; },
+    get bank() { return bank; },
+    // tests: overwrite the whole ROM window with IDL (00), so that anything still running in ROM stops dead
+    eraseRom() { rm.fill(0, 0, ROMTOP); },
+    pokeRom(a, v) { rm[a] = v; },       // tests: patch the ROM, as if a different one were fitted
+    peekB(page, off) { return ramB[((page & bankMask) << 14) | (off & 0x3FFF)]; },   // chip B page, whatever is mapped now
+    peek(a) { return rd(a & 0xFFFF); },
+    run(n) { const end = c.cycles + n; while (c.cycles < end) { toCard(); if (c.ef[2] !== pe) { pe = c.ef[2]; act.rx++; } step(); fromCard(); } },
+    key(ch) { if (upper && ch >= 97 && ch <= 122) ch -= 32; if (inq.length < 60000) inq.push(ch); },
+    waiting() { return !inq.length && !rx.busy && !tx.busy && (c.idle || (pollRun >= 8 && c.cycles - pollLast < 64)); },
+    reset() {
+      c.p = c.x = 0; c.r[0] = 0; c.q = 0; c.ie = 1; c.idle = 0; inq = [];
+      bank = 0; if (sd) sd.reset();            // CLEAR clears the bank register and the SD port register; RAM and the card keep their state
+      breakUntil = 0; tx = { busy: 0, bit: 0, sh: 0, next: 0, lastq: 0 };
+      rx = { busy: 0, armed: 0, seen: 0, ch: 0, start: 0, freeAt: 0 }; pollRun = 0; waitingSince = 0;
+    },
+    brk() { inq = []; rx.busy = 0; breakUntil = c.cycles + clockHz / 8 / 4; rx.freeAt = breakUntil + 2 * bitCyc; },
+    setBaud(b) { baud = b; bitCyc = clockHz / 8 / baud; },
+    setUpper(u) { upper = u; },
+    setRaw(fn) { rawFn = fn; },   // test hook: fn(cycles) -> 1 while the RXD line is at space; bypasses the polite serial peer
+    setForce(s) { forceSec = s; },
+    pending() { return inq.length; },
+    get hz() { return clockHz; },
+  };
+  return api;
+}
+function parseHex(text) {
+  const data = new Map(), errors = []; let base = 0, eof = false;
+  text.split(/\r?\n/).forEach((ln, i) => {
+    ln = ln.trim(); if (!ln || eof) return;
+    if (!/^:([0-9a-fA-F]{2})+$/.test(ln)) { errors.push('line ' + (i + 1) + ': not an Intel HEX record'); return; }
+    const b = ln.slice(1).match(/../g).map(h => parseInt(h, 16));
+    if (b.length !== b[0] + 5) { errors.push('line ' + (i + 1) + ': bad length'); return; }
+    if (b.reduce((s, v) => s + v, 0) & 255) { errors.push('line ' + (i + 1) + ': checksum'); return; }
+    const a = b[1] << 8 | b[2], t = b[3];
+    if (t === 0) for (let k = 0; k < b[0]; k++) data.set(base + ((a + k) & 0xFFFF), b[4 + k]);
+    else if (t === 1) eof = true;
+    else if (t === 2) base = (b[4] << 8 | b[5]) << 4;
+    else if (t === 4) base = (b[4] << 8 | b[5]) * 65536;
+  });
+  return { data, errors };
+}
+const OPS = (() => {
+  const o = {};
+  const add = (k, list) => { for (const s of list.split(' ')) { const [n, c] = s.split('='); o[n] = [parseInt(c, 16), k]; } };
+  add(0, 'IDL=00 IRX=60 RET=70 DIS=71 LDXA=72 STXD=73 ADC=74 SDB=75 SHRC=76 RSHR=76 SMB=77 SAV=78 MARK=79 REQ=7A SEQ=7B SHLC=7E RSHL=7E NOP=C4 LSNQ=C5 LSNZ=C6 LSNF=C7 LSKP=C8 NLBR=C8 LSIE=CC LSQ=CD LSZ=CE LSDF=CF LDX=F0 OR=F1 AND=F2 XOR=F3 ADD=F4 SD=F5 SHR=F6 SM=F7 SHL=FE');
+  add('r', 'LDN=00 INC=10 DEC=20 LDA=40 STR=50 GLO=80 GHI=90 PLO=A0 PHI=B0 SEP=D0 SEX=E0');
+  add('i', 'ADCI=7C SDBI=7D SMBI=7F LDI=F8 ORI=F9 ANI=FA XRI=FB ADI=FC SDI=FD SMI=FF SKP=38 NBR=38');
+  add('s', 'BR=30 BQ=31 BZ=32 BDF=33 BPZ=33 BGE=33 B1=34 B2=35 B3=36 B4=37 BNQ=39 BNZ=3A BNF=3B BM=3B BL=3B BN1=3C BN2=3D BN3=3E BN4=3F');
+  add('l', 'LBR=C0 LBQ=C1 LBZ=C2 LBDF=C3 LBNQ=C9 LBNZ=CA LBNF=CB');
+  add('io', 'OUT=60 INP=68');
+  return o;
+})();
+const DIRS = ['ORG', 'DB', 'BYTE', 'DW', 'DS', 'END', 'EQU'];
+const RX = /0x[0-9a-f]+|\$[0-9a-f]+|[0-9][0-9a-f]*h\b|\d+|'[^']'|[a-z_.][\w.]*|[-+*\/&|()$]/gi;
+
+function evalx(s, lab, pc, last) {
+  const t = s.match(RX) || []; let i = 0;
+  const prim = () => {
+    const k = t[i++];
+    if (k === undefined) throw 'expression expected';
+    if (k === '(') { const v = ex(); if (t[i++] !== ')') throw 'missing )'; return v; }
+    if (k === '-') return -prim();
+    if (k === '$') return pc;
+    if (/^0x/i.test(k)) return parseInt(k, 16);
+    if (k[0] === '$') return parseInt(k.slice(1), 16);
+    if (/^[0-9][0-9a-f]*h$/i.test(k)) return parseInt(k, 16);
+    if (/^\d+$/.test(k)) return +k;
+    if (k[0] === "'") return k.charCodeAt(1);
+    const u = k.toUpperCase();
+    if ((u === 'HIGH' || u === 'LOW') && t[i] === '(') {
+      i++; const v = ex(); if (t[i++] !== ')') throw 'missing )';
+      return u === 'HIGH' ? (v >> 8) & 255 : v & 255;
+    }
+    if (u in lab) return lab[u];
+    if (last) throw 'undefined symbol ' + k;
+    return 0;
+  };
+  const tm = () => { let v = prim(); while (t[i] === '*' || t[i] === '/') { const o = t[i++], r = prim(); v = o === '*' ? v * r : Math.trunc(v / r); } return v; };
+  const ex = () => { let v = tm(); while (['+', '-', '&', '|'].includes(t[i])) { const o = t[i++], r = tm(); v = o === '+' ? v + r : o === '-' ? v - r : o === '&' ? v & r : v | r; } return v; };
+  const v = ex();
+  if (i < t.length) throw 'unexpected ' + t[i];
+  return v;
+}
+function stripc(s) {
+  let q = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q) { if (ch === q) q = ''; } else if (ch === '"' || ch === "'") q = ch; else if (ch === ';') return s.slice(0, i);
+  }
+  return s;
+}
+function splitArgs(s) {
+  const out = []; let cur = '', q = '';
+  for (const ch of s) {
+    if (q) { cur += ch; if (ch === q) q = ''; } else if (ch === '"' || ch === "'") { q = ch; cur += ch; }
+    else if (ch === ',') { out.push(cur.trim()); cur = ''; } else cur += ch;
+  }
+  if (cur.trim() || out.length) out.push(cur.trim());
+  return out;
+}
+function assemble(src, org) {
+  const lab = {}; let mem, list, errs;
+  for (let pass = 1; pass <= 2; pass++) {
+    const last = pass === 2; let pc = org === undefined ? 0x8000 : org; mem = new Map(); list = []; errs = [];
+    src.split(/\r?\n/).forEach((raw, n) => {
+      const start = pc, bytes = [];
+      const emit = v => { v &= 255; mem.set(pc, v); bytes.push(v); pc++; };
+      try {
+        let s = stripc(raw), m, label = null;
+        if ((m = s.match(/^\s*([A-Za-z_.][\w.]*)\s*:(.*)$/))) { label = m[1]; s = m[2]; }
+        else if ((m = s.match(/^([A-Za-z_.][\w.]*)(\s.*)?$/)) && !(m[1].toUpperCase() in OPS) && !DIRS.includes(m[1].toUpperCase())) { label = m[1]; s = m[2] || ''; }
+        s = s.trim();
+        if (label && /^EQU\b/i.test(s)) { lab[label.toUpperCase()] = evalx(s.slice(3), lab, pc, last); }
+        else {
+          if (label) lab[label.toUpperCase()] = pc;
+          if (s) {
+            m = s.match(/^(\w+)\s*(.*)$/); const op = m[1].toUpperCase(), arg = m[2].trim();
+            const ev = a => evalx(a, lab, pc, last);
+            const reg = a => { const r = /^R([0-9A-F])$/i.exec(a); const v = r ? parseInt(r[1], 16) : ev(a); if (v < 0 || v > 15) throw 'register out of range'; return v; };
+            if (op === 'ORG') pc = ev(arg);
+            else if (op === 'DB' || op === 'BYTE') splitArgs(arg).forEach(a => { if (a[0] === '"') for (const ch of a.slice(1, a.lastIndexOf('"'))) emit(ch.charCodeAt(0)); else emit(ev(a)); });
+            else if (op === 'DW') splitArgs(arg).forEach(a => { const v = ev(a); emit(v >> 8); emit(v); });
+            else if (op === 'DS') pc += ev(arg);
+            else if (op === 'END') { /* ignored */ }
+            else if (op in OPS) {
+              const [code, k] = OPS[op];
+              if (k === 0) emit(code);
+              else if (k === 'r') emit(code | reg(arg));
+              else if (k === 'i') { const v = arg ? ev(arg) : 0; if (v < -128 || v > 255) throw 'value does not fit a byte'; emit(code); emit(v); }
+              else if (k === 's') { const v = ev(arg); emit(code); if (last && (v >> 8) !== (pc >> 8)) throw 'short branch target is on another page (use ' + (op === 'BR' ? 'LBR' : 'the long form') + ')'; emit(v); }
+              else if (k === 'l') { const v = ev(arg); emit(code); emit(v >> 8); emit(v); }
+              else { const v = ev(arg); if (v < 1 || v > 7) throw 'port must be 1-7'; emit(code + v); }
+            } else throw 'unknown mnemonic ' + m[1];
+          }
+        }
+      } catch (e) { errs.push('line ' + (n + 1) + ': ' + (e.message || e)); }
+      if (last) {
+        const hx = bytes.slice(0, 4).map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ') + (bytes.length > 4 ? '..' : '');
+        list.push(bytes.length ? start.toString(16).toUpperCase().padStart(4, '0') + ' ' + hx.padEnd(11) + raw : ' '.repeat(16) + raw);
+      }
+    });
+  }
+  return { mem, errs, list, lab };
+}
+function toHex(mem) {
+  const rec = (a, d) => { const r = [d.length, a >> 8, a & 255, 0, ...d]; r.push((-r.reduce((x, y) => x + y, 0)) & 255); return ':' + r.map(x => x.toString(16).toUpperCase().padStart(2, '0')).join(''); };
+  const ad = [...mem.keys()].sort((a, b) => a - b), out = []; let run = [], st = 0;
+  const flush = () => { if (run.length) out.push(rec(st, run)); run = []; };
+  for (const a of ad) { if (run.length && (a !== st + run.length || run.length === 16)) flush(); if (!run.length) st = a; run.push(mem.get(a)); }
+  flush(); out.push(':00000001FF');
+  return out.join('\r\n') + '\r\n';
+}
+
+const ROM=Uint8Array.from(atob("cQDAAwD//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////01DA8ACAcACE8ACIcACYcAClsACqMACvMACx8ACrcAJqMAK5sALQMAJPMAM1cAVYsAXHMAYX8AXtcAaPMAaq8Abe8AblcAbp8AcRMAeVcAeSMAgDMAgocAhs8Ahv8AhzMAh2cAh88AiAsAiFMAiKsAiesAixMAi28AjbcAj88AnD8AmZMAcn8AdhMAd2P/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////TvuKGc5Zzk7aDpkazRqOeMADTvuKWs4ajEnK28KaeMBKp+Ai5ejYqMCsR4o7/Bf8BOi+J9qkzO3owPXviNkEwQhGO/wf/ATpFmf8BuToz4uLi4ns2WDBZEY7/Bf8BOlzVPmGO9v8B/wE6ZzZvMGH4CLmO/wL/ATp1PoCJ9qkwhYn2+YCpmf8BuTKUjv8G/wE6jjB5idWRygKfgcoCn9XUAq3UAqj4AdX4ALGh1fgYrI7/AcoCsSyMygKw1UbCAsbUAiHAArzVr/b29vbUAtCP+g//CsMC3Pw6wAIh/EHAAiH/////////////////////////////////////////+AOz+Aej0/j/svj/ouL4ArT4AaT4ArX4E6V7+AC+rj4fHjYhHj4knva+jnaunjobjv8IOxvUAq3UArwNCk1JTkktQ09PS0lFIEJPT1QNCgDABGf///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////jxu/gAqz4Gjvb/Af8BOgw2FDAG+Ai5jv8C/wE6Gj4lifapMCqJ9vmAqZn/AbkyOY7/Bv8BOjMwHon7DTJgif8gO02L/14zBolbGzAGifsbMlmJ+wMyWTAG+ACr+BtbG/gAW/gAq9X4/7L4/6Li+Pq4+ASo+ABYwCmOp/j/svj/ouKH+wHCBMWH++HCBNiH++LCBPaH++PCBRCH++TCBSyH++XCBVLUArxTRCBDQVJEIEVSUk9SIACH1ALH1AK8DQoAwAVs1AK8Tk8gU0QgQ0FSRA0KAMAFbNQCvENBUkQgSVMgTk9UIEZPUk1BVFRFRA0KAMAFbNQCvENBUkQgSVMgTk9UIEZBVDE2DQoAwAVs1AK8QkFTSUMuQklOIE5PVCBGT1VORA0KAMAFbNQCvEJBU0lDLkJJTiBJUyBFTVBUWSBPUiBUT08gQklHDQoAwAVs1AK8QkFTSUMuQklOIElTIERBTUFHRUQNCgDUArxFTlRFUiA9IFRSWSBBR0FJTiwgT1IgU0VORCBCQVNJQy5IRVgNCgD4AL26qtQEAAvKBbSdygWbmsoFm4rKBZvUAq3ABGf7G8IFbAv7OsoGIhv4AKjUBnXDBiKt1AZ1wwYit9QGdcMGIqfUBnXDBiK4jcIGANQGdcMGIpjKBfyPV49SB/PCBfqd/AG9FxotwAXf1AZ1wwYiiMoGIpj7AcoFm53KBiyaygYcisIFbNQCrcCAAJ38AcMFm73ABZvUArxIRVggRVJST1JTOiAAndQCx9QCvA0KAMAFbFL/YcsGV/8GwwZy/BDV8P8wywZy/wrLBm//B8sGcv8GwwZy/BDV/ArV+P/VC8IGoEvUBkmv+//CBqALwgagS9QGSVL7/8IGoI/+/v7+9K9SiPSoj/wA1fj//AHV/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////wEDBQcEBgSp+ACq+Air+Ae4if6p+AB+/vwAqOhnZ+KK/qo0JjAqivkBqiuLOhGK1av4B7j4BKjoZ2fiK4s6NPgGqOhn4tX4CMAHMP////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8FBwUHBQcFBwUHBQcFBwUH+Ai4+AC76PgAqPgAZ2f+PCP5AWdn/jwq+QFnZ/48MfkBZ2f+PDj5AWdn/jw/+QFnZ/48RvkBZ2f+PE35AWdn/jxU+QFfH5v/Abs6F+LV+Ae4+AC76E+pif6p+AB+/vwAqGdnif6p+AB+/vwAqGdnif6p+AB+/vwAqGdnif6p+AB+/vwAqGdnif6p+AB+/vwAqGdnif6p+AB+/vwAqGdnif6p+AB+/vwAqGdnif6p+AB+/vwAqGdnm/8Buzpl4tUAAAAAAAABqkAAAAAAAAIA+UCt1AcH+AS9TNQHB53/Ab3KCOiN+0DKCP74lcAJC437SMoJCfiHwAkL+AHUBwf4ELr4/9QHB636gMIJI5r/AbrKCRH4+rz4DayNXNW7+P/UBwdcHJv/AbvKCS3V+Pq8+AOsDPwBXMsJXiwMfABcywleLAx8AFzLCV4sDHwAXNX4+rz4BKwM/wLCCY74+rz4A6z4+rj4B6gM/lgsKAx+WCwoDH5Y+Pq4+Aio+ABY1fj6vPgArPj6uPgFqPgEu0xYGJv/AbvKCZ3V+Pq8+ASs+ABc+FDUBzD4A7v4CLz4z6z4ANQI3/sBwgnW1AdGm/8Bu8oJufgB1dQHRvgIvPjTrPgI1Ajf+wHCCfv4+rz4DawM+gTKCiPUB0b4AtX4+rz4Caz4BNQJLNQHRvj6vPgLrEz7AcoKIAz7qsoKIPgBwAoo+ALV1AdG+ACt+Pq8+A6sjVz4yLv4CLz4z6z4N9QI39QHRvj6vPgOrAzCClX4CLz416zAClv4CLz4z6z4KdQI39QHRvj6vPgNrAzCCneb/wG7ygo0+APV+Pq8+A6sDMIKtfgIvPjPrPg61Ajfygqv+Pq8+Ams+ATUCSzUB0b4+rz4CawM+kDCCrX4Aq3ACsvUB0b4BNX4CLz426z4ENQI363UB0aNygrW+AGt+Pq8+ASsjVz4ANX4BtX4+rz4BKwMwgmo+ADV1ArZwgrt1dQJX/j6vPgFrPgR1AjfwgsD+BHACzr4/7v4/9QHB637/sILKI37/8oLI5v/AbvKCwb4EsALOvgTwAs61AgQ1AgQ+P/UBwf4/9QHB/gArdQHRo3V1ArZwgtH1dQJX/j6vPgFrPgY1Ajfwgtd+CHACzr4/9QHB/j+1AcH1Ahe1Ahe+P/UBwf4/9QHB/j/1AcH+h/7BcoLpPgIvPgArPj/1AcHygufLIzKC4mcyguJ+CPACzr4AMALOvgiwAs6+ASsSlsbLIzKC6zVivwDqpp8ALqL/AOrm3wAu/gErPwAC1IKdFoqKyyMygvK1Yr8A6qafAC6i/wDq5t8ALv4BKz/AAtSCndaKissjMoL7NWK/AOqmnwAuoxSCvRaKpxSCnRaKgp8AFoqCnwAWtX4BKxLUkr3ygwpLIzKDBr4ANXLDC/4AtX4AdUK9loaCnZaGgp2WhoKdlrVrPj3u/gaq4xb+AHV+Pe4+E+omlgYilj497v4G6sLwgxv+Pe7+Byr1AwXwgxN+Pe4+E+oSLoIqvj3u/gcq9QLqfj3u/gbq/gAW/j3uPhPqEi6CKr4+rv4AKvUC6n4+L/4AK/UCubKDEL497v4G6v4AVv4ANX4+rv4AKvUC6n4+L/4AK/UC0DKDELV+Pe6+ByqwAy2+Pe7+Bmr+ABb+Pe7+Bur+ABb+Pe7+GCr+ABb+Pe7+ICr+ABb+Pe7+ACr+ABbG1sbWxtb+Pe6+ACq1AxOyg9i+Pm6+P6qSvtVyg9jCvuqyg9j+Pi6+ACqCvvrwg1zCvvpwg1z+Pm6+MKqCvsEwg1QCvsGwg1QCvsOyg9j+Pm6+Maq+Pe7+AOrSlsrSlsrSlsrSlv497r4AKrUDE7KD2L4+Lr4C6pKyg9jSvsCyg9j+Pe7+BCrSltKrEq8+Pe4+DOonFgYjFj497v4EqtKW/j3u/gWq0pb+Pe7+BWrSlv497v4K6v4AFsbWxsaSrwqKkqsGpxbG4xb+Pi6+BaqSqwKvJzKDd2Mwg9j+Pe4+BOonFgYjFj497r4LapKyg4NCsoODfj4uvggqvj3u/guq0pbK0pbK0pbK0pb+Pe6+ACq+Pe7+ASr1Aup+Pe4+DOoSLwIrPj3uvgEqtQL+fj3uvgEqvj3u/gIq9QLqfj3uvgSqgqtjcIOYfj3uPgTqEi8CKz497r4CKrUC/ktwA5G+Pe6+Aiq+Pe7+Ayr1Aup+Pe4+BWoSLwIrPgErZz2vIx2rC2Nyg59+Pe6+Ayq1Av5+Pe6+BCqCsIPY634AKyN+wHCDrKN+gHKD2ON9q0cwA6f+Pe7+BGrjFv497r4DKr497v4L6vUC6n497r4L6r497v4AKvUC9f497r4K6r497v4L6vUC9f497r4EaoKrY3CDwD497r4K6rUDDItwA7v+Pe6+CuqSsoPHkrKDx5KvAqsnP//yw8kjP/1yw8k+P+8+PSsnP8Pyw9jyg8zjP/1yw9jHPj3uPgXqJxYGIxY+Pe7+CCr+ABbG/gCW/j3u/giq/gAWxtb+Pe7+Bmr+AFb+ADV+ALV1BNk+Pe7+BmrC8IM1fgA1Yz/AqycfwC8+Pe6+Cuq+ABaGloanFoajFr497r4EaoKrY3CD7T497r4LqoK/loqCn5aKgp+WioKflotwA+X+Pe6+Cuq+Pe7+AyrwAu1+Pe6+ASq+Pe7+C+r1Aup+Pe4+DWoSLwIrJys+AC8+Pe6+C+q1Av5+Pe6+C+q1AxOyhAL+Pe4+DWoSLwIrIz+qvgAfvz4uvgA1fj3uPg1qJxYGIxY1A/DyhALSqwKvPgA1fj3uPg1qJxYGIxY+Pe4+DOonVgYjVjUD8PKEAv497j4M6hIvQitjVoanVr497r4L6rUDLbKEAv497r4EqoK/wGt+Pe7+DOrjVv497v4M6sLwgxN/wFb+Pe4+BOoSLwIrPj3uvgvqtQL+fj3uvgvqtQMtsoQC8AQbfj3uPggqEi8CKz497j4RqicWBiMWPj3uPgXqEi8CKz497j4SKicWBiMWPj3u/hKq/gBW/j3uPhIqEi8CKz497j4RqhIvQitjVKM951SnHfLEU3497j4RqhIvAis1BAMyhALnMoRBozCER/497j4RqhIvAisHPj3uPhGqJxYGIxYwBDP+Pe4+EaoSLwIrPj/va3UECTKEAv497j4RqhIvAisHPj3uPggqJxYGIxYLPgA1fj3u/hKqwv7AcoRhvgCW/gAvPgCrPj3uPhGqJxYGIxY+Pe4+CCoSLwIrCz497j4SKicWBiMWMAQz/gG1fj3uPg1qJxYGIxY+Pe4+BWoSL0IrY1SjPedUpx3wxID+Pe6+Aiq+Pe7+C+r1Aup+Pe4+DWoSLwIrPgErZz2vIx2rC2NyhHF+Pe6+C+q1Av5+Pe6+C+q1AxOyhAL+Pe4+DWoSLwIrIz6D6329vb8+LqN/v7+/v6q+ADV+ArV+Pe7+CSr+P9bG1v4ALys+Pe4+ESonFgYjFj497j4RKhIvAis1BGJwhI4+wrCEtT7CtUKwhKX++XCEnOK/AurmnwAuwv6CMoSu/j3uPgmqEi9CK34C6xNUkrzyhK7LIzKElyK/wuqmn8AuvgA1fj3u/gkqwv7/8oSu/j3uPhEqEi8CKz497j4JKicWBiMWMASu/j3u/gkqwv7/8oS1Pj3uPhEqEi8CKz497j4JKicWBiMWMAS1Pj3uPhEqEi8CKwc+Pe4+ESonFgYjFjAEiD4A9WK/BqrmnwAu0usC7z497j4S6icWBiMWPjlWtQMzMoQC/j3uPhLqEi8CKycyhMLjP8CyxNUnPv/yhMXjP/wwxNU1BAMyhAL+Pe4+E2onFgYjFj497j4S6hIvAis+AC9rdQQJMoQC/j3uPhNqEi8CKz497j4S6icWBiMWMAS9/j3u/ggq/gAWxv4Alv4ANX497v4XatL+6XKE3YL+1rCE6f497v4Xav4pVsb+Fpb+Pe7+Bmr+ABb+Pe7+Bur+ABb+Pe7+GCr+ABb+Pe7+ICr+ABb1Yqt1BNkjaqK/wLDE9iKrfj3u/goq41b/v7+/v78YKz497z497j4KaicWBiMWPgA1fgE1fj3u/goqwv+/PPV+Pe4+CmoSLsIq4v8C6ubfAC7S/oBrUuq1BPbUo30utX497j4KahIugiqivwJqpp8ALr4ALz4AazUC/n497j4KahIuwiri/wMq5t8ALsLyhRUKwv6AcoUVPj3uPgpqEi7CKuL/ACrm3wAuwv6+1vV+Pe4+CmoSLsIq4v8A6ubfAC7S7wLrNQPdvj3uPgpqEi7CKuL/A2rm3wAuwus+AC8+Pe6+CuqwAv5+Pe4+CmoSLsIq4v8DaubfAC7C/wBrfj3u/hTq41b+Pe6+BCqClIL88oVC/j3uPgpqEi7CKuL/AOrm3wAu0u8C6zUEAzKEAucyhTfjP8CyxVfnPv/yhTrjP/wwxVf+Pe4+CmoSLsIq4v8A6ubfAC7nFsbjFv497v4U6v4AFv497v4U6sLrfj3uPgpqEi7CKuL/A2rm3wAu41b1BRV+Pe6+Cuq+Pq7+ACr1Aup1BPbv/gAr9QK5soMQvj3uPgpqEi7CKuL/ACrm3wAuwv5BFv4ANX4DdX497j4JqifWBiPWJqt+Pe7+EOrjVvUE6jKFZf497j4KahIuwiri/wAq5t8ALsL+gHCFZj4BdXUD2bKFZfUEgat+Pe7+EOrC8oV7I3KFeOK/AurmnwAuwv6EMoV4Yr8GquafAC7S6xLvPj3ufguqUtZKUtZKUtZKUtZ1Ba++ADV+AONyhXq+APVjdWNyhYO1BLXyhWX+Pe4+ESoSLwIrPj3uPgkqJxYGIxYwBYUjfsDyhXq+Pe4+CSoSLwIrJz7/8oWJ/gH1fj3uPhEqJxYGIxY1BGJyhWX+Pe4+CaoSL0IrZq7iqv4C6xNWxssjMoWSfggWxv4FKz4AFsbLIzKFliK/BCrmnwAu9QWtor8EquafAC71Ba2ivwYq5p8ALvUFrbUDMzKFZf497n4K6n4AFkZWRlZGVn4ALys1Ba++Pe4+CmoSLsIq4v8AKubfAC7+ANb+ADV+CFbG/goW9X497j4KahIuwiri/wAq5t8ALv4AVsbnFsbjFsbnFsbjFsb+Pe6+Cuq1Aup+ABbG1sbWxtbG/j/Wxv497j4T6ibWBiLWPj3uPhEqEi8CKz497j4T6hIuwirnFsbjFvV1BOoyhey1Bcm1fj3uPgpqEi7CKuL/ACrm3wAuwv6AcIXpgv6AsoXq/j3uPgpqEi6CKqK/AmqmnwAuvj3uPgpqEi7CKuL/AWrm3wAu9QMF/8Byhew+Pe4+CmoSLsIq4v8AKubfAC7C/oEyheO1BSOyhey1BPm+Pe7+FSrClvUFAb497v4VKsL/ADV+AnAF7L4DMAXsvgI/wDV+Pe4+FWon1gYj1j497j4V6icWBiMWPj3u/hZq/gAWxtb1BOoyhhI+Pe4+FeoSLwIrJzKF+6MwhhG1Bcmwxg8rPj3uPhVqEi9CK2MXR3497j4VaidWBiNWPj3uPhXqEi8CKws+Pe4+FeonFgYjFj497j4WahIvAisHPj3uPhZqJxYGIxYwBfc+wjCGEb7CMAYSPgArfj3uPhVqEi/CK/497j4WahIvAisjdWs+Pe7+FSrjFvUE6jKGHHAGHLV+Pe4+CmoSLsIq4v8AKubfAC7C/oBwhjyC/oCwhj1C/oEyhic1BkYyhhx1BPm+Pe7+FSrC1rUFAb497j4KahIugiqivwJqpp8ALr497j4KahIuwiri/wFq5t8ALvUC6n497j4KahIuwiri/wAq5t8ALsL+gTKGO/UGPjKGHH4ANX4CdX4DNXUFFX497r4K6r4+rv4AKvUC6nUE9u/+ACv1AtAygxC1fj3uPgpqEi7CKuL/AGrm3wAu0vKGWELyhlh1BCcyhhx+Pe4+CmoSLsIq4v8AaubfAC7nFsbjFsbnFsbjFv497v4U6v4AFvAGe3497j4KahIuwiri/wNq5t8ALsL/AGt+Pe7+FOrjVv497r4EKoKUgvzyhnt1BCcyhhx+Pe4+FGonFgYjFj497j4KahIuwiri/wDq5t8ALtLvAus+Pe4+FGoSL0IrdQQJMoYcfj3uPhRqEi8CKz497j4KahIuwiri/wDq5t8ALucWxuMW/j3u/hTq/gAW/j3u/hTqwut+Pe4+CmoSLsIq4v8DaubfAC7jVvUE9u6+ACq+AK8+ACs+ABaGiycyhoWjMoaFvj3uPgpqEi7CKuL/ACrm3wAuwv5BFv4ANX497j4VaifWBiPWPj3uPhXqJxYGIxY1BOoyhhx+Pe4+FeoSLwIrJzKGmqMwhqo+Pe4+FWoSL0IrU2s+Pe4+FWonVgYjVj497v4VKuMW9QYcsoYcfj3uPhXqEi8CKws+Pe4+FeonFgYjFjAGlj4ANXUE6jKGHH497j4KahIuwiri/wAq5t8ALsL+gHCGPIL+gLCG2UL+gTCGtvUGPjKGHH497j4KahIuwiri/wBq5t8ALtLvAus+Pe4+DOonFgYjFj497j4KahIugiqivwFqpp8ALr497v4K6vUC6n497j4KahIuwiri/wOq5t8ALtLvAus1BGJyhhxivwaq5p8ALv497j4M6hIvQitjVsbnVsb+Pe5+C6pCVsbKQlbGykJWxspCVvUDMzKGHH497j4KahIuwiri/wAq5t8ALv4AFvV+Pe4+Caon1gYj1jUD2bKGHHUEgbKGHHAEtfUD2bKGHH497v4Iqv4AFsbW9X497j4W6ifWBiPWNQPZsoYcfj3uPgiqEi8CKzUEYnCG9D7CsIcMPsK1fj3uPgiqEi8CKwc+Pe4+CKonFgYjFgKwhww++XCG7iK/AurmnwAuwv6CMobuPj3uPhbqEi9CK34DKxKXR0sjMocCor8EKqafAC6jfwDqZ18ALlKWSlKWSlKWSlKWfgA1fgI1VL/YcscQv8awxxCAvsg1QLV+Pe7+Der+Aus+CBbGyyMyhxN+Pe7+Der+AisT8Ick637LsIcd4zCHJyN1BwzWxsswBxf+Pe7+D+r+AOsT8Ick62MwhycjdQcM1sbLMAcgPj3v/g3r/gA1fgL1fjwu/ioq4pbG5pbG/gAWxtb+PC4+Kyon1gYj1j48Lv4qKsLqtQXHMMdMK348Lv4q6v4AVuN+wrCHRmN+w3CHQyN+wnKHOj4IK2N/yDLHLv48Lv4qqsL/3bDHLvUHWqNWfjwu/iqqwv8AVvAHLv48Lv4qasLyhy7wB0j+PC7+KmrC8odWfjwu/iqqwvCHLvAHVmt+wjKHVf48Lv4qasLwh1N+PC7+KurC8odWcAdV/jwu/iqqwvKHVmN1dQdavgAWfjwu/iqqwus+ADV+PC4+KyoSLkIqfjwu/iqq+uJ9KmZfAC54tXUE6jKGHH497j4KahIuwiri/wAq5t8ALsL+gHCGPIL+gLKGPX497j4KahIugiqivwJqpp8ALr497j4KahIuwiri/wFq5t8ALvUDBf/Acod1dX4CNW5mHOIc5pzinObc4tznHOMc51zjXOfc49ziaqZ1BhfqWByr3K/cq1yvXKscrxyq3K7cqpyunKo8LiJ1fj6uru9+ECq+FCr+AKsGgr6gFsbKkpbG0r5gFsbSlsbSlsbSlsb+ABb+Eiq+FirLIzKHiHV1B4T+FiqCvuAWsAeWNQeE/hZqgrCH7H4UaoKwh/W+Fmr6wr3wx6O+FCq+Fir+AesCrwLWpxbGhssjMoeePhRqvhZq+sK9+Ks/yjDH7GMwh60+FqrC/ZbGwt2WxsLdlsbC3ZbGwt2WxsswB6V+Fiq+FCrCuvz4soe//hWqvheq+sK9FoqKwp0WiorCnRaKisKdFoqKwp0Wior4ssfgPhSqgp2WhoKdloaCnZaGgp2WhoKdloawB+k+Faq+F6r6wr3WiorCndaKisKd1oqKwp3WiorCndaKiviwx9E+FaqCv0AWioKfQBaKgp9AFoqCn0AWioKfQBaKioK+4Ba+FKq6nLxGvEa8Rrx4sIf6vhSqgr+wx+A+FaqCv5aKgp+WioKfloqCn5aKgp+Wir4UaoK/wFayh9UwB/q+FaqCv7LH7EqCvwBWioKfABaKgp8AFoqCnwAWirLH7Ea+IBa+FGqCvwBWsIf+sAfsfhRqvhAq0pbGyoqShrqvAr6f1uc6/Fb4hobSlsbSlsbClv4ANX4WKr4UKv4B6xKWxssjMof38AfsfhAqvgFrPgAWhosjMof8NX4AdX4AtX4WKr4UKsK6/Nb4tXUHhP4UaoKwh/q+FmrC8If6usK9OLLICz/gMMf+sAgNP+Ayx/qwh/qWtQgAPhSqvhgq/gErApb+ABaGhssjMogQfggrPhaqwv2WxsLdlsbC3ZbGwt2WxvLIIL4Var4Y6vrCvRaKisKdFoqKwp0WiorCnRaKivi+FKqCnZaGgp2WhoKdloaCnZaGgp2WhosjMogUMAfRNQeE/hZqwvCH/34UaoKwh/q6/fiyyDA/IHDH/rAIMj/f8sf6sIf6lrUIAD4Uqr4YKv4AFsb+ASsSlsbLIzKINn4KKz4ZKr4XavrCvdaKisKd1oqKwp3WiorCndaKisKfwBawyEp+GSq+F2rCvRaKisKdFoqKwp0WiorCnRaKisKfABa+ADAISv4AeL2+FaqCn5aKgp+WioKfloqCn5aKgp+Wir4ZKoK/loqCn5aKgp+WioKfloqCn5aKiyMyiDkwB9EhCAAAACebmsoAJs+vCAAgAAAAACBgAAAAIEAAAAAAAAAAACBAAAAAIIAAAAAgkAAAACDAAAAAIMgAAAAg0AAAACDYAAAAIQAAAAAhBAAAAD4BaxKWxssjMohttWfuo+q+Pq7+ECrwCGzn7qPqvj6u/hIq8Ahs5+7j6v4+rr4QKrAIbOfu4+r+Pq6+EiqwCGz+Pq6+ECq+Pq7+EirwCGz+Pq6+ECq+ABaGloaWhpaGlrV+Pq6+ECqCsIiIxoK+4Ba1fgAvMAiPvgAvJ/6gMIiPviAvI/9AK+ffQC/n8oiRo/CIgL4AKyf+oDKIlyP/q+ffr+M/AGswCJJ+Pq6+ECq+JBSjPVaGp/6f1Kc8Voaj1oa+ABaGlrV+AC/r/j6uvhAqkrCIrOs/4HLIrOM/5HDIsFKvPmAv0qv+JBSjPWsjMIir5/2v492ryzAIqGcwCK9+Pq6+EGqCsAivf74ANX4AdXUInrKItjLItWP/QCvn30Av/gA1fgB1fj6uvhAqvj6u/hIqwrKIvILwiNqwCL2C8ojDgvCIwQbC/qAwiNkwCNnGgr6gMIjZ8AjZBobCvqAvAv6gFKc88IjJJzCI2fAI2QqKwtSCvfCIzPLI2DAI1kaGwr6f6wL+n9SjPfKI1b4A6waGwtSCvfKI1YsjMojRcAjassjYJzKI2TAI2ecyiNn+AHV+ALV+ADV+Pq6+ECqCsIj3f+ByyPeCv+gwyPdCv2grPgAvPj6uvhEqozCI8H/CMsjpawKUpzxvPgAWirAI4/4AK2N/vkBrSyMyiOoClKN8lKc8byN+/9SCvJanMIj3fj6uvhBqgr6gMIj3fghv/h3r9QhzMAeVdX4+rr4QaoK+oDCIgL4Ib/4d6/AIb+Xv4ev+PC6+Buqn1oaj1r4AL+vrAf/MMskVv8KwyRW/Aqtn7qPqor+qpp+usMka4r+qpp+usMka49SivSqn1KadLrDJGuK/qqafrrDJGuNUor0qpp8ALrDJGuav4qvFxzAJAcH+y7CJGsH+t/7RcIka4zCJGvAIiT48Lr4G6pKtwqn+PC6+ACq+ABaGloaWhpaGlr48Lr4GKr4AFoH/zDLJKP/CsMko/wK1CXLF8Akjwf7LsokyBcH/zDLJMj/CsMkyPwK1CXLF/jwuvgYqgr/AVrAJKoH+t/7RcolRxf48Lr4FKr4AFoH+y3KJOf4gFoXwCTuB/sryiTuF/jwuvgXqvgAWgf/MMslIv8KwyUi/Aqs+PC6+BeqCv8KwyUe/Ar+rf7+Uo30Uoz0WhfAJPf48Lr4FKoKwiU2+PC6+BeqCv0AWvjwuvgXqgpS+PC6+BiqCvRa+PC/+ACv1CG/+PC6+BiqCsIlyvqAyiVq+PC6+BiqCqzAJXT48Lr4GKoK/QCs+PC6+BaqjFr48L/4OK/UIdn4Ib/4fK/UIb/48Lr4FqoKwiWq/wFa+CG/+GOv1CHM1CAMwCWO1CHz+PC/+Div1CG/+PC6+BiqCvqAyiXG1CAM1dQgodXVrfjwuvgZqo1a+PC/+ACv1CG/+CG/+GOv1CHM1CAM+PC6+BmqCqz+/lKM9PyBr/ghfAC/1CHM1B5V+PC/+ACvwCHZwPA9+PC6+BaqCv7+/v78JK/4JnwAv9UImz68IACEIAAAALkxorwvBI4cQAAAkUNQAACsEYTnKgKHSAAAAJgYloAApTpDt0ABhCAAAACbPrwgAJ5uaygA+AC8+CCt+PC6+AiqCv5aKgp+WioKfloqCn5anH7/CsMmjPwKvMAml7z48Lr4CKoK+QFaLY3KJmqc1fjwuvgFqgr/O8omuxoK/5rKJrsaCv/Kyia7+ADVyybB+ADV+AHV+Pq6+ECqSq348Lv4BasK+YBbGhtKWxtKWxsKW/igUo31rPgAvIzCJw348Lr4BaoK9loaCnZaGgp2WhoKdlr4AH5SnPG8LMAm6ZzV+Pq6+ECqCsonI/gg1CYN+DDAJg0aCvqArfjwu/gUq41bwic8Cvp/WvgtwCc++CDUJg34+rr4QKoK/4HLJ24K/6HDJ27UJsTKJ27UJp7CJ274Ca/48Lr4E6r4CFrAKFP48Lr4E6r4AFr48Lr4Fqr4AFrUJhCP/Auvn3wAv9QhzNQi2/8Bwie31CYQD6z48Lr4E6oKUoz0Wo/8Aa+ffAC/1CHM1CChwCeA+PC6+BaqCvwBWv8EyieA+PC6+Baq+ABa1CYQj/wGr598AL/UIczUItv/AcooBtQmEA+sjFL48Lr4E6oK91qP/AGvn3wAv9QhzNQgDMAnz/jwuvgWqgr8AVr/BMonz/ghv/hyr9QhzNQeVdQmxNQmnsooSfjwuvgFqvgFWhr49Voa+OFaGvgAWvjwuvgTqgr8AVr48Lr4E6oK/Aha+PC6+Baq+Aha1CZk/DCs+PC6+BaqCvwJq/jwfAC7jFsKwih9/wFawChc+PC6+BWq+AlaCv8Bwiih/Amr+PB8ALsL+zDKKKEK/wFawCiG+PC7+Amr+ACtC/swyii1Gx3AKKr48Lr4E6qNUgr3vfjwuvgVqgpSjfWs+PC6+CCqnf7DKQqd/wnDKSed/AGtjcIo94zCKO9LWhoswCjz+DBaGi3AKOCMwilv+C5aGozCKW9LWhoswCj/nfwD/sMpJ/guWhqd/QD/Aa2Nwij/+DBaGi3AKRtLWhosjMIpPvguWhqMwik+S1oaLMApM/hFWhqd/sMpT/grWhqdwClW+C1aGp39AKz4AK2M/wrLKWWsHcApWo38MFoajPwwWhr4AFr48L/4IK9PwimC1CYNwCl41UJBU0lDICAgQklO+Pq6+CCq+ASr+ABaGiuLyimX1CvdINQrwMorvfj5uvj+qkr7Vcorpgr7qsorpvj4uvgAqgr768Ip7wr76cIp7/j5uvjGqvj6u/gjq/gErEpbKyyMyind1CvdINQrwMorvfj4uvgLqkrKK6tK+wLKK6v4+rv4MKtKW0qsSrxKrUqvSr/4+Lr4FqpKqwq7m8oqI4vCK6vUK8kgJNQr6yTUK8kkLJu8i6zUK+ssLY3KKjX4BK2f9r+Pdq8tjcoqQZ+8j6z4+rr4NqqPWtQrySwo1CvrKNQr3SzUK8DKK734+Lr4AKr4EK0Kwiuwiquau/gpvPiDrPgLr+tM88oqlxsvj8oqhgv6GMIqv+KK/CCqmnwAui2Nyip0+AGs+AC81CvrLPj6uvg2qgr/AVrKKmHAK7Diivwaqpp8ALr4+rv4MqtKWytKW0qsSrxKyiu2Csortpz/asMrtoz8/5x8AfbCK7as+Pq7+DOrjFsb+IBbG/gAW/j6uvgxqkq8CqwsLNQrySg4+Pq6+DCqCq34+rv4NquNW9Qr6zgtjcorIdQr3Tj4+rr4NKpKvwqv1Armyiu9+Pq6+DSqn1oaj1r4+rr4M6oK/wFawoAA1Ak8+Pq6+DaqCv8BWsorLtQrySQ4+Pq6+DGqCqz4ALzUK+s41CvdONQrwMorvfj6uvgyqgr+q/j4fAC7S1oqC1r7/8oroxoK//jDK7vAKwD44cArvfjiwCu94vjjwCu9+OTAK7345cAEevj4v/gAr8AK5vj6uLlGqEap+ASqSFkZKorKK9TV+Pq4Rqj4+rn4AKnAK9H4+rhG/AOo6Iz0WCicdFgo+AB0WCj4AHRY4tX///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8="),c=>c.charCodeAt(0));
+const CP=[0xC7,0xFC,0xE9,0xE2,0xE4,0xE0,0xE5,0xE7,0xEA,0xEB,0xE8,0xEF,0xEE,0xEC,0xC4,0xC5,0xC9,0xE6,0xC6,0xF4,0xF6,0xF2,0xFB,0xF9,0xFF,0xD6,0xDC,0xA2,0xA3,0xA5,0x20A7,0x192,0xE1,0xED,0xF3,0xFA,0xF1,0xD1,0xAA,0xBA,0xBF,0x2310,0xAC,0xBD,0xBC,0xA1,0xAB,0xBB,0x2591,0x2592,0x2593,0x2502,0x2524,0x2561,0x2562,0x2556,0x2555,0x2563,0x2551,0x2557,0x255D,0x255C,0x255B,0x2510,0x2514,0x2534,0x252C,0x251C,0x2500,0x253C,0x255E,0x255F,0x255A,0x2554,0x2569,0x2566,0x2560,0x2550,0x256C,0x2567,0x2568,0x2564,0x2565,0x2559,0x2558,0x2552,0x2553,0x256B,0x256A,0x2518,0x250C,0x2588,0x2584,0x258C,0x2590,0x2580,0x3B1,0xDF,0x393,0x3C0,0x3A3,0x3C3,0xB5,0x3C4,0x3A6,0x398,0x3A9,0x3B4,0x221E,0x3C6,0x3B5,0x2229,0x2261,0xB1,0x2265,0x2264,0x2320,0x2321,0xF7,0x2248,0xB0,0x2219,0xB7,0x221A,0x207F,0xB2,0x25A0,0xA0];
+const COLS=80,ROWS=25,CW=9,CH=16;
+const PAL=["#000","#a00","#0a0","#a50","#00a","#a0a","#0aa","#aaa","#555","#f55","#5f5","#ff5","#55f","#f5f","#5ff","#fff"];
+const cv=document.getElementById("cv"),g=cv.getContext("2d"),dpr=Math.min(window.devicePixelRatio||1,2);
+cv.width=COLS*CW*dpr;cv.height=ROWS*CH*dpr;cv.style.width=COLS*CW+"px";cv.style.height=ROWS*CH+"px";
+const cells=[];let cx=0,cy=0,fg=7,bg=0,bold=0,blink=0,rev=0,sv=[0,0],st=0,pa="",dirty=true,saved=null;
+function blank(){return{c:32,f:7,b:0,k:0}}
+for(let i=0;i<COLS*ROWS;i++)cells.push(blank());
+function cur(){return{c:32,f:fg,b:bg,k:0}}
+function scroll(){cells.splice(0,COLS);for(let i=0;i<COLS;i++)cells.push(cur())}
+function lf(){cx=0;if(++cy>=ROWS){cy=ROWS-1;scroll()}}
+function put(u){if(cx>=COLS)lf();const e=cells[cy*COLS+cx];e.c=u;e.f=rev?bg:(bold&&fg<8?fg+8:fg);e.b=rev?fg:bg;e.k=blink;cx++}
+function csi(f,p){const a=p.replace("?","").split(";").map(x=>parseInt(x)||0),n=a[0]||1;
+ if(f=="A")cy=Math.max(0,cy-n);else if(f=="B")cy=Math.min(ROWS-1,cy+n);else if(f=="C")cx=Math.min(COLS-1,cx+n);else if(f=="D")cx=Math.max(0,cx-n);
+ else if(f=="H"||f=="f"){cy=Math.min(ROWS-1,(a[0]||1)-1);cx=Math.min(COLS-1,(a[1]||1)-1)}
+ else if(f=="J"){const m=a[0];for(let i=0;i<COLS*ROWS;i++){const r=i/COLS|0,k=r*COLS+(i%COLS);if(m==2||(m==0&&(r>cy||(r==cy&&i%COLS>=cx)))||(m==1&&(r<cy||(r==cy&&i%COLS<=cx))))cells[k]=cur()}if(m==2){cx=0;cy=0}}
+ else if(f=="K"){const m=a[0];for(let x=0;x<COLS;x++)if(m==2||(m==0&&x>=cx)||(m==1&&x<=cx))cells[cy*COLS+x]=cur()}
+ else if(f=="s")sv=[cx,cy];else if(f=="u"){cx=sv[0];cy=sv[1]}
+ else if(f=="m"){for(const v of(p===""?[0]:a)){if(v==0){fg=7;bg=0;bold=0;blink=0;rev=0}else if(v==1)bold=1;else if(v==5)blink=1;else if(v==7)rev=1;else if(v==22)bold=0;else if(v==25)blink=0;else if(v==27)rev=0;
+ else if(v>=30&&v<=37)fg=v-30;else if(v>=40&&v<=47)bg=v-40;else if(v>=90&&v<=97)fg=v-82;else if(v>=100&&v<=107)bg=v-92;else if(v==39)fg=7;else if(v==49)bg=0}}
+}
+function term(b){dirty=true;
+ if(st==1){if(b==91){st=2;pa=""}else st=0;return}
+ if(st==2){if(b>=0x40&&b<=0x7E){csi(String.fromCharCode(b),pa);st=0}else pa+=String.fromCharCode(b);return}
+ if(b==27)st=1;else if(b==13)cx=0;else if(b==10)lf();else if(b==8)cx=Math.max(0,cx-1);else if(b==9)cx=Math.min(COLS-1,(cx+8)&~7);
+ else if(b>=32&&b<127)put(b);else if(b>=128)put(CP[b-128]);
+}
+const mc=MC(ROM,term,{map:'mini'});mc.setUpper(true);
+let turbo=false,last=performance.now();
+function loop(now){
+ if(!mc.pending())mc.setForce(1);
+ const dt=Math.min(now-last,50);last=now;
+ if(turbo){const t0=performance.now();while(performance.now()-t0<12){mc.run(40000);if(mc.waiting())break}}
+ else mc.run(dt/1000*mc.hz/8);
+ draw(now);leds(now);requestAnimationFrame(loop)}
+function draw(now){if(!dirty&&!cells.some(e=>e.k))return;dirty=false;const bl=(now/500|0)&1;
+ g.setTransform(dpr,0,0,dpr,0,0);g.font="15px 'Courier New',monospace";g.textBaseline="top";
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const e=cells[y*COLS+x],px=x*CW,py=y*CH;
+  g.fillStyle=PAL[e.b];g.fillRect(px,py,CW,CH);if(e.k&&bl)continue;g.fillStyle=PAL[e.f];const u=e.c;
+  if(u==0x2588)g.fillRect(px,py,CW,CH);else if(u==0x2584)g.fillRect(px,py+CH/2,CW,CH/2);else if(u==0x2580)g.fillRect(px,py,CW,CH/2);
+  else if(u==0x258C)g.fillRect(px,py,CW/2,CH);else if(u==0x2590)g.fillRect(px+CW/2,py,CW/2,CH);
+  else if(u>=0x2591&&u<=0x2593){g.globalAlpha=(u-0x2590)*.25;g.fillRect(px,py,CW,CH);g.globalAlpha=1}
+  else if(u!=32)g.fillText(String.fromCharCode(u),px,py+1)}
+ if((now/500|0)&1){const x=Math.min(cx,COLS-1);g.fillStyle="#fff";g.globalAlpha=.6;g.fillRect(x*CW,cy*CH+CH-3,CW,2);g.globalAlpha=1}
+ else dirty=true}
+const $=id=>document.getElementById(id),kb=$("kb");
+function send(s){for(const ch of s)mc.key(ch.charCodeAt(0)&255)}
+document.addEventListener("keydown",e=>{if(!$("asm").hidden||!$("sdp").hidden)return;if(e.metaKey||e.altKey||(e.ctrlKey&&e.key.toLowerCase()=="v"))return;let k=null;
+ if(e.key=="Enter")k=13;else if(e.key=="Backspace")k=8;else if(e.key=="Escape")k=27;else if(e.key=="Tab")k=9;
+ else if(e.ctrlKey&&e.key.length==1&&/[a-z]/i.test(e.key))k=e.key.toUpperCase().charCodeAt(0)-64;
+ else if(!e.ctrlKey&&e.key.length==1&&e.key.charCodeAt(0)<256)k=e.key.charCodeAt(0);
+ if(k!=null){mc.key(k);e.preventDefault()}});
+kb.addEventListener("input",e=>{if(e.data)send(e.data);else if(e.inputType=="deleteContentBackward")mc.key(8);else if(e.inputType=="insertLineBreak")mc.key(13);kb.value=""});
+$("wrap").addEventListener("click",()=>kb.focus());$("bKey").onclick=()=>kb.focus();
+document.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>mc.key(+b.dataset.k));
+$("bReset").onclick=()=>{mc.reset();term(13);term(10);"[reset]".split("").forEach(c=>term(c.charCodeAt(0)));term(13);term(10)};
+function pasteText(s){s=s.replace(/\r\n|\n/g,"\r");if(!s)return;mc.setForce(10);send(s);$("st").textContent="Pasted "+s.length+" characters, sent as typed input."}
+document.addEventListener("paste",e=>{if(!$("asm").hidden||!$("sdp").hidden)return;const s=e.clipboardData&&e.clipboardData.getData("text");if(s!=null){e.preventDefault();pasteText(s)}});
+$("bPaste").onclick=async()=>{try{pasteText(await navigator.clipboard.readText())}catch(_){$("st").textContent="Clipboard access blocked here. Use Ctrl/Cmd+V instead."}};
+let hexOut="",asmMem=null;
+function putMap(map){let n=0,skip=0,lo=1e9,hi=-1;for(const[a,v]of map){if(!mc.poke(a,v)){skip++;continue}n++;if(a<lo)lo=a;if(a>hi)hi=a}
+ const h=x=>x.toString(16).toUpperCase().padStart(4,"0");
+ return(n?"Loaded "+n+" bytes into RAM, "+h(lo)+"-"+h(hi)+".":"Nothing loaded.")+(skip?" Skipped "+skip+" bytes outside RAM (4000-FFFF).":"")}
+$("bAsm").onclick=()=>{$("asm").hidden=false;$("aSrc").focus()};
+const SK="mc1802-8k.basic.asm";let asmName="program.txt",clean="",newArm=0;
+try{const v=localStorage.getItem(SK);if(v)$("aSrc").value=v}catch(_){}
+clean=$("aSrc").value;
+const aMsg=s=>{const o=$("aOut");o.className="";o.textContent=s};
+$("aSrc").addEventListener("input",()=>{try{localStorage.setItem(SK,$("aSrc").value)}catch(_){}});
+$("aNew").onclick=()=>{const b=$("aNew"),dirty=$("aSrc").value!==clean;
+ if(dirty&&!newArm){newArm=1;b.textContent="Discard?";setTimeout(()=>{newArm=0;b.textContent="New"},3000);return}
+ newArm=0;b.textContent="New";$("aSrc").value="        ORG 0F230h\n";clean=$("aSrc").value;asmName="program.txt";asmMem=null;hexOut="";
+ $("aLoad").disabled=$("aRun").disabled=$("aCopy").disabled=true;try{localStorage.setItem(SK,clean)}catch(_){}aMsg("New file. Save keeps your source; it is also kept in this browser automatically.")};
+$("aOpen").onclick=()=>$("aFile").click();
+$("aFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ $("aSrc").value=await f.text();clean=$("aSrc").value;asmName=f.name.replace(/\.[^.]*$/,"")+".txt";
+ try{localStorage.setItem(SK,clean)}catch(_){}aMsg("Loaded "+f.name+" ("+f.size+" bytes). Press Assemble.")};
+$("aSave").onclick=async()=>{const data=$("aSrc").value;if(!data.trim()){aMsg("Nothing to save.");return}
+ let d=null;try{if(window.claude&&claude.use)d=await claude.use("downloads")}catch(_){}
+ try{
+  if(d){await d.save({filename:asmName,data});clean=data;aMsg("Saved "+asmName+". The page can only write .txt; rename it to .asm if you like.")}
+  else if(!window.claude){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"text/plain"}));a.download=asmName.replace(/\.txt$/,".asm");a.click();clean=data;aMsg("Saved "+a.download+".")}
+  else aMsg("Saving files isn't available in this view. Select the source text and copy it instead.")
+ }catch(err){aMsg(err&&err.code=="declined"?"Save cancelled.":"Save failed: "+((err&&err.message)||err))}};
+$("aX").onclick=()=>{$("asm").hidden=true};
+$("aGo").onclick=()=>{const r=assemble($("aSrc").value,0xF230),o=$("aOut"),ok=!r.errs.length&&r.mem.size>0;
+ o.className=ok?"":"err";asmMem=ok?r.mem:null;asmAt=ok?r.mem.keys().next().value:0xF230;hexOut=ok?toHex(r.mem):"";
+ o.textContent=(ok?r.mem.size+" bytes assembled.\n\n"+r.list.join("\n"):r.errs.join("\n")||"Nothing to assemble.");
+ $("aLoad").disabled=$("aRun").disabled=$("aCopy").disabled=!ok};
+let asmAt=0xF230;
+$("aLoad").onclick=()=>{const m=putMap(asmMem);$("st").textContent=m;$("aOut").textContent=m+"\n\n"+$("aOut").textContent.replace(/^[^\n]*\n\n/,"")};
+$("aRun").onclick=()=>{const c=mc.c,up=mc.peek(0x8000)==0xC0&&mc.waiting()&&c.r[3]>=0x8000;
+ if(!up){$("aOut").textContent="Run needs BASIC at its prompt. Close this, press Enter until you see OK, then try again.";return}
+ putMap(asmMem);c.p=3;c.r[3]=asmAt;c.idle=0;$("asm").hidden=true};
+$("aCopy").onclick=async()=>{try{await navigator.clipboard.writeText(hexOut);$("aOut").textContent="HEX copied.\n\n"+hexOut}catch(_){$("aOut").textContent="Clipboard blocked here. Select and copy the HEX below.\n\n"+hexOut}};
+let a0={tx:0,rx:0},lit={tx:0,rx:0};
+function leds(now){bk.textContent="bank "+mc.bank;if(sd.selected)lsdT=now+90;$("lsd").classList.toggle("on",now<lsdT);for(const k of["tx","rx"]){if(mc.act[k]!==a0[k]){a0[k]=mc.act[k];lit[k]=now+90}$("l"+k).classList.toggle("on",now<lit[k])}}
+$("bHex").onclick=()=>$("fHex").click();
+$("fHex").onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value="";
+ pasteText(await f.text()+"\n");$("st").textContent="Sending "+f.name+" over the serial line. The ROM accepts it at its recovery prompt."};
+const sd=mc.sd,bk=$("bk");let lsdT=0,sdName="",sdSaved=0,sdNote="";
+function sdDraw(){const n=sd.blocks,mb=n*512/1048576,s=sd.st;
+ $("sInfo").textContent=(sdNote?sdNote+"\n":"")+(sd.present?"Card: "+sdName+", "+n+" blocks ("+(mb<10?mb.toFixed(2):mb.toFixed(0))+" MB), "+(sd.cfg.sdhc?"SDHC, block addressing":"SDSC, byte addressing")+".\nCommands "+s.cmds+", block reads "+s.reads+", block writes "+s.writes+", warnings "+s.warns+(s.writes>sdSaved?". Writes since the last load or save are lost on reload unless you press Save image.":"."):"No card. MISO reads high (pull-up), so software sees FF and times out.");
+ $("sLog").textContent=sd.log.slice(-14).join("\n");$("sType").value=sd.cfg.sdhc?"1":"0"}
+function sdIns(buf,name){try{sd.insert(buf);sdName=name;sdSaved=sd.st.writes;sdNote="Inserted "+name+"."}catch(e){sdNote=e.message}sdDraw()}
+$("bSd").onclick=()=>{$("sdp").hidden=false;sdDraw()};$("sX").onclick=()=>{$("sdp").hidden=true};
+setInterval(()=>{if(!$("sdp").hidden)sdDraw()},400);
+$("sNew").onclick=()=>sdIns(new Uint8Array(+$("sSize").value*1048576),"blank "+$("sSize").value+" MB");
+$("sOpen").onclick=()=>$("sFile").click();
+$("sFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;sdIns(new Uint8Array(await f.arrayBuffer()),f.name)};
+$("sEj").onclick=()=>{sd.eject();sdName="";sdNote="Card ejected.";sdDraw()};
+$("sType").onchange=e=>{sd.setType(e.target.value=="1");sdNote="Card type changed and the card was power-cycled: software has to run its init again.";sdDraw()};
+$("sSave").onclick=async()=>{if(!sd.present){sdNote="No card to save.";sdDraw();return}
+ const data=sd.image,nm=(sdName||"card").replace(/\.[^.]*$/,"")+".img";let d=null;try{if(window.claude&&claude.use)d=await claude.use("downloads")}catch(_){}
+ try{if(d){await d.save({filename:nm,data});sdSaved=sd.st.writes;sdNote="Saved "+nm+"."}
+  else if(!window.claude){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/octet-stream"}));a.download=nm;a.click();sdSaved=sd.st.writes;sdNote="Saved "+nm+"."}
+  else sdNote="Saving files isn't available in this view."}catch(err){sdNote=err&&err.code=="declined"?"Save cancelled.":"Save failed: "+((err&&err.message)||err)}sdDraw()};
+$("bBrk").onclick=()=>mc.brk();
+$("bCaps").onclick=e=>{const o=e.target.classList.toggle("on");mc.setUpper(o)};
+$("bTurbo").onclick=e=>{turbo=e.target.classList.toggle("on")};
+$("sBaud").onchange=e=>mc.setBaud(+e.target.value);
+// the starting card: BASIC.BIN on an 8 MB FAT16 image, stored as its non-zero sectors
+{const[n,...rest]="18432:0:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIABv///wAIAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVao=,2048:6zyQTVNET1M1LjAAAgEBAAIAAgBA+EAAIABAAAAIAAAAQAAAgAApyeI2a01JTklDT09LSUUgRkFUMTYgICAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVao=,2049:+P///wMABAAFAAYABwAIAAkACgALAAwADQAOAA8AEAARABIAEwAUABUAFgAXABgA//8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=,2113:+P///wMABAAFAAYABwAIAAkACgALAAwADQAOAA8AEAARABIAEwAUABUAFgAXABgA//8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=,2177:TUlOSUNPT0tJRSAIAABQup9dn10AAFC6n10AAAAAAABCQVNJQyAgIEJJTiAAAFC6n12fXQAAULqfXQIA3S0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=,2209:wIc5wIfUwAEJwAEMwAEPwAESwAEVwAEYwAEewAEhwAEkwAEnwAEqwAEtwAEwwAEzwAE2wAE5wAE8wAE/wAFCwAFFwAFIwAFLwAFOwAFRwAFU+IC4+J2oSDKbqfgIuXo2YzBkEeKO/wX/ATpoifapM3R6MHZ74jZ6MHsRjv8H/wE6fpn/Abk6bOLi4uJ7NpEwkhGO/wX/ATqVMFcwmw0KQkFTSUMuQklOIE5FRURTIEEgTkVXRVIgQk9PVCBST00NCgCo+PC5+G6pCcqA8ojUAQmI+w3CgOiI+wrCgPH48Lj4T6gI/AFY1fjwuPhPqPgAWNX7AcKBDvjuufjAqYhzCfzQqPjuuGDwWAn8AVnV+PC5+KGpCamI1AGKwoDRqPjwufhvqQnKgPGIWdX4DdSAwvgKwIDC+PC4+E+oCMKBQtSBK9QBFU9LDQoA+PC4+E+o+ABY1fjwuvgFqvgAWhpaGp9aGo9a+ACr1AGB/DBzG/jwuvgFqgoaUgrxGlIK8RpSCvHKgWhg8NSAwiuLyoGF1dQBFQ0KP1NZTlRBWCBFUlJPUgDAgl7UARUNCj9JTExFR0FMIFFVQU5USVRZAMCCXtQBFQ0KP1VOREVGSU5FRCBMSU5FAMCCXtQBFQ0KP1JFVFVSTiBXSVRIT1VUIEdPU1VCAMCCXtQBFQ0KP05FWFQ=,2210:IFdJVEhPVVQgRk9SAMCCXtQBFQ0KP09WRVJGTE9XAMCCXtQBFQ0KP0RJVklTSU9OIEJZIFpFUk8AwIJe1AEVDQo/T1VUIE9GIE1FTU9SWQDAgl7UARUNCkJSRUFLAPjwuPhuqPgAWNSqtfjwuPhCqEi6CKqayoJ8isKCldQBFSBJTiAA+PC4+EKoSLoIqkq/Cq/UgVTUARUNCgD48Lj4T6j4AFjAiBQH+yDKgrEXwIKnB9Ws1IKnUozzyoGQF9X4AL+vB/8wy4ME/wrDgwT8Cq2f/xnDgaafuo+qiv6qmn66iv6qmn66j1KK9KqfUpp0uor+qpp+uo1SivSvmnwAvxfAgsPV1IMR1IKn+yjCpNfV1IKn/0HLgZD/GsOBkPwarBcH/zDLgzP/CsODM/wLF8CDNfgArfgAv6+MwoNKj/wLr598AL8swIM6jVKP9K+ffAC/B/skyoN0F9Sfg5+6j6qP/q+ffr+KUo/0r5pSn3T867/V1J95n7qPqor+qpp+uor+qpp+uo9SivSvn1KadL+P/ACvn3x6v9UIUp/3yoOpGAhSj/fCg7LLg6/4AtX4AdX4ANWcyoO9jMKDxEpbGyzAg7XVnMqDzYzCg9UqKwpbLMCDxdX4QLr4AKoK+//ChA2fUgr3yoPyGo9SCvcqwoQKw4QNGhoKrCoq+AC8ilI=,2211:jPSqmnwAusCD3PgA1fgB1fjwuvhoqvgAWtQBDKj7DcKEjoj7CsKEGYj7CMKEZoj7f8KEZoj7G8KEhYj7A8KEhYj/IMuEGfjwuvhoqgr/dsOEGQr8AKv48buIWwr8AVqI1IDCwIQZ+PC6+GiqCsKEGf8BWvgI1IDC+CDUgML4CNSAwsCEGfjwuvhoqvgAWvjwuvhoqgr8AKv48bv4AFvAgSsKwoWAqPsiwoTtiPs/woTliP9hy4TA/xrDhMCI+yCoiP9By4TO/xrDhM7AhQEKqP9hy4Te/xrDhN6I+yCoiFsbGsCEofiKWxsawISh+CJbGxoKwoWAWxsa+yLKhPLAhKH4hb/4hK/4gK0PwoTOmryKrE+pDKj/YcuFJP8aw4UkiPsgqIn6f1KI88qFNon+w4VEHMCFEon+w4VAT/7LhTsdwIUKHJy6jKqNWxv7i8KFeY37qsqEoQrChYBbGxr7OsKEoSpK+yLKhVcKwoWAWxsa+yLKhWrAhVdKWxvKhXnV+ABb1UVOxEZP0k5FWNRJTlBV1ExF1EnGVEhFzkdPVM9HT1NVwlJFVFVSzlBSSU7UUkXNU1RP0ExJU9RSVc5ORddQT0vFQlnFVM9TVEXQQU7ET9JOT9RQRUXLQULTSU7UU0fOTE9BxFNBVsVGSUxF00tJTMxCTE9BxEJTQVbFTEU=,2212:RlSkTUlEpFJJR0hUpExFzkNIUqRBU8NTVFKkVkHMREnNREFUwVJFQcRSRVNUT1LFUk7EU1HSVEHCQ0zTRUxTxU/OU0nOQ0/TQVTOTE/HRVjQRU/GT1BFzkNMT1PFQ0FMzFVT0gD4hb/4hK+MwoZ4T/7Lhm8swIZrT636f9SAwo3+y4Z41fhAuvgAqvj/Whpa+EC/+ACv+PC4+ECon1gYj1j4+7/4AK/48Lj4RKifWBiPWPj9v/gAr/jwuPhGqJ9YGI9Y1IbM1KeQwAES+Hq6+ACq+AW8+Jas+ABaGiycyobYjMqG2PjruvgAqvgDvPharPgAWhosnMqG8YzKhvH4rr/4AK/47rj4xKifWBiPWPjuv/hgr/juuPjGqJ9YGI9Y+Hq/+ACv+O64+Mqon1gYj1jV4vgAUmUi1fgBuPgAqEj7TcqAUUj7Q8qAUQj/A8uAUfj/svj/ouLUhzL4AbT4A6T4AbX4BqX48Lj4T6j4AFj48Lj4bqj4AFj4+rj4BKj4AFj497j4Xaj4AFj48Lr4dKr4kloa+NZaGviMWhr4olr48Lr4Par4wFoa+IBaGvjCWtSGhdQBFQ0KTUlOSS1DT09LSUUgQkFTSUMNCk9LDQoAwIgo+AG4+ACoSPtNyoBRSPtDyoBRCP8Dy4BR+P+y+P+i4tSHMvgBtPgDpPgBtfg=,2213:BqX48Lj4bqj4AFjUqrXUARLAiBT4/7L4/6Li+PC4+E+oCMKIKNSBK/j9v/gAr/jwuPhGqJ9YGI9Y+PC4+EKo+ABYGFjUhBD48bf4AKfUgqfCiCj/MMuIZv8Kw4hm1Kn61Ih+wIgo+PG6+ACq+PG7+ICr1ISh+PG3+ICnwIo11KeQ1IK/+PC4+Eion1gYj1jUgqeXuoeq+PG7+ICr1ISh+PC4+EioSL8Ir9SD1sqJDfjwuPhqqBoaCioqWJq7iqsIUor0qpp8ALr48Lj4QKhIvQitjfwCrZ18AL2KUo33rJpSnXe81IO1+PC4+GqoCKz48Lj4QKhIvQitjFKN962dfwC9+PC4+EConVgYjVj48br4gKoKwoof+ACtSsKJIh3AiRr48Lj4aqiN/ARY+PC4+ECoSL8Ir4/8Aq+ffAC/+PC4+GqoCFKP9K+ffAC/+O64+MqoSLoIqo9SivefUpp3w4lvmvt6yolsisKJb9SGzPjwuPhIqEi/CK/Ug9b48Lj4TaiaWBiKWPjwuPhqqAis+AC8+PC4+ECoSLsIq4v8AqubfAC7m7+Lr4xSj/Svn3wAv5//esOCPIpSi/etmlKbd72buouqn7uPq528jazUg8X48Lj4TahIugiq+PC4+EioSFoaCFoa+PC4+GqoCFoa+PG7+ICrS1oayon1+PC4+EA=,2214:qEi9CK348Lj4aqgIUo30rZ18AL348Lj4QKidWBiNWNXUgqfCinn7OsKKNAf7scKLkcCBkBf47rj4x6j4YFjUgqfCinn7OsKKUgf/gMOKVsCLzBfAijX/PcOBkPw9/vzkr/iKfAC/+PC6+HCq+MBaGk9aGg9aF8DwcPjwuPhCqEi6CKqayoqLisKKydQBD8qCU/jwuPhCqEi6CKoaGgqsKir4ALyKUoz0qpp8ALoK+//Cisn48Lj4QqiaWBiKWIr8A6eafAC3wIo1+PC4+EKoSLoIqprKituKwore1Kn61IE1wIgUismNf44vj2KLzI0WgZCMPoxqjMeQcIuRi46RrIuZi4WMC4t5gZCBkIGQgZCBkIGQgZCBkIGQq9OsG6yJrHutBK1YgZCBkIGQgZCBkIGQgZCBkKSrp6anwqkggZCBkIGQi16LkZcRgZCBkIGQgZCBkIGQqXSpzao0gZDUi2348Lj4T6j4AFjAiiDUARUbWzJKG1tIANXUqrXUARv4ALCg4NDUqfrUhoXAiBTAglMHwoo1F8CLkdSCp/siyouk1KvZ1Kn61Iah+EC6+ACqCvv/worJ+PC4+EKomlgYiliK/AOnmnwAt8CKNdSDBfjwuPhLqJ9YGI9Y1J+N+D3UgrP47rj4wqgIwov41JMQ1J9u1KEiwIog1JMK+PC4+Es=,2215:qEi/CK/UAWDAiiDUkwrUAXLKgab47rj4zKifWBiPWPgs1IKz1JMK1AFyyoGmj6z47rj4zKhIugiqjFrAiiDUgqf/MMuBkP8Kw4GQ1IK/1IPWyoHA+PC4+EKomlgYiliK/AOnmnwAt8CKNdSCp/8wy4GQ/wrDgZDUgr/48Lj4TaifWBiPWPjwuPhEqEi/CK+f//3Dgjz48Lj4QqhIugiqml8fil8fl18fh18f+AFfH/jwuPhEqJ9YGI9Y+PC4+E2oSL8Ir8CMTvjwuPhEqEi/CK+f+/vKjNuPwoHYLw/7AcKM7Y//EK+ffwC/wIzRj/8Er59/AL/48Lj4RKifWBiPWE+6T6r48Lj4QqiaWBiKWE+3D6fAiiDUkwr4+rr4QKoKwo1G1IKn+4bCjTUH+4fKgZAXwIw+F9SCp/8wy4o1/wrDijXAjD74AKwHwoo1R637IsKNco37i8KLkY37hcqNZBzAjUmN+7HKjUmMwo02LMCNSQfCijVH+yLKjXLAjUnUgxHUn2P48Lj4S6ifWBiPWPg91IKz1JMK+PC4+EuoSL8Ir9QBYPiS1IKz1JMK+PC/+FOv1AFg1IKn+5PKjcUX1JMKwI3O+K2/+Niv1AFa+PC/+Fiv1AFg+PC4+ESoSL8Ir5///cOCPPjwuPhLqEi6CKqaXx+KXx+fu4+r+PC6+FM=,2216:qtQBV9QBV/jwuPhCqEi6CKqaWxuKWxuXWxuHWxv4Alsb+PC4+ESom1gYi1jAiiD48Lr4YKr4AFoaWtSCp/9By45Y/xrDjljUgxHUn2P48Lj4YKifWBiPWPjwuPhEqEi/CK+f+/vKjmyPwoH2Lw/7AsqB9o//EK+ffwC/+PC4+GCoSLoIqprKjo2Kwo6hD1Ka88qOYh8PUorzwo6gL8COYi/48Lj4UKifWBiPWE+6T6r48Lj4S6iaWBiKWJ+6j6r48Lv4U6vUAVfUAVf48Lj4S6hIvwiv1AFa+PC/+Fiv1AFd1AFL+PC4+EuoSL8Ir9QBYPjwv/hTr9QBXdQBda348Lr4WaoK+oDKjxON/wLCj0HAjxmN/wHCj0H48Lj4UKhIvwivj/wMr598AL9Puk+q+PC4+EKomlgYilhPtw+nwIog+PC4+FCoSL8Ir/jwuPhEqJ9YGI9Y1IKn+yzKiiAXwI4v+PC6+KKq+ABa1IKn+yPKj5DUqU2s+PC6+KOqjFr4LNSCs/jwuviiqvgBWsCPqQf7IsqPqRfUkF3Ugqf7O8KPqAf7LMqBkBfUgwX48Lj4S6ifWBiPWNSfjfjwuPiiqAjKkEn4P9SAwvgg1IDC1IQQ+O64+MKoCMKQDPjwuvhoqgqs+PG/+ACvD/siypACHyyMwpAC/ACq+PG6CvsiypA=,2217:AiyM1KE11KEiwJA9+PC4+F6ol1gYh1j48bf4AKfUkwrUgqfKgZD48Lj4XqhItwin+PC4+EuoSL8Ir9QBYNSCp/ssyoogF8CPqfjwuPijqAiq+AG61KuoyqrCwI/RB8KQbxes+yLCkG+M1IDCwJBd1fjwuvhSqvgAWtSCp/sjypDC1KlNrPjwuvihqoxa+PC6+E+qCqz4AFr48Lr4oKqMWvjwuvhvqvgAWvjwuvhuqvgBWtSCp8KQwvs6wpDC+CzUgrPUgqfCkXX7OsKRdQf7scKRdQf7O8KRDAf7LMKRGQf7r8KRPNSTEPjuuPjBqAjKkP3UAX74INSAwsCRANSiIPjwuvhSqvgAWsCQwhf48Lr4Uqr4AVrAkMIX+PC6+FKq+AFa+CDUgML48Lr4T6oK/w7DkS/8DsqRI8CQwhf4KNSCs9STCvgp1IKz1AFyyoGmn8qBpvjwuvhPqo9SCvfDkWn4INSAwsCRVPjwuvhSqvgBWsCQwvjwuvhSqgrKkYLUgSv48Lj4bqgI+wHKiiBY+PC6+KCqCqz48Lr4T6qMWvjwuvhvqgrCiiDAqsL48Lr4Yqr4AFoaWhr4/1oaWtSCp/8wy5Hj/wrDkePUgr/48Lj4YqifWBiPWPjwuPhkqJ9YGI9Y1IKn+y3KkhIX+PC6+GSq+P9aGlrUgqf/MMuSEv8=,2218:CsOSEtSCv/jwuPhkqJ9YGI9Y1JIYwIog+EC6+ACq+PC4+GComlgYilgK+//CkrpKvwqv+PC4+GKo1IOa/wHCkpv48Lj4ZKjUg5r/AsKSutSBVPgg1IDC+PC4+GCoSLoIqor8A6qafAC6SsKSmKz+w5J5jNSAwsCSaYz/gKz48Lj4TaiaWBiKWNSGZfjwuPhNqEi6CKrAkmnUgSv48Lj4YKhIugiqGhoKrCoq+AC8ilKM9KqafAC6wJIe1fjwuPhGqEi7CKub//7Dgjz4+rr4QKrUAVf48Lj4RqibWBiLWNX48Lj4RqhIuwiri/8Fq5t/ALv48Lj4RqibWBiLWJu6i6r4+rv4QKvAAVfUkxDAn2PUk13Ugqf7lcqTXBfUn2PUkrvUk13Un2PUAXLKgab48Lj4TaifWBiPWNSS4NQBcsqBpvjwuPhNqEi9CK2NUo/xr51Sn/G/1AFswJMT1dSTqtSCp/uUypOpF9SfY9SSu9STqtSfY9QBcsqBpvjwuPhNqJ9YGI9Y1JLg1AFyyoGm+PC4+E2oSL0IrY1Sj/KvnVKf8r/UAWzAk2DV1IKn+5bKk8oX1JOq1J9j1AFyyoGmj/v/r5/7/7/AAWzUlGj48Lr4a6r4AFrUgqf7PMqT4/gBwJP2B/s9ypPu+ALAk/YH+z7KlAb4BKz48Lr4a6qMUgo=,2219:8VoXwJPW+PC6+GuqCsKUZ3P47rj4wagIwpQs1JRo1J9u1KHcrdSfeY3AlD7UkrvUlGjUn2PUAWPUkuDUAXXKlEb4AsCUUv8BypRQ+AHAlFL4BKxg8FKM8sKUZPitv/jTr8ABWsABZtXUlLzUgqf7K8KUeQf7LcqUu/juuPjBqAjClJYH+yvKnvkX1JS81J9u1KGVwJRrB3MX1JK71JS81J9j1AFj1JLgYPD7K8KUtdQBTsCUa9QBS8CUa9XUlQDUgqf7KsKUzQf7L8qU/wdzF9SfY9SSu9SVANSfY9QBY9SS4GDw+yrClPn4+rr4SKoKwoIi1AFUwJS/1AFRwJS/1dSCp/stypUSF9SVANSfY8ABaQf7K8qVHxfUlQDAn2PUlf7Ugqf7XsqV/RfUn2PUkrvUlQDUn2P48L/4ma/UAWDUkuD48L/4lK/UAWD48L/4ma/UAVrUAXj48L/4ma/UAV3UAXXKlff48L/4ma/UAVrUAXLKlff48Lr4Zqqf+oBawpWLj/0Ar599AL+fypX3+PC6+Gyqj1r48L/4lK/UAVr48L/4OK/UAWD4rb/42K/UAVr48Lr4bKoKwpXR/wFa+PC/+Div1AFd1AFRypX3wJWy+PC6+GaqCsKVItQBY/j6uvhIqgrClff4rb/42K/UAVrUAVTClSLUnRbAlSLV1II=,2220:p8KBkKz7KMKWPYz7IsKhToz7LsKWN4z/MMuWIf8Ky5Y3jP+Aw5ZG1IMF+O64+MGoCMqhf8ABWtSfecABexfUkxD4KcCCswf7vMKqOgf/s8OWZgf/rcuWYP8Cy5ZmwIGQB/+hw6KZB3MX+CjUgrPUkwr4KdSCs2DwrPuYwpbDjPuZwgF4jPuawpbOjPuXwpcDjPutwpfojPuuwpdwjPuzwpnkjPu0wpnpjPu1wpq/jPu2wputjPu3wpxxjPu4wqoXwIGQ+Pq6+EGqCvp/WtX4+rr4QKoKwpcC+PC6+BSq+Pq7+EGrC/qAWvitv/jYr9QBWvjwuvgUqgpS+Pq6+EGqCvFa1dQBcsqBpg+v+AC/wAFs1JMK1AFyyoGmn8qBpo+s+AC91IKnvPuHwpcynPuIyoGQF9SCp/8wy4GQ/wrDgZDUgr+MwpdTLIzKl1Ofu4+r+AG91IKn+yzKl18XwJczncKKIJu/i6+c+4fCjE7AjHr4+rr4QKoKwpfnGgr+w4Gm+PC/+Hyv1AFg+PC/+Div1AFg+PC6+DiqCvb8QFr48Lr4bKr4BVr48L/4fK/UAVr48L/4OK/UAV3UAVT48L/4OK/UAV3UAUv4+rr4QKoK/wFa+PC/+Div1AFg+PC6+GyqCv8BWsqXptX4+rr4QKoKwpglGgr+y5gi+Pq6+ECq+PA=,2221:u/h0qxpKWxtKWxtKWxv4+rj4QKjoCvPiW9SYctSYctSYctSYcvjwuvh0qvj6u/hAq/iAWxv4BKxKWxssjMqYOPj6uvhBqgr+w5ht+Pq6+ESqCv5aKgp+WioKfloqCn5a+Pq6+ECqCv8BWsCYQAr6f1rV+A3UmH74EdSYn/gFrNSY2Pjwuvh7qgr+WioKfloqCn5aKgp+WiyMypiCwJi9rNSY2Pjwuvh4qgr2WhoKdloaCnZaGgp2WiyMypij+PC6+HSq+PC7+Hir+ASs6kvzWhosjMqYzeLV+PC6+HSq+PC7+HirjHP4BKxKWxssjMqY6WDwrNVPrPjwuviSqoxa+PC4+JCon1gYj1jUAVr48L/4ga/UAV3UAVH48Lj4kKhIvwivj/wFr598AL/48Lj4kKifWBiPWNQBXdQBS/jwuviSqgr/AVrKmQ3V+PC4+E2on1gYj1j48L/4hq/UAWDUAWPUAVH48L/4ga/UAWD48Lj4TahIvwiv1Jj1+PC/+Iav1AFdwAFR+PC4+JCon1gYj1j48L/4i6/UAVr48Lj4kKhIvwiv1AFd1JnI+PC/+Iuv1AFa+PC4+JCoSL8Ir4/8Ba+ffAC/1AFd1AFR1AFj+PC/+IGv1AFa1AFO+PC/+IGv1AFg1fgAwJnr+AGs+PC6+JOqjFr4+rr4QKoK/5nDgaY=,2222:+PC/+IGv1AFg+J2/+PCv1AFd1AFR+K2/+M6v1AFd1AFL1AF4+PC/+Iuv1AFg+J2/+PWv1JmG+PC/+Iuv1AFa+J6/+Cyv1AFd1AFR1AF4+J6/+DGv1AFd1AFR1AFj+PC/+Iuv1AFa1AFO1AFy+PC6+JOqj+r04lr6Acqakfjwv/iBr9QBWviev/g7r9SZSsCasvjwv/iBr9QBWtQBY9QBUfjwv/iBr9QBYPiev/har9SY9fjwuviTqgr6AsoBadX4+rr4QaoK+oCsCvp/WvjwuviTqoxa+K2/+Niv1AFd1AF1+wLKmv/48Lr4k6oK+QFa1AFj+K2/+Niv1AFa1AFU+J6/+A6v1AFd1AF1+wLKm2X48Lr4k6oK+QJa+PC/+IGv1AFg+J6/+Amv1AFd1AFL+PC/+Iav1AFg+PC/+IGv1AFa+J6/+Amv1AFd1AFR+K2/+Niv1AFd1AFO+PC/+Iav1AFd1AFU+J6/+H6v1JlK+PC6+JOqCvoCwpuG+J6/+ASv1AFd1AFL+PC6+JOqCvoBwpuh1AFj+J2/+P+v1AFa1AFO+PC6+JOqCv7DAWnV+Pq6+ECqCsKBpqwaCv7Dgab48Lr4k6qMWvj6uvhAqviAWviev/gTr9QBXdQBdfsBypvz+Pq6+ECq+IFa+PC6+JOqCv8BWvjwv/iGr9QBYPitv/g=,2223:2K/UAV3UAU748L/4ga/UAWD48L/4hq/UAVr4rb/42K/UAV3UAUvUAWP48L/4ga/UAVrUAVT4nr/4p6/UmUr48L/4hq/UAWD48Lr4k6oK/4Cv+AB/AL/UAWz4nr/4GK/UAV3UAVH48L/4hq/UAV3AAUv4+rr4QKoK/4jLnIYaCv7DAWbAghD48L/4ga/UAWD4nr/4Ha/UAV3UAVH4rb/4zq/UAV3UAUvUAXj48L/4i6/UAWD4nr/4Iq/UmYb4nr/4xq/UmPX48L/4hq/UAWD48L/4i6/UAVrUAXL48Lj4TaifWBiPWPjwv/iGr9QBWvjwuPhNqEi/CK/4+rr4QKoKUo/0r598AMKdEP7DAWbAghCPwgFmWtX48Lr4lKoKyp0u+PC6+JqqCv7DgiLAAWb48Lr4nqr4AFr48Lr4laoK/sudpwr6f1r48L/4ma/UAVrUAXj48L/4ma/UAV3UAXXKgab48L/4ma/UAVr4rb/4zq/UAV3UAVHUAXj4nr/4Nq/UAV3UAVHUAWP48L/4ma/UAVrUAU74+rr4QKoKwp2n+PC6+J6q+IBa+PC/+JSv1AFa1Jut+PC/+Jmv1AFd1AFRwp3i+PC6+JqqClL48Lr4lKoK/4HDndoC+4BSAv7DAWbAghDUnHH48Lr4nqoKygFp1YAi+YNugUkPAABxWqIhaYE=,2224:SQ/aooAGCpHBgV2z10N/CTCi9YA1BPM0gDFyF/iBOKo7KYAxcgAAbT++jnx/AAAAAIMAAAAAggAAAAAFZ9cyK0BuOO8dK3TQDQDQegiIiIl+qqqqq4EAAAAABmQPdseAa5PyfbxxUA0A0He2C2C2fCqqqquAgAAAAIEAAAAAB32IiIiJfR2J2J59ui6Lo31jjjjkfpJJJJJ+TMzMzX+qqqqrgQAAAAAFfjoui6N+Y4445H8SSSSSf0zMzM2AKqqqq4IAAAAACW447x0rcVANANB0UA0A0Hc2C2C2egiIiIl8Kqqqq34qqqqrgAAAAACBAAAAAIEAAAAA1AEVDQo/VFlQRSBNSVNNQVRDSADAgl7UARUNCj9TVFJJTkcgVE9PIExPTkcAwIJe1AEVDQo/T1VUIE9GIFNUUklORyBTUEFDRQDAgl7UARUNCj9GT1JNVUxBIFRPTyBDT01QTEVYAMCCXvjuuPjBqAjKnvnV+O64+MGoCMKe+dX47rj4waj4AFjV+O64+MGo+AFY1fjuuPjBqAis+O64+MKojFjV+O64+MaoSLoIqor/A6rV+O64+MeoCP8DWNVNrPgAvE26TarVrPjuuPjGqEi6CKqK+8DCn0bUoDDLn+LUoGDUoDDDnyn47rj4xKhIvwiv+O64+MaoSLoIqppfH4pfH4xfH4w=,2225:WhqfWhqPWhr47rj4xqiaWBiKWJ+7j6uMUo/0r598AL/47rj4xKifWBiPWIr/A6rV+O64+MSoSL8Ir4xSj/Svn3wAv4/8A6+ffAC/+Ou6+ACqj1KK959Smnf4AH77AfbVjHP4rr34AK34rr/4AK/47rj4xKhIugiqilKN95pSnXfDoPlNuk2qTaya/+vLoKf47rj4xqhIuwiri1KK95tSmnfLoLzAoO347rj4yqhIuwiri1KK95tSmnfLoO0anVJK88qg7Y1SCvPKoO2P/AOrn3wAu4taKptaKppfH4pfH4xfH4zCoG5NXx8swKDijFKN9K2dfAC9wKBu+O64+MSon1gYj1hg8KzVSlsbSlu/Gwpbrysrj/8Dr59/AL+bXx+LX9XUn5748Lj4S6hIuwir1KEIwJ+trJ9zj3OM1J/CCqz4ALxgcqrwutSDtcCfgxeXv4ev+ACtD8KhZPsiwqFkHx3AoVaN1J/CCqyMwqF1R1sbLMChagf7IsqfgxfAn4Ofc49zD9SfwmByrfC91J+41IO1wJ+D+O64+MaoSLoIqor/BqoKUhoaGgr0w58Q1J/C+O64+MaoSL0IrY3/Ca3Un7jUg7XUn7jUg7XUn56au4r/BqvUoQjUn63An6347rj4xqhIvQitjf8GrdSfuJq7iquMr9SfuNSfrdSfrY/Cohk=,2226:jMKiEUpSS/fCohTDohH4AdX4AtUvLMCh/IzKog74ANXUn56avYqt1J+4jMKfrUrUgMIswKIq1J+e+O64+MioCFIK98OiSgpY+ABS+O64+MmoCPfLoljwWAjUn8L47rj4xqhIvQitjf8GrdSfuPjuuPjIqAhSivSqmnwAuvjuuPjJqAis1IO11J+emruK/wOr1KEI1J+twJ+DR3P4KNSCs2DwrPukwqL9jPumwqMRjPuowqODjPulwqMljPunwqM8jPuhwqO1jPujwqPWjPuiwqQJwIGQ1JMQ1J9u+CnAgrPUkxDUn274LMCCs9STCtQBb8qBpsOBpp/KgaaP1dSi1dSfngqv+AC/1J+t1J95wAFs1KLV1J+eCsKBphpKvQqtDa/AowXUoutz+CnUgrP47r/40K9g8F/4AcChNdSTCvgp1IKz+O64+MCo+ABY+PC4+G6oCKz4Alj48Lj4pKiMWNQBfvjwuPikqAis+PC4+G6ojFj47r/40K/47rj4wKgIwKE11KLV1J+emr2KrdSfuPjvu/gAq9SDtfgAW9SfrdSfeZdzh3P477f4AKfUpEBgcqfwt9XUouDUoutz+CnUgrP47rj4yKj4AFj47rj4yahg8FjAojbUouDUoutz+CnUgrP47rj4yahg8FjUn5747rj4yagIUgr3w6P9+ACs+O4=,2227:uPjIqIxYwKI21KLg1KLrwoGm/wFz1IKn+yzKpCQX1KLrwKQm+P9z+CnUgrP47rj4yahgclj47rj4yKjwWMCiNtSCp/styqROF/gBwKRXB/sryqRVF/gAc9SCp/suwqRrB/8wy6Rx/wrDpHHUAXvApHTUAWZg8MKkfNQBadXUARUNCj9CQUQgU1VCU0NSSVBUAMCCXtQBFQ0KP1JFRElNJ0QgQVJSQVkAwIJe1IMR1IKn+yjKgZDUpV7UpeHCpJT47rj4/Kj4AFjUplnUgqf7LMqKIBfApKvUpV7UpeHCpOz47rj4/Kj4AVjUplkbGxsb+O64+PGoCFJL88qkfQio+O66+PKq+AC9rUu8S6wajFIK9yqcUgp3w6R91KYpSr9Kr49SjfStn1KddL0oiMqlCfjuuPjwqAis+O64+MGojFibv4uv+AWpjMKlTvgDqY1Sj/SvnVKfdL8picqlTtWfc49z+O64+MGoCHPUpYhgcqxyr/C/+O64+M6on1gYj1j47rj48KiMWNUX+ABz1JMK1AFvyqR9w4GmYPCs/wTDpH2fc49zjPwBc9SCp/ssyqW0F8CljPgp1IKzYPCs+O64+PGojFj47rr48qqM/lKK9KpgcqvwuyqLWiqbWiyMyqXQ1fjuuPjKqEi7CKub/3rDpib47rj4zqhIugiqGxuaUks=,2228:88qmEYpSC/PKphErKyv4ANUrKytLvAusK4xSi/SrnFKbdLvApev4AdX4AL+v+BCpj/6vn36/w4I8jP6snH68y6ZPjVKP9K+dUp90v8OCPCmJyqYwn72PrdX47rj48agIqPjuuvjyqvjuu/jgq/gAvfgBrfjuufj8qQnCpob4ALz4C6zApotKvEqsHJxbG4xbG9SmKSiIyqZz+O65+PCpCcKmpvgDyPgFrPgAvNSmKfjuufjxqQn+/AVSjfStnXwAvcOCPPjuuPj6qJ1YGI1Y1Kc/y4I8+O64+Mqon1gYj1ifu4+r+O64+PqoSLwIrPgAXx8snMqm7ozKpu747rj4+qhIvAisnFsbjFsb+O64+M6oSLwIrJxbG4xbG/juufjxqQlbG/6p+O66+OCqSlsbKYnKpyz47rj4yqhIuwir1fjuuPjKqEi6CKr47rj4+qhIvQitjVKK96+dUpp3v8unevjwuPhAqEi6CKqK/AKqmnwAuopSj/eaUp931dQBFQ0KP09VVCBPRiBEQVRBAMCCXvjuuPjoqPhAWBj4AFgY+ABYGFgYWNUHwoo1+zrCijVH+yLKp6YHwoo1R/siyqe1wKem1IMF+PC4+Euon1gYj1jUn42Xc4dz1KiX1IKn+O64+MKoCMKoNQf7IsqoAxeXv4ev+ACtB8KoKEf7IsKoKB0=,2229:wKf1l7+Hr/gArawHwqgm+yzCqCYH+zrCqCYdR/sgwqgLjazAqAuMrdSoWY3UoTXUoSLAqEjUpEDUqFn48Lj4S6hIvwiv1AFgYHKn8LfUgqf7LMqKIBfAp8LUgqfCqGr7LMKoagf7Osqof/juuPjqqJdYGIdY+O64+Oyo+AFY1fjuuPjoqEi6CKr48Lj4QqiaWBiKWMCBkPjuuPjqqEi3CKf47rj47KgIwqi11IKn+yzKqLUX1fjuuPjoqEi6CKoK+//Cp3uXyqjRivwDp5p8ALcHwqj1rPuqwqkejPuLwqj1F4z7Isqo0QfCqPVH+yLKqOjAqNH47rj46KhIugiqGhoKKipSivSqmnwAuvjuuPjoqJpYGIpY+AC3p8CotRfV1IKn/zDLqUf/CsOpR9SCv9SD1sqBwNSnkPjuuPjoqJpYGIpYwIog1KeQwIog1IKn+yPKqVYX1JMK1AFvyoGmw4Gmn8qBpo//AcKpc/8ByoGm+AHV+CLUgrMHF/rfrPtJwqmLjPtPyoGQ+AGs+PC6+KWqjFr4ItSCs/gs1IKz1KlNrPjwuvijqoxa+CzUgrP4ANSrOfjwuPijqAiq+PC4+KWoCLrUAS3KqsLAiiDUgqfCqfT7OsKp9Af7scKp9NSpTarUATzUqgnUgqf7LMqKIBfAqd7UqfrAiiD4AKrUATw=,2230:1KoJ+AGq1AE8wqoW+wnCqhb7CcCqwtXUqVmq1AGHwgFm+wjCqiv7CMCqwvitv/jTr8ABWtSqS8CKIBf4KNSCs9SqS/gp1IKzwAFs1JMK1AFvyoGmw4Gmn3OPc9SCp/ssyqqIF9STCtQBb8qBpsuqjJ//gMuqfcqBpo/KgaaP/QCvn30Av8CqjPgAv69gcqzwvPjwuvhwqvjAWhqcWhqMWpdzh3ORc4Fz1PBwYHKhcrFyp/C31fgAqtQBPPgBqtQBPNWs+PC6+G2qjFrUqrX48Lr4bqr4AFr48Lr4baoK+wPCqw4K+wbCqyYK+wfCqybUARUNCj9GSUxFIEVSUk9SIAD48Lr4baoK1AEYwIJe1AEVDQo/RklMRSBOT1QgRk9VTkQAwIJe1AEVDQo/RElTSyBGVUxMAMCCXqz48Lr4baqMWvgi1IKz+PK7+CCr+ACsB8KraBet+yLCq2iM/w3DgZCNWxscwKtQ+ABb+PC6+G2qCsKrm/jyu/ggqwvCq4j7LsKrmxvAq3v4Llsb+EJbG/hBWxv4U1sb+ABb+PK/+CCv1AFIyqrC1fjxv/gAr9QBhK348Lj4aKiMWI3V+ACqutSrqMKrzfsIyqvO+AHV+wjAqsLUq9nAisnUqfr4AdSrOfgAuqrUAS3KqsL48Lj4Qqj4AFgYWNSGhdSrvMqsGPg=,2231:8bf4AKfUgqf/MMur+f8Kw6v51Ih+wKv5wKq11Kn6+PC6+KGq+AFa+AHUqzn4Abqq1AEtyqrC+PC6+G+q+ABa+PC6+G6q+AFa+PC6+GKq+ABaGloa+P9aGlrUkhj48Lr4bqr4AFr4AarUATzKqsL48Lr4b6oKwoogwKrC+ADUqznUAT/KqsLAiiDUAULKqsL48r/4AK/UAUXCrKX7CMKKIPsIwKrC+PK7+ACr+AisS9SAwiyMyqyu+C7UgML4A6xL1IDCLIzKrL/4INSAwvgg1IDCS/oQwqzk1AEVPERJUj4AwKz++PC7+AWr+PK6+Ayq+ASsSlsbLIzKrPPUgWXUgSvArI/4ANSrOfgs1IKz1JMK1AFvyoGmw4Gm+O64+Myon1gYj1j497/4N6/4ALqq1AEtyqrC+O64+MyoSL8Ir/j/vKz4AKrUATbKqsL4AKrUATzKqsLAiiD4ANSrOfgs1IKz1JMK1AFvyoGmw4Gm+O64+Myon1gYj1j4LNSCs9STCtQBb8qBpsOBpvjwuPhgqJ9YGI9Y+Pe/+Dev+AG6qtQBLcqqwvjuuPjMqEi/CK/48Lj4YKhIvAis+AGq1AE5yqrC+AGq1AE8yqrCwIoggAAAAACBgAAAAIEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".split(":"),parts=rest.join(":").split(","),img=new Uint8Array(+n*512);
+ for(const p of parts){const[i,b]=p.split(":");img.set(Uint8Array.from(atob(b),c=>c.charCodeAt(0)),i*512)}
+ sdIns(img,"BASIC card");sdNote="";}
+const msg="[press Enter: the boot ROM measures the baud rate, then loads BASIC]\r\n";for(const c of msg)term(c.charCodeAt(0));
+requestAnimationFrame(loop);
+</script></body></html>

@@ -561,11 +561,19 @@ FNSTR:  call    EEXPR
         ldi     0
         str     r8
         ldp     r8,OUTMODE
+        ldn     r8
+        plo     rc
         ldi     2
         str     r8
+        ldp     r8,OSAVE
+        glo     rc
+        str     r8
         call    FOUT
+        ldp     r8,OSAVE
+        ldn     r8
+        plo     rc
         ldp     r8,OUTMODE
-        ldi     0
+        glo     rc
         str     r8
         ldp     rf,SBUF
         ldp     r8,SLEN

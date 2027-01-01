@@ -1,6 +1,6 @@
 ; ============================================================================
 ;  sdtest.asm - bit-bang SPI driver for the mini-cookie SD port (OUT 7 / EF1),
-;  written exactly as SD-INTERFACE.md describes it, plus a self-checking test.
+;  written exactly as ../doc/sd-interface.md describes it, plus a self-checking test.
 ;
 ;    OUT 7 byte:  D0 = CS asserted, D1 = SCK, D2 = MOSI        MISO = EF1 (B1)
 ;    one OUT per edge, SPI mode 0, MSB first.  Table bytes come from M(R8).

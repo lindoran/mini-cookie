@@ -3,12 +3,12 @@
 ;
 ;  Language and number format follow SE BASIC 4 (Microsoft style, 40 bit floats in the
 ;  extended Microsoft Binary Format).  This is a new compact interpreter, not a line
-;  by line transcode of the Z80 source (see BASIC-PORT.md for why).
+;  by line transcode of the Z80 source (see ../doc/internals.md for why).
 ;
 ;    asl -L -cpu 1802 basic.asm ; p2bin basic.p basic.bin -l 0 ; p2hex basic.p basic.hex -F Intel
 ;    The boot ROM loads BASIC.BIN from the card, or basic.hex over serial
 ;
-;  Memory (see BASIC-PORT.md and ../memlayout.inc): program, arrays and numeric variables
+;  Memory (see ../doc/internals.md and ../memlayout.inc): program, arrays and numeric variables
 ;  4000-7FFF, image 8000-, string heap from the page after the image to EAFF, workspace
 ;  and stacks above.  Entry: 8000 cold start, 8003 warm start.  Console, SD, files, numbers
 ;  are in the boot ROM, reached through the jump table (../osapi.inc).
@@ -84,7 +84,12 @@ T_COS   equ     0B4h
 T_ATN   equ     0B5h
 T_LOG   equ     0B6h
 T_EXP   equ     0B7h
-NTOK    equ     56
+T_EOF   equ     0B8h
+T_OPEN  equ     0B9h
+T_CLOSE equ     0BAh
+T_CALL  equ     0BBh
+T_USR   equ     0BCh
+NTOK    equ     61
 
 lw      macro   dst,addr
         ldp     r8,addr
@@ -173,7 +178,7 @@ OUTC:   plo     r8
         lbnz    OALT
         glo     r8
         call    CONOUT
-        glo     r8
+OCOL:   glo     r8
         xri     CR
         lbz     OC1
         glo     r8
@@ -205,63 +210,13 @@ OALT:   xri     1
         adi     1
         str     r9
         rtn
-OFILE:  ghi     ra              ; SAVE: the character goes to channel 1.  The ROM file
-        stxd                    ; calls clobber R8-RD and RF, so save what callers hold.
-        glo     ra
-        stxd
-        ghi     rb
-        stxd
-        glo     rb
-        stxd
-        ghi     rc
-        stxd
-        glo     rc
-        stxd
-        ghi     rd
-        stxd
-        glo     rd
-        stxd
-        ghi     rf
-        stxd
-        glo     rf
-        stxd
-        ldi     1
-        plo     ra
+OFILE:  ldp     r9,OUTCH        ; the character goes to a file
+        ldn     r9
+        plo     r9
         glo     r8
-        call    FSPUTC
-        plo     r8              ; error code (0 = ok)
-        irx
-        ldx
-        plo     rf
-        irx
-        ldx
-        phi     rf
-        irx
-        ldx
-        plo     rd
-        irx
-        ldx
-        phi     rd
-        irx
-        ldx
-        plo     rc
-        irx
-        ldx
-        phi     rc
-        irx
-        ldx
-        plo     rb
-        irx
-        ldx
-        phi     rb
-        irx
-        ldx
-        plo     ra
-        irx
-        ldx
-        phi     ra
-        glo     r8
-        lbz     OCX
+        call    FSOUTC          ; keeps what callers hold, and R8
+        lbz     OCOL            ; count the column, for PRINT# zones and TAB
+        plo     r8
         ldp     r9,FERRV        ; remember the first error
         ldn     r9
         lbnz    OCX
@@ -352,7 +307,10 @@ OMERR:  call    CONPUTS
         lbr     ERRTAIL
 BREAK:  call    CONPUTS
         db      CR,LF,"BREAK",0
-ERRTAIL: call    CLOSEALL
+ERRTAIL: ldp    r8,OUTMODE      ; an error inside PRINT#: back to the console
+        ldi     0
+        str     r8
+        call    CLOSEALL
         lw      ra,CURL
         ghi     ra
         lbnz    ET1
@@ -899,6 +857,11 @@ KWTAB:  db      "EN",'D'+80h
         db      "AT",'N'+80h
         db      "LO",'G'+80h
         db      "EX",'P'+80h
+        db      "EO",'F'+80h
+        db      "OPE",'N'+80h
+        db      "CLOS",'E'+80h
+        db      "CAL",'L'+80h
+        db      "US",'R'+80h
         db      0
 
 ; PRKW: print keyword number RC.0
@@ -1059,6 +1022,7 @@ MAIN0:  ldp     rf,ESTK
         lbnf    IMMED
         smi     10
         lbdf    IMMED
+        call    CLSDATA         ; a changed program: data files are closed
         call    ENTER
         lbr     MAIN0
 IMMED:  ldp     ra,IBUF
@@ -1337,7 +1301,13 @@ XE2:    lw      ra,CURL
         adci    0
         phi     r7
         lbr     XSTMT
-XDONE:  call    PUTOK
+XDONE:  lw      ra,CURL         ; a program that ends closes its files
+        ghi     ra
+        lbnz    XD1
+        glo     ra
+        lbz     XD2
+XD1:    call    CLSDATA
+XD2:    call    PUTOK
         lbr     MAIN
 
 DTAB:   dw      XDONE,DOFOR,DONEXT,DOINPUT,DOLET,DOIF,SYNERR,DOGOTO,DOGOSUB,DORET
@@ -1348,6 +1318,7 @@ DTAB:   dw      XDONE,DOFOR,DONEXT,DOINPUT,DOLET,DOIF,SYNERR,DOGOTO,DOGOSUB,DORE
         dw      DODATA,DOREAD,DOREST
         dw      SYNERR,SYNERR,SYNERR,DOCLS,DOREM,DOON     ; ELSE reached in line: skip the rest
         dw      SYNERR,SYNERR,SYNERR,SYNERR,SYNERR
+        dw      SYNERR,DOOPEN,DOCLOSE,DOCALL,SYNERR
 
 ; CLS: ANSI erase screen and cursor home.  A display driver replaces CONCLS.
 DOCLS:  call    CONCLS
@@ -1367,7 +1338,8 @@ DOBYE:  call    CLOSEALL
         plo     r0
         sex     r0
         sep     r0              ; P = X = R(0) = 0, as after reset; 0000 is DIS 00
-DONEW:  call    NEWP
+DONEW:  call    CLSDATA
+        call    NEWP
         lbr     MAIN
 DOSTOP: lbr     BREAK
 DOREM:  ldn     r7
@@ -1379,7 +1351,8 @@ DORUN:  call    SKIP
         xri     '"'
         lbnz    RUN1
         call    LOADF           ; RUN "name": replace the program, then run it
-RUN1:   call    RUNINIT
+RUN1:   call    CLSDATA
+        call    RUNINIT
         ldp     ra,PROG
         ldn     ra
         xri     0FFh
@@ -1728,7 +1701,24 @@ NXEND:  lw      rf,EPTR
         inc     r7
         lbr     DONEXT
 
-DOINPUT: call   SKIP
+DOINPUT: ldp    ra,INFLG
+        ldi     0
+        str     ra
+        call    SKIP
+        xri     '#'
+        lbnz    DI1
+        call    CHNUM           ; INPUT#n,var[,var]: one line of the file each
+        plo     rc
+        ldp     ra,DCH
+        glo     rc
+        str     ra
+        ldi     ','
+        call    EXPCH
+        ldp     ra,INFLG
+        ldi     1
+        str     ra
+        lbr     DI2
+DI1:    ldn     r7
         xri     '"'
         lbnz    DI2
         inc     r7
@@ -1743,12 +1733,15 @@ DI0:    inc     r7
 DI2:    call    GETVAR
         sw      rf,VADR
         call    KEEPTY
+        ldp     r8,INFLG
+        ldn     r8
+        lbnz    DIF
         ldi     '?'
         call    OUTC
         ldi     ' '
         call    OUTC
         call    GETLINE
-        ldp     r8,LTYPE
+DIGOT:  ldp     r8,LTYPE
         ldn     r8
         lbz     DIN
         ldp     ra,LNLEN
@@ -1788,6 +1781,15 @@ DIMORE: call    SKIP
         inc     r7
         lbr     DI2
 
+DIF:    ldp     r8,DCH
+        ldn     r8
+        plo     ra
+        ldi     1
+        phi     ra
+        call    RDGET
+        lbnz    FILERR
+        lbr     DIGOT
+
 PRSTR:  ldn     r7
         lbz     PRSX
         inc     r7
@@ -1802,6 +1804,34 @@ PRSX:   rtn
 DOPRINT: ldp    ra,PFLAG
         ldi     0
         str     ra
+        call    SKIP
+        xri     '#'
+        lbnz    PRL
+        call    CHNUM           ; PRINT#n[,list]: the same output, to a file
+        plo     rc
+        ldp     ra,OUTCH
+        glo     rc
+        str     ra
+        ldp     ra,COL
+        ldn     ra
+        plo     rc
+        ldi     0
+        str     ra
+        ldp     ra,SCOL
+        glo     rc
+        str     ra
+        ldp     ra,FERRV
+        ldi     0
+        str     ra
+        ldp     ra,OUTMODE
+        ldi     1
+        str     ra
+        call    SKIP
+        lbz     PRL
+        xri     ':'
+        lbz     PRL
+        ldi     ','
+        call    EXPCH
 PRL:    call    SKIP
         lbz     PRE
         xri     ':'
@@ -1875,9 +1905,23 @@ PRT2:   ldp     ra,PFLAG        ; like ';': a TAB at the end holds the line
         lbr     PRL
 PRE:    ldp     ra,PFLAG
         ldn     ra
-        lbnz    XNEXT
+        lbnz    PRE1
         call    NEWLN
-        lbr     XNEXT
+PRE1:   ldp     r8,OUTMODE
+        ldn     r8
+        xri     1
+        lbnz    XNEXT
+        str     r8              ; D = 0: console again
+        ldp     ra,SCOL
+        ldn     ra
+        plo     rc
+        ldp     ra,COL
+        glo     rc
+        str     ra
+        ldp     ra,FERRV
+        ldn     ra
+        lbz     XNEXT
+        lbr     FILERR
 
 DOLIST: ldp     ra,LSTLO
         ldi     0
@@ -2319,6 +2363,9 @@ EPAR:   inc     r7
         ldi     ')'
         lbr     EXPCH
 EPFN:   ldn     r7
+        xri     T_USR
+        lbz     FNUSR
+        ldn     r7
         smi     T_SIN
         lbdf    EPF2
         ldn     r7
@@ -2373,6 +2420,9 @@ EPF2:   ldn     r7
         glo     rc
         xri     T_EXP
         lbz     FNEXP
+        glo     rc
+        xri     T_EOF
+        lbz     FNEOF
         lbr     SYNERR
 FNABS:  ldp     ra,FP1+1
         ldn     ra
@@ -2411,6 +2461,8 @@ FNPEEK: call    FTOI
         include "strings.inc"
         include "arrays.inc"
         include "data.inc"
+        include "files.inc"
+        include "mcode.inc"
 
 ; ---- file statements (ROM file layer, see emulator/fs.inc) ------------------------------------------------
 CLOSEALL: ldi   0
@@ -2507,70 +2559,33 @@ GF5:    ldp     rf,FNB
         lbnz    FILERR
         rtn
 
+; RDGET: FSGETLN into IBUF (RA set by the caller); LNLEN = length, D = its result
+RDGET:  ldp     rf,IBUF
+        call    FSGETLN
+        plo     rd
+        ldp     r8,LNLEN
+        glo     rc
+        str     r8
+        glo     rd
+        rtn
 ; RDLINE: next non-empty line of channel 0 into IBUF.  D = 0 line ready, 1 end of file
-RDLINE: ldp     ra,LNLEN
-        ldi     0
-        str     ra
-RL1:    ldi     0
+RDLINE: ldi     0
         plo     ra
-        call    FSGETC
-        lbdf    RLE
-        plo     rd
-        xri     CR
-        lbz     RLEOL
-        glo     rd
-        xri     LF
-        lbz     RLEOL
-        glo     rd
-        xri     9
-        lbnz    RL2
-        ldi     ' '
-        plo     rd
-RL2:    glo     rd
-        smi     ' '
-        lbnf    RL1
-        ldp     ra,LNLEN
-        ldn     ra
-        smi     118
-        lbdf    RL1
-        ldn     ra
-        adi     IBUF&0FFh
-        plo     rb
-        ldi     IBUF>>8
-        phi     rb
-        glo     rd
-        str     rb
-        ldn     ra
-        adi     1
-        str     ra
-        lbr     RL1
-RLEOL:  ldp     ra,LNLEN
-        ldn     ra
-        lbz     RL1
-        lbr     RLDONE
-RLE:    xri     E_EOF
+        phi     ra
+        call    RDGET
+        lbz     RLOK
+        xri     E_EOF
         lbnz    RLERR
-        ldp     ra,LNLEN
-        ldn     ra
-        lbz     RLEOF
-RLDONE: ldp     ra,LNLEN
-        ldn     ra
-        adi     IBUF&0FFh
-        plo     rb
-        ldi     IBUF>>8
-        phi     rb
-        ldi     0
-        str     rb
-        rtn
-RLEOF:  ldi     1
-        rtn
+        ldi     1
+RLOK:   rtn
 RLERR:  xri     E_EOF
         lbr     FILERR
 
 DOLOAD: call    LOADF
         lbr     XDONE
 ; LOADF: R7 at "name".  Replaces the program; returns when the file is read.
-LOADF:  ldi     1
+LOADF:  call    CLSDATA
+        ldi     1
         call    GETFN
         ldi     0
         phi     ra
@@ -2595,7 +2610,11 @@ LD1:    call    RDLINE
         lbr     LD1
 LD9:    lbr     CLOSEALL        ; (returns to LOADF's caller)
 
-DOSAVE: ldi     1
+DOSAVE: call    CLSDATA
+        ldp     ra,OUTCH
+        ldi     1
+        str     ra
+        ldi     1
         call    GETFN
         ldi     1
         phi     ra

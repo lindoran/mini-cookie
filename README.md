@@ -2,32 +2,25 @@
 
 Mini Cookie is a COSMAC 1802 computer design for the 1/2 ElectroCookie breadboard. This repository brings together the hardware support files, Arduino firmware, and a browser-based emulator of the board: a 14 KiB boot ROM that loads BASIC from an SD card, two 32 KiB RAM chips (one banked), and the SD card port.
 
-[Run the Mini Cookie emulator on GitHub Pages](https://lindoran.github.io/mini-cookie/emulator/mc1802-8k.html).
+[Run the Mini Cookie emulator on GitHub Pages](https://lindoran.github.io/mini-cookie/emulator/mc1802.html).
 
-## Memory map (hardware)
+**Status: no hardware has been assembled yet. Everything runs, and has been tested, only in the emulator.**
 
-A second GAL22V10 (`GAL/memory-map/memmap2-14k.pld`) decodes memory and holds a small bank register. Full details, pin list
-and software rules are in [MEMORY-MAP.md](MEMORY-MAP.md).
+## Documentation
 
-| Range | Size | What |
-| :-- | :-- | :-- |
-| `0000-37FF` | 14 KiB | Boot ROM (never banked). Needs a 16 KiB or larger EEPROM, see [MEMORY-MAP.md](MEMORY-MAP.md#11-what-the-rom-chip-has-to-be) |
-| `3800-3FFF` | 2 KiB | Expansion / I-O window (`/XSEL` output, nothing fitted) |
-| `4000-7FFF` | 16 KiB | RAM chip B (32 KiB part): one 16 KiB half visible, chosen by the bank register |
-| `8000-FFFF` | 32 KiB | RAM chip A, fixed (code, SD buffer, stack) |
-
-At reset the bank register is 0, which gives a flat 48 KiB of RAM at `4000-FFFF`. The other half of chip B (16 KiB)
-is reached by writing the bank register. The stack lives at the top of memory (`FFFF`, growing down) and is never
-banked.
-
-## I/O ports
-
-| Port | Use |
+| Document | What is in it |
 | :-- | :-- |
-| `OUT 5` | Memory bank register: D0 selects the 16 KiB half of chip B shown at `4000-7FFF` (D1, D2 spare) |
-| 6 | Reserved (hardware shift-register upgrade for the SD card, not built) |
-| `OUT 7` | SD card: CS, SCK, MOSI (see [SD-INTERFACE.md](SD-INTERFACE.md)) |
-| 1-4 | Free |
+| [doc/basic.md](doc/basic.md) | The BASIC language, files, machine code, limits |
+| [doc/internals.md](doc/internals.md) | BASIC and boot ROM design, jump table, RAM use, SD driver |
+| [doc/memory-map.md](doc/memory-map.md) | Address map, bank register, I/O ports, memory GAL |
+| [doc/boot.md](doc/boot.md) | Boot sequence, error messages, HEX recovery |
+| [doc/filesystem.md](doc/filesystem.md) | FAT16 file layer and its calls |
+| [doc/sd-interface.md](doc/sd-interface.md) | SD card wiring, GAL, bring-up |
+| [emulator/README.md](emulator/README.md) | Using and testing the emulator |
+| [Arduino/README.md](Arduino/README.md) | ATtiny85 clock and reset firmware |
+| [WORKPLAN.md](WORKPLAN.md), [DOCPLAN.md](DOCPLAN.md) | Open work, decisions, documentation plan |
+| [doc/history.md](doc/history.md) | Finished steps and session log |
+| [doc/cdp1802.pdf](doc/cdp1802.pdf) | CPU data sheet |
 
 ## FAT16 disk images
 

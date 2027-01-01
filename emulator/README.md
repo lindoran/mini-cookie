@@ -1,7 +1,7 @@
 # mini-cookie emulator
 
 A browser emulator of the mini-cookie CDP1802 computer: 14 KiB boot ROM, two 32 KiB RAM chips (one banked), a
-bit-banged serial console and an SD card on a bit-banged SPI port. Open `mc1802-8k.html`; nothing to install.
+bit-banged serial console and an SD card on a bit-banged SPI port. Open `mc1802.html`; nothing to install.
 
 1. Click the terminal and press Enter. The boot ROM measures the baud rate.
 2. It loads `BASIC.BIN` from the card built into the page and prints `OK`.
@@ -20,8 +20,10 @@ program.
 | Assembler | 1802 assembler. **To RAM** loads the result, **Run** starts it while BASIC waits at its prompt |
 | SD | New, load, save, eject a card image; SDHC/SDSC; command log |
 
-**Run** is an emulator shortcut: BASIC has no statement that calls machine code yet. The starting example uses the
-entry table in `../basic/entry.inc`.
+**Run** is an emulator shortcut that starts the code directly. From BASIC, use `CALL addr` or `USR(addr)`
+([../doc/basic.md](../doc/basic.md)). The starting example uses the entry table in `../basic/entry.inc` and ends with a warm
+start. `CALL 62000` runs it too, but the warm start ends a running program and closes its files; end with `SEP R5` to
+return to BASIC instead.
 
 ## Memory map
 
@@ -80,7 +82,7 @@ echoed (typed or pasted) input needs at each rate.
 
 ## SD card
 
-`OUT 7` drives the card pins, one write per edge, exactly as [../SD-INTERFACE.md](../SD-INTERFACE.md) describes: D0 =
+`OUT 7` drives the card pins, one write per edge, exactly as [../doc/sd-interface.md](../doc/sd-interface.md) describes: D0 =
 CS asserted, D1 = SCK, D2 = MOSI, SPI mode 0, MSB first. MISO comes back on `EF1`. A card that is missing, or
 deselected, reads 1 (a pull-up is assumed).
 
@@ -139,11 +141,11 @@ Register names use the conventional `R0` through `RF` notation.
 
 | File | Description |
 |---|---|
-| `bootrom.asm`, `.bin`, `.lst` | The board's ROM (see `../SD-BOOT.md`) |
-| `sdrom.inc`, `fs.inc`, `fat16.inc` | SD driver, FAT16 files (both used by BASIC too); `BASIC.BIN` loader |
+| `bootrom.asm`, `.bin`, `.lst` | The boot ROM (see `../doc/boot.md`) |
+| `sdrom.inc`, `fs.inc`, `fsline.inc`, `fat16.inc` | SD driver, FAT16 files and text lines (used by BASIC too); `BASIC.BIN` loader |
 | `fpmath.inc`, `numlib.inc` | Floating point, number conversion (in the ROM, used by BASIC) |
 | `core.js`, `asm.js`, `stackwater.js` | CPU, card and serial model; assembler; stack measurement |
-| `tpl.html`, `build.py`, `mc1802-8k.html` | Page source, builder, built page |
+| `tpl.html`, `build.py`, `mc1802.html` | Page source, builder, built page (`mc1802-8k.html` only forwards to it) |
 | `banktest.*`, `sdtest.*`, `testlib.inc` | Board tests for the memory map and SD port |
 
 ## Building and testing
@@ -155,8 +157,8 @@ Needs `asl`, `p2bin`, `p2hex`, Node, `python3`, `dosfstools` and `mtools`.
 python3 build.py           # the web page (after build.sh)
 node testmini.js           # bank register, SD model, banktest and sdtest
 node testserial.js         # serial timing and break
-node testfp.js             # floating point in basic.bin
-node testfs.js             # file layer in basic.bin
+node testfp.js             # floating point in the boot ROM
+node testfs.js             # file layer in the boot ROM
 ```
 
 `banktest` and `sdtest`: `asl -L -cpu 1802 x.asm && p2bin x.p x.bin -l 0 && p2hex x.p x.hex -F Intel`.
@@ -164,7 +166,7 @@ node testfs.js             # file layer in basic.bin
 ## Limitations
 
 - The SD card is a behavioural model; access times are byte counts.
-- The GAL is not simulated: the map follows `../MEMORY-MAP.md`, not the fuse map or the board.
+- The GAL is not simulated: the map follows `../doc/memory-map.md`, not the fuse map or the board.
 - `INP` from the ports and a floating MISO are assumptions (`FF`, pull-up).
 - Not a cycle-accurate electrical simulation; 4 MHz is assumed.
 

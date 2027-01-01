@@ -1,4 +1,4 @@
-// ---- SD card, SPI mode 0, as wired on the mini-cookie SD port (see SD-INTERFACE.md) ----
+// ---- SD card, SPI mode 0, as wired on the mini-cookie SD port (see ../doc/sd-interface.md) ----
 // out(v) takes the byte written by OUT 7 (D0 = CS asserted, D1 = SCK, D2 = MOSI); miso is the level the
 // card puts on the MISO line (1 when no card is inserted or CS is deasserted: a pull-up is assumed).
 // Behavioural model: commands and framing are real, access times are byte counts (cfg.ncr / nac / busy).
@@ -120,7 +120,7 @@ function SDCard(o) {
 }
 
 // opts.map: 'rom8k'  = 8K ROM at 0000-1FFF, 32K RAM at 4000-BFFF, all else open bus (FF), no I/O ports
-//           omitted or 'mini' = mini-cookie with GAL #2 (MEMORY-MAP.md, memmap2-14k.pld): ROM 0000-37FF (14K, EEPROM /CE),
+//           omitted or 'mini' = mini-cookie with GAL #2 (../doc/memory-map.md, memmap2-14k.pld): ROM 0000-37FF (14K, EEPROM /CE),
 //                      3800-3FFF open bus (2K /XSEL window, nothing fitted: reads FF, writes ignored),
 //                      chip B 4000-7FFF (16K window, OUT 5 picks the page), chip A 8000-FFFF fixed,
 //                      OUT 5 = bank register, OUT 7 = SD port (CS/SCK/MOSI), EF1 = SD MISO.

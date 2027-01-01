@@ -10,14 +10,15 @@
 ;
 ;  OS_SCALL and OS_SRET are the SCRT call and return: load them into R4 and R5.
 ;  The others are SCRT calls; registers and errors are described in
-;  basic/console.inc, emulator/sdrom.inc, fs.inc, fpmath.inc and numlib.inc.
+;  basic/console.inc, emulator/sdrom.inc, fs.inc, fpmath.inc, numlib.inc and fsline.inc.
 ;  Version 1: console, SD, files.  Version 2: floating point and numbers.
+;  Version 3: line input, end of file, register-keeping character output.
 ;  FOUT prints through NUMOUT (memlayout.inc): the caller sets it to LBR <print D>.
 ; ============================================================================
 OSJT            equ     0100h
 OSSIG1          equ     'M'
 OSSIG2          equ     'C'
-OSVER           equ     2
+OSVER           equ     3
 
 OS_SCALL       equ     00103h
 OS_SRET        equ     00106h
@@ -62,6 +63,9 @@ OS_FINT        equ     00178h
 OS_ATOF        equ     0017Bh
 OS_FOUT        equ     0017Eh
 OS_DIV10       equ     00181h
+OS_FSGETLN     equ     00184h
+OS_FSEOF       equ     00187h
+OS_FSOUTC      equ     0018Ah
 
 ; ---- file layer error codes (D) ---------------------------------------------
 E_DISK  equ     01h

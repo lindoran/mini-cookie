@@ -5,7 +5,13 @@
 ;  checks every one).  Call with the SCRT call BASIC uses (SEP R4 / DW address),
 ;  except E_COLD and E_WARM, which are jumps (LBR).
 ;
-;  Keep intact: R2 (stack, X), R3-R6 (SCRT), R7 (BASIC text), RE.0 (bit time).
+;  CALL addr[,arg] and USR(addr[,arg]) enter a routine by SCRT call with P = 3,
+;  X = 2, RF = arg (16 bit, 0 if none).  It returns with SEP R5; USR reads RF as
+;  signed.  Keep intact: R2 (stack: pop what you push), R4-R6 (SCRT), RE.0.
+;  R7 and R1 are saved by BASIC.  Do not touch BASIC's RAM; open data files hold the
+;  file channels.  A routine entered any other way, or one that does not return,
+;  leaves with LBR E_WARM.
+;  The entries below keep: R2 (stack, X), R3-R6 (SCRT), R7, RE.0 (bit time).
 ;  R1 counts keys seen while sending.  Assume everything else is clobbered
 ;  unless the routine's own source says otherwise (console.inc,
 ;  ../emulator/sdrom.inc, fpmath.inc, fs.inc).

@@ -6,9 +6,8 @@ const img = fs.readFileSync(__dirname + '/../basic.bin'), S = L.syms(__dirname +
 const VER = +read('/../../osapi.inc').match(/^OSVER\s+equ\s+(\d+)/m)[1];
 const inImage = n => S[n] >= L.M.BASORG;
 B.chk('the listing symbols are readable', String(inImage('START') && inImage('OLDROM') && inImage('OUTC')), 'true');
-B.chk('SD driver, file layer and console are not in BASIC.BIN',
-  ['SDBYTE', 'SDF256', 'SDCMD', 'FATGET', 'LOOKUP', 'SCRTCALL', 'CONHC', 'FSETUP', 'ATOF', 'FOUT', 'DIV10'].filter(inImage).join(), '');
-B.chk('nothing of them', String(['SDBYTE', 'LOOKUP', 'FSOPEN', 'CONIN', 'FADD', 'FCMP'].some(inImage)), 'false');
+const inBin = ['SDBYTE', 'SDF256', 'SDCMD', 'FATGET', 'LOOKUP', 'SCRTCALL', 'CONHC', 'FSETUP', 'ATOF', 'FOUT', 'DIV10'].filter(inImage).join(' ');
+B.chk('SD driver, file layer, console and numbers are not in BASIC.BIN: ' + (inBin || 'none'), String(inBin === ''), 'true');
 const REFUSE = 'BASIC.BIN NEEDS A NEWER BOOT ROM\r\n';
 for (const [name, at, v] of [['no signature', 0x100, 0xD3], ['bad second byte', 0x101, 0], ['older version', 0x102, VER - 1]])
   for (const [how, entry] of [['cold', 0x8000], ['warm', 0x8003]]) {

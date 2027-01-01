@@ -47,7 +47,7 @@ small{display:block;margin-top:8px;opacity:.75}
         DB  "HELLO FROM MACHINE CODE",13,10,0
         LBR 8003h          ; warm start BASIC, keeping your program
 </textarea>
-<pre id="aOut">Assemble to see the listing. Origin defaults to F230h. Run is an emulator shortcut: BASIC has no statement that calls machine code yet. Directives: ORG, DB, DW, DS, EQU. Numbers: 12, 0Ch, $0C, 0x0C, 'A'. HIGH(x), LOW(x). Registers R0-RF.</pre>
+<pre id="aOut">Assemble to see the listing. Origin defaults to F230h. Run is an emulator shortcut; from BASIC use CALL or USR. Directives: ORG, DB, DW, DS, EQU. Numbers: 12, 0Ch, $0C, 0x0C, 'A'. HIGH(x), LOW(x). Registers R0-RF.</pre>
 </div></div>
 <div id="sdp" hidden><div class="pn">
 <div class="bar"><b>SD card</b><button id="sNew">New blank</button><select id="sSize"><option value="1">1 MB</option><option value="8" selected>8 MB</option><option value="32">32 MB</option></select><button id="sOpen">Load image</button><button id="sSave">Save image</button><button id="sEj">Eject</button><select id="sType"><option value="1">SDHC</option><option value="0">SDSC</option></select><input type="file" id="sFile" hidden><button id="sX">Close</button></div>

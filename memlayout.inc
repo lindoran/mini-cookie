@@ -129,6 +129,17 @@ MFL     equ     BS+53h          ; 1
 POWX     equ     BS+54h          ; 5 ^ base
 POWY     equ     BS+59h          ; 5 ^ exponent
 POWF     equ     BS+5Eh          ; 1 ^ result sign
+SCOL    equ     BS+60h          ; PRINT#: the screen column, kept meanwhile
+OUTCH   equ     BS+61h          ; channel written when OUTMODE = 1
+INFLG   equ     BS+62h          ; INPUT is reading a file
+DCH     equ     BS+63h          ; its channel
+OSAVE   equ     BS+64h          ; OUTMODE kept by STR$
+OMODE   equ     BS+65h          ; OPEN: 0 read, 1 write
+LNS_CH  equ     BS+68h          ; FSGETLN (ROM, fsline.inc): channel
+LNS_MODE equ    BS+69h          ; 0 text, 1 data
+LNS_LEN equ     BS+6Ah
+LNS_ANY equ     BS+6Bh          ; something was read
+LNS_PTR equ     BS+6Ch          ; 2 buffer
 IBUF    equ     0F100h
 TBUF    equ     0F180h
 DBUF    equ     0F200h          ; directory entry / file name scratch

@@ -93,6 +93,9 @@ osent   macro   at,target
         osent   OS_ATOF,ATOF
         osent   OS_FOUT,FOUT
         osent   OS_DIV10,DIV10
+        osent   OS_FSGETLN,FSGETLN
+        osent   OS_FSEOF,FSEOF
+        osent   OS_FSOUTC,FSOUTC
 
         include "../basic/console.inc"  ; SCRT, CONOUT, SYNC, CONPUTS, CONHEX2
 
@@ -414,6 +417,7 @@ HBE:    ldi     0FFh
 
         include "sdrom.inc"
         include "fs.inc"
+        include "fsline.inc"
         include "fpmath.inc"
         include "numlib.inc"
         include "fat16.inc"

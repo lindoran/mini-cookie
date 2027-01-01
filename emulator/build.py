@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build mc1802-8k.html, the self-contained mini-cookie emulator page, from tpl.html + core.js + asm.js +
+"""Build mc1802.html, the self-contained mini-cookie emulator page, from tpl.html + core.js + asm.js +
 bootrom.bin + a FAT16 card holding ../basic/basic.bin (made by ../scripts/mkfat16.py).  Run basic/build.sh first."""
 import base64, os, subprocess, sys, tempfile
 
@@ -27,6 +27,6 @@ with open('bootrom.bin', 'rb') as f:
 for mark, text in (('/*CORE*/', code), ('/*ROM*/', rom), ('/*CARD*/', card())):
     assert page.count(mark) == 1, 'template needs exactly one ' + mark
     page = page.replace(mark, text)
-with open('mc1802-8k.html', 'w', encoding='utf-8', newline='') as f:
+with open('mc1802.html', 'w', encoding='utf-8', newline='') as f:
     f.write(page)
-print('mc1802-8k.html', len(page), 'characters')
+print('mc1802.html', len(page), 'characters')
