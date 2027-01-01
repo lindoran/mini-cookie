@@ -27,23 +27,14 @@ return to BASIC instead.
 
 ## Memory map
 
-| Address range | Description |
-|---|---|
-| `0000–37FF` | 14 KiB ROM (boot ROM; an erased EEPROM reads `FF` beyond the image) |
-| `3800–3FFF` | 2 KiB window, nothing fitted (`/XSEL`): reads `FF`, writes ignored |
-| `4000–7FFF` | 16 KiB window onto chip B; `OUT 5` picks which half |
-| `8000–FFFF` | Chip A, 32 KiB, never banked |
+The address map and I/O ports are in [../doc/memory-map.md](../doc/memory-map.md). What the emulator adds:
 
 Chip B is a 32 KiB part, so the bank register's D0 selects the half and D1/D2 are not connected: banks 2 and 3 alias
 0 and 1, and only D2..D0 of the byte are latched. `chipBKB: 64` or `128` in the options models a larger part with
 B1/B2 wired (banks then no longer alias). Code that switches banks must run from `8000–FFFF`.
 
-| Port | Effect |
-|---|---|
-| `OUT 5` | Bank register (D2..D0) |
-| `OUT 7` | SD port: D0 = CS asserted, D1 = SCK, D2 = MOSI |
-| `OUT 1–4`, `OUT 6` | Nothing |
-| `INP n` | Nothing drives the bus: reads `FF` and stores `FF` at `M(R(X))` |
+The `/XSEL` window reads `FF` and ignores writes. `OUT 5` and `OUT 7` are the only ports with anything on them. `INP n`
+finds nothing driving the bus: it reads `FF` and stores `FF` at `M(R(X))`.
 
 Reset (the page's Reset button, `reset()` in the API) clears the bank register and sets the SD port to CS deasserted,
 SCK low, MOSI high. RAM and the card's own state are kept. `EF1` is the card's MISO: `B1` branches when MISO is 1.

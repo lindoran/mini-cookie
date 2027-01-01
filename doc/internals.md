@@ -3,14 +3,16 @@
 ## Why BASIC is a re-implementation of SE BASIC 4
 SE BASIC 4 is about 19K lines of Z80, built on the ZX Spectrum ROM design: a stack calculator, screen and
 sound drivers, a preprocessor and a Z80-specific memory model. A line-by-line transcode would come out far
-over the 25-30K you ruled out, and most of it (display, tape, sound) has no counterpart here. What is kept
+over the 25-30K limit set for the project, and most of it (display, tape, sound) has no counterpart here. What is kept
 from SE BASIC is the language (Microsoft style statements, `?` for PRINT, keywords tokenised on entry) and the
 number format (40-bit extended Microsoft Binary Format), so numbers and later data files stay compatible. The
-interpreter itself is new and small. If you would rather port specific SE BASIC routines (its string
-functions, say), the tokenizer and expression evaluator are laid out to take them.
+interpreter itself is new and small.
 
 ## Size and layout
-The image is 11741 bytes (8000-ADDC). It holds the entry table and the interpreter, with `trans.inc`. SCRT, the serial
+The image (`BASIC.BIN`) is 11741 bytes (8000-ADDC). The boot ROM uses 11270 of its 14336 bytes (`0000-2C05`), which
+leaves 3066.
+
+The image holds the entry table and the interpreter, with `trans.inc`. SCRT, the serial
 console, the SD driver, the FAT16 file layer, floating point and the number library are in the boot ROM, reached through the jump
 table at `0100` (`../osapi.inc`; names in `../basic/rom.inc`). Cold and warm start check the ROM's signature and version first.
 `asl` stops the build if less than 4K is left for strings.
@@ -48,8 +50,10 @@ The hardware address map is in [memory-map.md](memory-map.md). All addresses her
 | EB00-EFFF | string descriptors, temporary string stack, string state, `VAL` buffer |
 | F000-F22F | number work area, interpreter state, input buffers |
 | F230-F2FF | free for machine code (`USERML`) |
-| F300-F79F | **file layer**: two 512 byte buffers, state, channel blocks |
-| F800-FA5F | SD buffer and workspace, FP1/FP2 |
+| F300-F79F | file layer: buffers and state, laid out in [filesystem.md](filesystem.md) |
+| F800-F9FF | SD sector buffer (boot, and the file layer's FAT and directory sector) |
+| FA00-FA3F | SD driver and boot loader workspace |
+| FA40-FA64 | floating point work area |
 | FB00-FCFF | control stack (GOSUB 5 bytes, FOR 17 bytes, type byte last) |
 | FD00-FDFF | expression stack (5 byte values) |
 | FE00-FFFF | CPU stack |
@@ -84,7 +88,3 @@ used), R4-R7, RE.0, R1, `SDLBA`. A 512 byte read takes about 105 ms and a write 
 | 21 | CMD24 (write) rejected |
 | 22 | the card did not accept the data (CRC or write error response) |
 | 23 | the card stayed busy for about 2 s after the write |
-
-## RAM used
-
-`F800-F9FF` is the sector buffer and `FA00-FA3F` the driver and boot workspace (`../memlayout.inc`).

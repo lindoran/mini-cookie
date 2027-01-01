@@ -114,7 +114,7 @@ LENV    equ     BS+2Ah
 RELM    equ     BS+2Bh
 POWN    equ     BS+2Ch
 TOKV    equ     BS+2Dh
-OUTMODE equ     BS+2Eh          ; 0 = serial, 1 = file channel 1 (SAVE)
+OUTMODE equ     BS+2Eh          ; 0 = console, 1 = file (channel in OUTCH), 2 = STR$
 FERRV   equ     BS+2Fh          ; first file error while saving
 TRAMP   equ     BS+30h          ; 3 bytes of RAM code: LBR target
 RNDSEED   equ     BS+34h          ; 4 RND state, never zero

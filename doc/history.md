@@ -66,6 +66,16 @@ keep room for them.
    must preserve and how it returns (`basic/entry.inc`); test with a routine that is `BLOAD`ed and uses the entry table
    (done)
 
+## Space before and after each step
+
+| After | Strings | ROM free |
+|---|---|---|
+| before step 7 (measured) | 7.0K | 10.7K |
+| 7.1 (measured) | 12.75K | 6.2K |
+| 7.2 (measured) | 15.75K | 3.4K |
+| step 6 session 4 (measured) | 15.25K | 3.0K |
+| 7.3 (estimate) | 16.75K | 1.5K |
+
 ## Session log
 
 | Date | Done | Image | Notes |
@@ -87,3 +97,4 @@ keep room for them.
 | 2026-12-31 | documentation D1: page renamed to `mc1802.html`, false statements fixed | unchanged | emulator only |
 | 2026-12-31 | documentation D2: documents gathered in `doc/`, indexed from `README.md` | unchanged | comments and documents only |
 | 2026-12-31 | documentation D3: `doc/basic.md` rewritten from the source; `basic/t/docs.js` runs its examples and checks keywords and error messages; fixed a check in `t/rom.js` that could not fail | unchanged | emulator only |
+| 2026-12-31 | documentation D4: documents checked against source and GAL files; duplicates replaced by links; ATtiny 8 MHz claim and old SD speed estimate removed | unchanged | comments and documents only |

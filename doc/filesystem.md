@@ -48,14 +48,15 @@ ROM jump table only (`osapi.inc`, `emulator/fsline.inc`): `FSGETLN` reads a line
 | F300-F4FF, F500-F6FF | channel 0 / channel 1 data buffers |
 | F700-F75F | state (volume layout, free-cluster hint, temporaries, name buffer at F737) |
 | F760-F79F | the two channel control blocks (32 bytes each) |
-| F800-F9FF | SD driver's boot buffer, used here for FAT and directory sectors (one sector cached) |
+
+It also caches one FAT or directory sector in the SD sector buffer (see [internals.md](internals.md#ram-used-by-basic)).
 
 RAM is random at power-up; the first call clears the state (two magic bytes at F75D).
 Cost: about 4.3K of ROM and 1.2K of RAM.
 
 ## Tests
 `emulator/testfs.js` builds real FAT16 images with `mkfs.fat` / `mtools`, runs the ROM in the emulator, and checks the card
-afterwards with `mcopy` and `fsck.fat -n` (needs `dosfstools` and `mtools`; takes about five minutes). It covers read and write at
+afterwards with `mcopy` and `fsck.fat -n` (needs `dosfstools` and `mtools`; takes a few minutes). It covers read and write at
 sizes from 0 to 20000 bytes on 1, 4 and 8 sectors per cluster, superfloppy and partitioned cards, SDSC and SDHC, overwrite,
 delete and reuse, two channels, disk full, directory full, FAT12 / FAT32 / blank cards refused. `basic/t/files.js` does the same
 through BASIC. **None of this has run on hardware**: the emulator models SPI framing and timing but not your card's quirks.

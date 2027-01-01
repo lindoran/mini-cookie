@@ -2,6 +2,9 @@
 
 ATtiny85 clock divider and power-on/reset supervisor firmware ([Arduino.ino](Arduino.ino)) built for ATTinyCore.
 
+**Status:** no mini-cookie hardware has been assembled, so the timing and wiring described here are not confirmed on a
+board.
+
 ## Overview
 
 - **Clock output (Pin 3 / `PB4` / `OC1B`):** Outputs `f_clk / 2` (`4 MHz`, 50% duty cycle) from the ATtiny85's internal `8 MHz` RC oscillator.

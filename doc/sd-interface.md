@@ -24,14 +24,9 @@ The 1802 has no SPI hardware. The GAL turns one I/O port (**port 7**) into three
 
 Selection is by I/O port, not by memory address: the 1802 presents the port number on N2:N0 during an `OUT`/`INP` instruction, and the GAL responds only when N = 111 (port 7). During all other instructions N = 000, so the latch holds its state.
 
-## I/O port allocation
+## I/O port
 
-| Port | Use |
-| :-- | :-- |
-| 5 | Memory bank register (second GAL, see [memory-map.md](memory-map.md)) |
-| 6 | Reserved for the hardware shift-register upgrade (see [Upgrade path](#upgrade-path)) |
-| 7 | SD card (this document) |
-| 1-4 | Free |
+The card is on **port 7**. All port assignments are in [memory-map.md](memory-map.md#32-why-port-5).
 
 ## Parts
 
@@ -168,13 +163,11 @@ CMD0 and CMD8 need correct CRCs (shown above); after that the card ignores CRC u
 
 ### Speed
 
-Roughly 16 `OUT`s plus shifting and sampling per byte, which works out to about **4 KB/s** (a 512-byte block in roughly 120–170 ms). *(Estimate, not measured on hardware.)* Fine for loading programs; slow for large images.
-
 Emulator cycle counts (4 MHz, `emulator/sdtest.asm`, not a hardware measurement): a general byte routine like the one
 above takes about 584 ms per 512-byte block (0.9 KiB/s). With the data phase done by an unrolled read-only loop
 (`OUT`, `OUT`, `SHL`, `BN1` per bit, MOSI held high) a block takes about 106 ms (4.7 KiB/s), so the estimate above is
-reachable only with a loop like that. The write path in `sdtest.asm` uses the general routine for the 512 data bytes; I did not write
-an unrolled write loop, so there is no write figure.
+needed for that read speed. `sdtest.asm` has no unrolled write loop, so there is no write figure for it. The ROM driver's
+speeds are in [internals.md](internals.md#sd-driver).
 
 ## Bring-up checklist
 
@@ -189,7 +182,7 @@ an unrolled write loop, so there is no write figure.
 
 - **MISO may float:** some modules tri-state MISO when CS is high. If you see a floating MISO, add a weak pull-up (about 47–100 kΩ) on the GAL's MISO input.
 - **Power:** the module regulates the card's 3.3 V from your 5 V rail; keep bulk capacitance near it.
-- **8 MHz clock not needed:** the latch is clocked by TPB, so this design does not use the ATtiny's 8 MHz output.
+- **Clock:** the latch is clocked by TPB, so the port needs no clock of its own.
 - **Reuse of the hardware:** nothing is hard-wired for SD only; the same three bits can drive any SPI device.
 
 ## Upgrade path
@@ -206,21 +199,8 @@ If bit-bang is too slow, add a **74HCT299** (not HC or LS) as a hardware shift r
 
 Rebuild in `GAL/bit-bang sd/`: `galasm mcsd.pld` (GALasm 2.1, GAL22V10).
 
-### GAL equations (port 7, N2 N1 N0 = 111)
-
-```
-CSR.R   = N2*N1*N0*/MRD*D0  + /N2*CSR   + /N1*CSR   + /N0*CSR   + MRD*CSR
-SCKR.R  = N2*N1*N0*/MRD*D1  + /N2*SCKR  + /N1*SCKR  + /N0*SCKR  + MRD*SCKR
-MOSIL.R = N2*N1*N0*/MRD*/D2 + /N2*MOSIL + /N1*MOSIL + /N0*MOSIL + MRD*MOSIL
-
-CSn  = /CSR
-SCK  = SCKR
-MOSI = /MOSIL
-EF1  = /MISO
-AR   = /CLRn
-```
-
-The registers are clocked by TPB, which pulses every machine cycle, so each holds its value unless `OUT 7` is executing.
+The equations are in [`mcsd.pld`](<../GAL/bit-bang sd/mcsd.pld>). The registers are clocked by TPB, which pulses every
+machine cycle, so each holds its value unless `OUT 7` is executing.
 
 ## Unverified items
 
@@ -229,7 +209,7 @@ Nothing here has been run on a real GAL, 1802 or card.
 - **GAL:** assembled with GALasm and the fuse map read back; the latch logic was checked in a behavioural model of the equations, not in a simulator of the fuse map or on hardware. The reset output levels are expected, not confirmed.
 - **1802:** checked against the CDP1802 datasheet: `MRD` is low during `OUT` and high during `INP` (Table 2), `N0-N2` are low except during an I/O instruction, `TPB` with `MRD` and `N` is the datasheet's own I/O strobe (Figure 11), and the EF pin polarity matches. Timing on the real board at your clock speed is not measured.
 - **Voltage levels:** the GAL's input threshold for the module's 3.3 V MISO, and the 1802's input threshold, are from memory. Check VIH for your GAL part and measure the module.
-- **Module:** I have not seen your module; variants differ in level shifting and MISO behaviour.
-- **Speed and card behaviour:** the speed figure is an estimate, and the software-paced SPI clock has not been tried on a real card.
+- **Module:** no particular module has been examined; variants differ in level shifting and MISO behaviour.
+- **Speed and card behaviour:** speeds are emulator cycle counts, and the software-paced SPI clock has not been tried on a real card.
 - **SD command details:** standard values from the SD simplified specification, not checked against your card.
 - **Emulator:** the card model in `emulator/core.js` was written from this document and the same specification, and `sdtest.asm` passes against it. That shows the document and the model agree, not that a real card behaves this way. Details the model assumes: a pull-up on MISO (a missing or deselected card reads `FF`), `INP 5` / `INP 7` read `FF`, one idle byte before R1, data response `E5`, access and busy times as byte counts, and CMD0/CMD8 CRC checked.

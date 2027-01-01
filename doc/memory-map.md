@@ -54,7 +54,7 @@ Chip B is 32 KB but only a 16 KB window is visible at once, so the other half is
 register selects it. Total RAM is 64 KB; 48 KB is visible at any moment.
 
 The SD interface decodes by **I/O port, not by address** ([sd-interface.md](sd-interface.md)), so it uses none of this map.
-The memory decode that exists today is not in the repository; this GAL replaces it.
+This GAL is the whole memory decode. No hardware has been built.
 
 The ROM now ends at `37FF`, not `1FFF`: the GAL gives the ROM the whole low 16 KB *except* the top 2 KB, which
 becomes the `/XSEL` window. The 6 KB gained is `2000-37FF`; the window shrank from 8 KB to 2 KB. A memory-mapped
@@ -75,7 +75,8 @@ no `A13` pin, so `2000-37FF` would just repeat `0000-17FF`. Use a 16 KB or large
 - `/CE` = `/ROMCE`, `/OE` = `/MRD`, as before.
 
 The ROM image is `emulator/bootrom.bin` (boot only, see [boot.md](boot.md)). It is 14,336 bytes (`0000-37FF`, padded with `FF`). Program it at address 0 of
-the chip. The boot ROM is 11270 bytes of code and padding (`0000-2C05`); the rest reads `FF`. The OS jump table for BASIC is at `0100` (`osapi.inc`).
+the chip. The rest of the chip image reads `FF`. How much of it is used, and the
+jump table in it, are in [internals.md](internals.md).
 
 ## 2. Chip selects
 
@@ -282,7 +283,7 @@ Still open, because they depend on your parts and wiring:
 `emulator/testmini.js` checks the ROM edge with marker bytes and runs `banktest` and `sdtest` through the boot ROM's
 HEX loader. This is the emulator agreeing with this document, not with hardware.
 
-To run either on the board: reset with no bootable card, press Enter, and send `banktest.hex` or `sdtest.hex`.
+To run either, once a board is built: reset with no bootable card, press Enter, and send `banktest.hex` or `sdtest.hex`.
 `sdtest` writes block 5 of the card: use a scratch card.
 
 - Not modelled: an 8 KB ROM chip answering in `2000-37FF` (it would alias, see 1.1).

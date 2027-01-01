@@ -50,11 +50,11 @@ This file is the hand-off between work sessions. One session does one step. Read
 
 | Item | State |
 |---|---|
-| BASIC | 11741 bytes at `8000-ADDC`; program and arrays `4000-79FF` (14.8K); strings `AE00-EAFF` (15.25K) |
+| BASIC and ROM sizes | see [doc/internals.md](doc/internals.md#size-and-layout) |
 | Language | numbers, strings, `SIN COS ATN LOG EXP SQR RND TAB CLS`, `^`, `DIM`, `DATA/READ/RESTORE`, flow control with `ELSE` and `ON`, `RUN "name"`, `LOAD SAVE FILES KILL BLOAD BSAVE`, `OPEN PRINT# INPUT# CLOSE EOF`, `CALL USR` |
 | Missing | nothing from step 6 |
-| ROM | `emulator/bootrom.asm`, 11270 bytes of 14K: autobaud, FAT16 boot, error messages, HEX recovery loader, jump table, SCRT, console, SD, file system, floating point, number library |
-| Boot | reset, Enter, then `BASIC.BIN` from the card to `8000` (limit 27135 bytes), `OK` |
+| ROM contents | autobaud, FAT16 boot, error messages, HEX recovery loader, jump table, SCRT, console, SD, file system, floating point, number library |
+| Boot | reset, Enter, then `BASIC.BIN` from the card, `OK` ([doc/boot.md](doc/boot.md)) |
 | Addresses | all RAM addresses are in `memlayout.inc` |
 | Stack use (deepest in tests) | CPU 94 of 512 bytes, temporary strings 4 of 32 (unchanged since step 7) |
 | Hardware | none assembled; everything is emulation only |
@@ -62,41 +62,11 @@ This file is the hand-off between work sessions. One session does one step. Read
 Details: [the language](doc/basic.md), [internals](doc/internals.md), [memory map](doc/memory-map.md), [files](doc/filesystem.md),
 [boot](doc/boot.md), [SD interface](doc/sd-interface.md).
 
-## 4. Target
+## 4. Space (check this every step)
 
-| Range | Use |
-|---|---|
-| `0000-37FF` | boot ROM (reset vector) |
-| `3800-3FFF` | display memory |
-| `4000-7FFF` | BASIC program (and whatever fits with it); chip B, 2 banks, second bank unused at first |
-| `8000-xxxx` | BASIC image: interpreter and `trans.inc`. Never banked |
-| `xxxx-FFFF` | workspace, stacks, string descriptors and string heap |
-
-Step 7 changes the `0000-37FF` and `8000-xxxx` rows. Console, SD and file system (7.1), number library and floating point
-(7.2) are in ROM.
-
-### The space budget (check this every step)
-`8000-FFFF` is 32K and holds the image and the data. Strings run from the first page after the image to `STRTOP`
-(`EB00`). Banking stays as it is, with arrays in the program window.
-
-ROM: 14336 bytes, 11270 used, **3066 free** (measured after step 6 session 4). Component sizes:
-
-| Component | Bytes | Step |
-|---|---|---|
-| File system `emulator/fs.inc` | 4342 | 7.1 (done) |
-| SD driver `emulator/sdrom.inc` | 1193 | 7.1 (done) |
-| Serial and call/return `basic/console.inc` | 256 | 7.1 (done) |
-| Number library `emulator/numlib.inc` | 2080 | 7.2 (done) |
-| Floating point `emulator/fpmath.inc` | 848 | 7.2 (done) |
-| `SIN COS ATN LOG EXP`, `^` `basic/trans.inc` | 1540 | 7.3 (optional) |
-
-| After | Strings | ROM free |
-|---|---|---|
-| before step 7 (measured) | 7.0K | 10.7K |
-| 7.1 (measured) | 12.75K | 6.2K |
-| 7.2 (measured) | 15.75K | 3.4K |
-| step 6 session 4 (measured) | 15.25K | 3.0K |
-| 7.3 (estimate) | 16.75K | 1.5K |
+The address map is in [doc/memory-map.md](doc/memory-map.md); how BASIC uses RAM, and the current image and ROM sizes, are
+in [doc/internals.md](doc/internals.md). Update the sizes there when a step changes them. The image and the string space
+share `8000` up to `STRTOP`, so every byte moved from the image to the ROM can become string space.
 
 ## 5. Steps
 
@@ -104,11 +74,11 @@ Steps 1-7.2 and step 6 sessions 1-5 are done: see [doc/history.md](doc/history.m
 [DOCPLAN.md](DOCPLAN.md). Still open:
 
 ### Step 7.3: transcendental functions to ROM (optional)
-- Only if the ROM still has room for fixes. `trans.inc` leaves through `ILLQ`, `OVERR` and `DIVZ` in BASIC, so it
+- `basic/trans.inc` (`SIN COS ATN LOG EXP`, `^`) is 1540 bytes. Only if the ROM still has room for fixes afterwards. `trans.inc` leaves through `ILLQ`, `OVERR` and `DIVZ` in BASIC, so it
   would need to return an error code or use RAM jumps.
 
 **Cost to accept:** a fix in a moved part means reprogramming the ROM, not copying a file to the card. `BASIC.BIN`
-and the ROM must match in interface version.
+needs a ROM of its interface version or later.
 
 ### Later
 6845 display driver, semigraphics, keyboard. Only the console routines from step 2 should need to change.
@@ -119,7 +89,7 @@ and the ROM must match in interface version.
 |---|---|
 | Data file choices to confirm: `OPEN "I"/"O",#n,"name"`, one value per line for `INPUT#`, `STOP` closes files | before programs depend on them |
 | Jump table at `0100` (built there): confirm the address | before anything else is loaded from the card |
-| Do step 7.3, or keep that ROM free? 3066 bytes are free; `trans.inc` is 1540; it would give back about 1.5K of strings | any time |
+| Do step 7.3, or keep that ROM free? `basic/trans.inc` is 1540 bytes and would give back about 1.5K of strings; ROM free is in `doc/internals.md` | any time |
 | `CALL` / `USR` as built (address each time, 16 bit `RF` in and out, result signed): confirm | before routines depend on it |
 | Confirm the two step 5 defaults in section 2 | any time |
 | 600 baud with CR LF fails in the ROM's HEX loader (LF arrives while parsing). Fix, or leave documented? | any time |

@@ -36,8 +36,6 @@ matching the ROM's partition support. Use `--size-mib`, `--spc`, `--root-entries
 source directories copy their top-level files. The mini-cookie ROM uses the root directory and 8.3 names, so an explicit
 `--file SOURCE=NAME.EXT` target name is useful for files with dots or long host names.
 
-Serial uses `Q` (out) and `EF3` (in). `EF1` is the SD card's MISO.
-
 > **Emulator:** the browser emulator models this map: the second RAM chip, the bank register (`OUT 5`) and the SD
 > port (`OUT 7`, `EF1`, with a card you load from an image file). It follows the documents in this repository; nothing
-> in it has been compared with the real board. See [emulator/README.md](emulator/README.md).
+> in it has been compared with hardware. See [emulator/README.md](emulator/README.md).

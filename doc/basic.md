@@ -161,7 +161,7 @@ item reads as 0, and `RESTORE [line]` rewinds. Put `DATA` on a line of its own.
 ## Arrays
 
 `DIM A(n)`, `DIM A$(n,m)`: up to 4 dimensions, subscripts from 0. Without `DIM` every dimension is 0-10. `RUN` and
-`NEW` discard arrays. Program and arrays share about 14.8K.
+`NEW` discard arrays. Program and arrays share one space; its size is in [internals.md](internals.md#ram-used-by-basic).
 
 ```basic
 10 DIM A$(2,3):A$(2,3)="corner"
@@ -204,7 +204,7 @@ grows and fail from 2^24.
 
 ## Strings
 
-Up to 255 characters. About 15.25K of string space.
+Up to 255 characters. Strings have their own space ([size](internals.md#ram-used-by-basic)).
 
 | Function | Value |
 |---|---|

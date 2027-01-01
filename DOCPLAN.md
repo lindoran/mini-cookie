@@ -3,7 +3,7 @@
 Goal: each fact is written in one place, a reader can find it from `README.md`, and no name or sentence describes an
 earlier design.
 
-**Status:** D1-D3 done (2026-12-31). D4 is next. No hardware is assembled; everything is emulation.
+**Status:** D1-D4 done (2026-12-31). D5 is next. No hardware is assembled; everything is emulation.
 
 ## 1. What was wrong (checked 2026-12-31, before D1)
 
@@ -58,7 +58,7 @@ source comments mention.
 **D3. BASIC reference (done).** Write `doc/basic.md` from the interpreter source and tests, not from the old notes.
 *Done when:* every keyword in `KWTAB` is listed and every example runs in the emulator.
 
-**D4. Technical pass.** Check the other documents against source, `memlayout.inc`, `osapi.inc` and the GAL file.
+**D4. Technical pass (done).** Check the other documents against source, `memlayout.inc`, `osapi.inc` and the GAL file.
 Remove duplicates in favour of links. Mark what is unconfirmed without the real board.
 *Done when:* each address and size is stated in one document.
 
