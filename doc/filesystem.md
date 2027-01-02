@@ -52,7 +52,7 @@ ROM jump table only (`osapi.inc`, `emulator/fsline.inc`): `FSGETLN` reads a line
 It also caches one FAT or directory sector in the SD sector buffer (see [internals.md](internals.md#ram-used-by-basic)).
 
 RAM is random at power-up; the first call clears the state (two magic bytes at F75D).
-Cost: about 4.3K of ROM and 1.2K of RAM.
+Cost: about 4.2K of ROM and 1.2K of RAM.
 
 ## Tests
 `emulator/testfs.js` builds real FAT16 images with `mkfs.fat` / `mtools`, runs the ROM in the emulator, and checks the card

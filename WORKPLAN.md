@@ -16,6 +16,8 @@ This file is the hand-off between work sessions. One session does one step. Read
 
 **Before finishing**
 - All tests pass, or the failures are listed in the log in `doc/history.md`.
+- **A step is not done until its documents are.** Update them in the same session; `basic/build.sh` ends with
+  `scripts/checkdocs.py`, which checks links and the sizes and addresses the documents state.
 - Record image size, ROM size, and deepest CPU and temporary-string stack use. The tests print `stack high water:` lines
   (`emulator/stackwater.js`); record the largest of each.
 - Update the status table and decisions, and add a line to the log in `doc/history.md`. Deliver the whole repo as a zip; commit it before the next session.

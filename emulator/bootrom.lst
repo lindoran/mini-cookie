@@ -1,4 +1,4 @@
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 1 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 1 - 01/02/27 00:27:29
 
 
        1/   0 :                         ;============================================================================
@@ -61,7 +61,7 @@
 (1)   38/   0 :                         ; call op with RF = addr (number library copy routines)
 (1)   39/   0 :                         fop     macro   op,addr
 (1)   40/   0 :                                 ldp     rf,addr
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(defs.inc) - Page 2 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(defs.inc) - Page 2 - 01/02/27 00:27:29
 
 
 (1)   41/   0 :                                 call    op
@@ -124,7 +124,7 @@
 (1)   54/   0 : =0F733H                 FS_TC   equ     FSW+33h         ; 2
 (1)   55/   0 : =0F735H                 FS_TD   equ     FSW+35h         ; 2
 (1)   56/   0 : =0F737H                 FS_NB   equ     FSW+37h         ; 12 name buffer (BASIC writes it too)
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(memlayout.inc) - Page 3 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(memlayout.inc) - Page 3 - 01/02/27 00:27:29
 
 
 (1)   57/   0 : =0F743H                 FS_MODE equ     FSW+43h
@@ -187,7 +187,7 @@
 (1)  114/   0 : =0F06BH                 RELM    equ     BS+2Bh
 (1)  115/   0 : =0F06CH                 POWN    equ     BS+2Ch
 (1)  116/   0 : =0F06DH                 TOKV    equ     BS+2Dh
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(memlayout.inc) - Page 4 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(memlayout.inc) - Page 4 - 01/02/27 00:27:29
 
 
 (1)  117/   0 : =0F06EH                 OUTMODE equ     BS+2Eh          ; 0 = console, 1 = file (channel in OUTCH), 2 = STR$
@@ -250,7 +250,7 @@
 (1)  174/   0 : =0FA33H                 FSEC    equ     FW+19           ; sectors still to load
 (1)  175/   0 : =0FA34H                 FDST    equ     FW+20           ; 2 bytes
 (1)  176/   0 : =0FA36H                 FCNT    equ     FW+22           ; root sectors left / sectors left in cluster
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(memlayout.inc) - Page 5 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(memlayout.inc) - Page 5 - 01/02/27 00:27:29
 
 
 (1)  177/   0 : =0FA38H                 SDLBAW  equ     FW+24           ; block number being built
@@ -313,7 +313,7 @@
 (1)   11/   0 :                         ;  OS_SCALL and OS_SRET are the SCRT call and return: load them into R4 and R5.
 (1)   12/   0 :                         ;  The others are SCRT calls; registers and errors are described in
 (1)   13/   0 :                         ;  basic/console.inc, emulator/sdrom.inc, fs.inc, fpmath.inc, numlib.inc and fsline.inc.
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(osapi.inc) - Page 6 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(osapi.inc) - Page 6 - 01/02/27 00:27:29
 
 
 (1)   14/   0 :                         ;  Version 1: console, SD, files.  Version 2: floating point and numbers.
@@ -376,7 +376,7 @@
 (1)   71/   0 : =1H                     E_DISK  equ     01h
 (1)   72/   0 : =2H                     E_FMT   equ     02h
 (1)   73/   0 : =3H                     E_NOFILE equ    03h
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(osapi.inc) - Page 7 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(osapi.inc) - Page 7 - 01/02/27 00:27:29
 
 
 (1)   74/   0 : =4H                     E_CHAN  equ     04h
@@ -439,7 +439,7 @@
       56/ 10C : =>FALSE                         if      $<>OS_CONIN
       56/ 10C :                                 error   "OS jump table moved"
       56/ 10C : [56]                            endif
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 8 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 8 - 01/02/27 00:27:29
 
 
       56/ 10C : C0 02 61                        lbr     CONIN
@@ -502,7 +502,7 @@
       68/ 130 : =>FALSE                         if      $<>OS_FSGETC
       68/ 130 :                                 error   "OS jump table moved"
       68/ 130 : [68]                            endif
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 9 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 9 - 01/02/27 00:27:29
 
 
       68/ 130 : C0 17 1C                        lbr     FSGETC
@@ -565,7 +565,7 @@
       80/ 154 : =>FALSE                         if      $<>OS_FDIV
       80/ 154 :                                 error   "OS jump table moved"
       80/ 154 : [80]                            endif
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 10 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 10 - 01/02/27 00:27:29
 
 
       80/ 154 : C0 20 A1                        lbr     FDIV
@@ -628,7 +628,7 @@
       92/ 178 : =>FALSE                         if      $<>OS_FINT
       92/ 178 :                                 error   "OS jump table moved"
       92/ 178 : [92]                            endif
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 11 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 11 - 01/02/27 00:27:29
 
 
       92/ 178 : C0 23 6D                        lbr     FINT
@@ -691,7 +691,7 @@
 (1)   25/ 204 : 73                              stxd
 (1)   26/ 205 : 96                              ghi     rlnk
 (1)   27/ 206 : 73                              stxd                    ; push old link
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(console.inc) - Page 12 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(console.inc) - Page 12 - 01/02/27 00:27:29
 
 
 (1)   28/ 207 : 93                              ghi     rpc
@@ -754,7 +754,7 @@
 (2)   28/ 242 : 8E                      K_PQ2X:   glo     re
 (2)   29/ 243 : FF 07                           smi     7
 (2)   30/ 245 : FF 01                   K_PT2:    smi     1
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(conout.inc) - Page 13 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(conout.inc) - Page 13 - 01/02/27 00:27:29
 
 
 (2)   31/ 247 : 3A 45                           bnz     K_PT2
@@ -817,7 +817,7 @@
 (1)   95/ 295 : D5                              sep     rret
 (1)   96/ 296 :                         
 (1)   97/ 296 : =>FALSE                         if      ($-1)>>8 <> CONPAGE>>8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(console.inc) - Page 14 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(console.inc) - Page 14 - 01/02/27 00:27:29
 
 
 (1)   98/ 296 :                                 error   "console page overflowed"
@@ -880,7 +880,7 @@
 (1)  142/ 2D2 : FF 0A                           smi     0Ah
 (1)  143/ 2D4 : C3 02 DC                        lbdf    CHC1
 (1)  144/ 2D7 : FC 3A                           adi     3Ah
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(console.inc) - Page 15 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(console.inc) - Page 15 - 01/02/27 00:27:29
 
 
 (1)  145/ 2D9 : C0 02 21                        lbr     CONOUT
@@ -943,7 +943,7 @@
      136/ 350 : C0 04 67                        lbr     BOOT
      137/ 353 : =>FALSE                         if      (ABL2>>8)<>(AB>>8)
      138/ 353 :                                 error   "autobaud crosses a page"
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 16 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 16 - 01/02/27 00:27:29
 
 
      139/ 353 : [137]                           endif
@@ -1006,7 +1006,7 @@
      196/ 44B : 30 06                           br      LW
      197/ 44D : 89                      LCTL:   glo     rSER            ; control character: ESC / ^C abort, rest ignored
      198/ 44E : FB 1B                           xri     ESC
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 17 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 17 - 01/02/27 00:27:29
 
 
      199/ 450 : 32 59                           bz      LESC
@@ -1069,7 +1069,7 @@
      243/ 49D : C2 05 2C                        lbz     M_E4
      244/ 4A0 : 87                              glo     r7
      245/ 4A1 : FB E5                           xri     0E5h
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 18 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 18 - 01/02/27 00:27:29
 
 
      246/ 4A3 : C2 05 52                        lbz     M_E5
@@ -1132,7 +1132,7 @@
      272/ 56C :                         ; ---- recovery: ENTER retries, ':' records are loaded and run at BASORG ------
      273/ 56C :                         RECOVER:
      274/ 56C : (MACRO)[75]                     call    CONPUTS
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 19 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 19 - 01/02/27 00:27:29
 
 
      274/ 56C : D4                              sep     rcall
@@ -1195,7 +1195,7 @@
      313/ 5E3 : D4                              sep     rcall
      313/ 5E4 : 06 75                           db      (HEXB>>8)&0FFh, HEXB&0FFh
      314/ 5E6 : C3 06 22                        lbdf    LBAD
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 20 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 20 - 01/02/27 00:27:29
 
 
      315/ 5E9 : 98                              ghi     rEND
@@ -1258,7 +1258,7 @@
      361/ 64A : FF 61                           smi     61h
      362/ 64C : CB 06 57                        lbnf    CV0             ; below 'a'
      363/ 64F : FF 06                           smi     6
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 21 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 21 - 01/02/27 00:27:29
 
 
      364/ 651 : C3 06 72                        lbdf    CVBAD           ; above 'f'
@@ -1321,7 +1321,7 @@
      412/ 69F : D5                              sep     rret
      413/ 6A0 : F8 FF                   HBE:    ldi     0FFh
      414/ 6A2 : FC 01                           adi     1               ; D = 0, DF = 1
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 22 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 22 - 01/02/27 00:27:29
 
 
      415/ 6A4 : (MACRO)[95]                     rtn
@@ -1384,7 +1384,7 @@
 (1)   53/ 6A5 :                                 align   256
 (1)   54/ 700 : 01 03                   SDTAB:  db      01h,03h         ; +0  CS on, MOSI 0: SCK low, SCK high
 (1)   55/ 702 : 05 07                           db      05h,07h         ; +2  CS on, MOSI 1
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 23 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 23 - 01/02/27 00:27:29
 
 
 (1)   56/ 704 : 04 06                           db      04h,06h         ; +4  CS off, MOSI 1: idle clock
@@ -1447,7 +1447,7 @@
 (1)  111/ 745 : D5                              sep     rret
 (1)  112/ 746 :                         
 (1)  113/ 746 :                         ; SDDESEL: CS off, then 8 idle clocks so the card releases DO.
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 24 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 24 - 01/02/27 00:27:29
 
 
 (1)  114/ 746 : F8 08                   SDDESEL: ldi    8
@@ -1510,7 +1510,7 @@
 (1)  149/ 839 : 67                              out     7
 (1)  149/ 83A : FE                              shl
 (1)  149/ 83B : 3C 3F                           bn1     $+4
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 25 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 25 - 01/02/27 00:27:29
 
 
 (1)  149/ 83D : F9 01                           ori     01h
@@ -1573,7 +1573,7 @@
 (1)  183/ 86E : FC 00                           adi     SDTAB&0FFh
 (1)  183/ 870 : A8                              plo     sTAB
 (1)  183/ 871 : 67                              out     7
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 26 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 26 - 01/02/27 00:27:29
 
 
 (1)  183/ 872 : 67                              out     7
@@ -1636,7 +1636,7 @@
 (1)  189/ 8AF : 89                              glo     sSH
 (1)  189/ 8B0 : FE                              shl
 (1)  189/ 8B1 : A9                              plo     sSH
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 27 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 27 - 01/02/27 00:27:29
 
 
 (1)  189/ 8B2 : F8 00                           ldi     0
@@ -1699,7 +1699,7 @@
 (1)  225/ 8F3 : 8D                              glo     sRS             ; CRC byte: only CMD0 and CMD8 are checked
 (1)  226/ 8F4 : FB 40                           xri     40h
 (1)  227/ 8F6 : CA 08 FE                        lbnz    SDC2
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 28 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 28 - 01/02/27 00:27:29
 
 
 (1)  228/ 8F9 : F8 95                           ldi     95h
@@ -1762,7 +1762,7 @@
 (1)  269/ 945 : 5C                              str     sWP
 (1)  270/ 946 : CB 09 5E                        lbnf    SDIX
 (1)  271/ 949 : 2C                              dec     sWP
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 29 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 29 - 01/02/27 00:27:29
 
 
 (1)  272/ 94A : 0C                              ldn     sWP
@@ -1825,7 +1825,7 @@
 (1)  311/ 98E : (MACRO)[131]            SDAH:   ldptr   sWP,SDLBA       ; SDHC: copy
 (1)  311/ 98E : F8 FA                           ldi     (SDLBA)>>8
 (1)  311/ 990 : BC                              phi     SWP
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 30 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 30 - 01/02/27 00:27:29
 
 
 (1)  311/ 991 : F8 00                           ldi     (SDLBA)&0FFh
@@ -1888,7 +1888,7 @@
 (1)  345/ 9D9 : (MACRO)[141]                    ldptr   sWP,A_VOLT
 (1)  345/ 9D9 : F8 08                           ldi     (A_VOLT)>>8
 (1)  345/ 9DB : BC                              phi     SWP
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 31 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 31 - 01/02/27 00:27:29
 
 
 (1)  345/ 9DC : F8 D3                           ldi     (A_VOLT)&0FFh
@@ -1951,7 +1951,7 @@
 (1)  375/ A2B : BC                              phi     SWP
 (1)  375/ A2C : F8 0E                           ldi     (SDHCS)&0FFh
 (1)  375/ A2E : AC                              plo     SWP
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 32 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 32 - 01/02/27 00:27:29
 
 
 (1)  376/ A2F : 8D                              glo     sRS
@@ -2014,7 +2014,7 @@
 (1)  402/ A79 : BC                              phi     SWP
 (1)  402/ A7A : F8 0E                           ldi     (SDHCS)&0FFh
 (1)  402/ A7C : AC                              plo     SWP
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 33 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 33 - 01/02/27 00:27:29
 
 
 (1)  403/ A7D : 0C                              ldn     sWP
@@ -2077,7 +2077,7 @@
 (1)  431/ ACA : AD                              plo     sRS
 (1)  432/ ACB : (MACRO)[175]            SIDN:   ldptr   sWP,SDTYPE
 (1)  432/ ACB : F8 FA                           ldi     (SDTYPE)>>8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 34 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 34 - 01/02/27 00:27:29
 
 
 (1)  432/ ACD : BC                              phi     SWP
@@ -2140,7 +2140,7 @@
 (1)  467/ B14 : CA 0B 23                        lbnz    SDRT            ; neither FF nor FE: error token
 (1)  468/ B17 : 9B                              ghi     sBC
 (1)  469/ B18 : FF 01                           smi     1
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 35 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 35 - 01/02/27 00:27:29
 
 
 (1)  470/ B1A : BB                              phi     sBC
@@ -2203,7 +2203,7 @@
 (1)  502/ B64 : D4                              sep     rcall
 (1)  502/ B65 : 07 07                           db      (SDBYTE>>8)&0FFh, SDBYTE&0FFh
 (1)  503/ B67 : (MACRO)[199]                    call    SDW256
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 36 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(sdrom.inc) - Page 36 - 01/02/27 00:27:29
 
 
 (1)  503/ B67 : D4                              sep     rcall
@@ -2266,7 +2266,7 @@
 (1)   15/ BA9 :                         ;                RA.1 = 0 read, 1 write (creates, replaces an existing file)
 (1)   16/ BA9 :                         ;     FSGETC     RA.0 = channel.  DF=0: D = byte.  DF=1: D = error (08 = end of file)
 (1)   17/ BA9 :                         ;     FSPUTC     RA.0 = channel, D = byte.  D = error
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 37 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 37 - 01/02/27 00:27:29
 
 
 (1)   18/ BA9 :                         ;     FSREAD     RA.0 = channel, RF = destination, RC = count.  On return
@@ -2329,7 +2329,7 @@
 (1)   75/ BA9 :                                 adi     off
 (1)   76/ BA9 :                                 plo     reg
 (1)   77/ BA9 :                                 ghi     reg
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 38 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 38 - 01/02/27 00:27:29
 
 
 (1)   78/ BA9 :                                 adci    0
@@ -2392,7 +2392,7 @@
 (1)  133/ BEC : 0B                      SB4L:   ldn     fb
 (1)  134/ BED : 52                              str     rSP
 (1)  135/ BEE : 0A                              ldn     fa
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 39 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 39 - 01/02/27 00:27:29
 
 
 (1)  136/ BEF : 77                              smb
@@ -2455,7 +2455,7 @@
 (1)  188/ C33 : F6                              shr
 (1)  189/ C34 : 5A                              str     fa
 (1)  190/ C35 : 1A                              inc     fa
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 40 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 40 - 01/02/27 00:27:29
 
 
 (1)  191/ C36 : 0A                              ldn     fa
@@ -2518,7 +2518,7 @@
 (1)  219/ C71 : B8                              phi     F8
 (1)  219/ C72 : F8 4F                           ldi     (FS_TA)&0FFh
 (1)  219/ C74 : A8                              plo     F8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 41 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 41 - 01/02/27 00:27:29
 
 
 (1)  219/ C75 : 48                              lda     f8
@@ -2581,7 +2581,7 @@
 (1)  237/ CB6 : (MACRO)[233]            WRSB:   ldptr   fb,SDLBA
 (1)  237/ CB6 : F8 FA                           ldi     (SDLBA)>>8
 (1)  237/ CB8 : BB                              phi     FB
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 42 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 42 - 01/02/27 00:27:29
 
 
 (1)  237/ CB9 : F8 00                           ldi     (SDLBA)&0FFh
@@ -2644,7 +2644,7 @@
 (1)  260/ CFF : F8 00                           ldi     0
 (1)  261/ D01 : 5B                              str     fb
 (1)  262/ D02 : 1B                              inc     fb
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 43 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 43 - 01/02/27 00:27:29
 
 
 (1)  263/ D03 : 5B                              str     fb
@@ -2707,7 +2707,7 @@
 (1)  296/ D58 : BB                              phi     FB
 (1)  296/ D59 : F8 03                           ldi     (FS_PART+3)&0FFh
 (1)  296/ D5B : AB                              plo     FB
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 44 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 44 - 01/02/27 00:27:29
 
 
 (1)  297/ D5C : 4A                              lda     fa
@@ -2770,7 +2770,7 @@
 (1)  326/ DA0 : 4A                              lda     fa
 (1)  327/ DA1 : 5B                              str     fb
 (1)  328/ DA2 : (MACRO)[258]                    ldptr   fb,FS_RENT+1
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 45 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 45 - 01/02/27 00:27:29
 
 
 (1)  328/ DA2 : F8 F7                           ldi     (FS_RENT+1)>>8
@@ -2833,7 +2833,7 @@
 (1)  362/ DE5 : 18                              inc     f8
 (1)  362/ DE6 : 8C                              glo     FC
 (1)  362/ DE7 : 58                              str     f8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 46 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 46 - 01/02/27 00:27:29
 
 
 (1)  363/ DE8 : (MACRO)[264]                    ldptr   fa,FS_T4A+2             ; totsec16 == 0 -> use the 32 bit field at 20h
@@ -2896,7 +2896,7 @@
 (1)  385/ E2B : AA                              plo     FA
 (1)  386/ E2C : (MACRO)[273]                    call    ADDI4
 (1)  386/ E2C : D4                              sep     rcall
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 47 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 47 - 01/02/27 00:27:29
 
 
 (1)  386/ E2D : 0B F9                           db      (ADDI4>>8)&0FFh, ADDI4&0FFh
@@ -2959,7 +2959,7 @@
 (1)  403/ E70 :  (MACRO-2)[286]                 ldptr   f8,FS_RENT
 (1)  403/ E70 : F8 F7                           ldi     (FS_RENT)>>8
 (1)  403/ E72 : B8                              phi     F8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 48 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 48 - 01/02/27 00:27:29
 
 
 (1)  403/ E73 : F8 15                           ldi     (FS_RENT)&0FFh
@@ -3022,7 +3022,7 @@
 (1)  437/ EBF : AA                              plo     FA
 (1)  438/ EC0 : (MACRO)[292]                    ldptr   fb,FS_T4B
 (1)  438/ EC0 : F8 F7                           ldi     (FS_T4B)>>8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 49 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 49 - 01/02/27 00:27:29
 
 
 (1)  438/ EC2 : BB                              phi     FB
@@ -3085,7 +3085,7 @@
 (1)  457/ F07 : CA 0F 1E                        lbnz    MNT12
 (1)  458/ F0A : 4A                              lda     fa
 (1)  459/ F0B : CA 0F 1E                        lbnz    MNT12
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 50 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 50 - 01/02/27 00:27:29
 
 
 (1)  460/ F0E : 4A                              lda     fa                      ; clusters < 65536
@@ -3148,7 +3148,7 @@
 (1)  495/ F5D : F8 01                           ldi     1
 (1)  496/ F5F : 5B                              str     fb
 (1)  497/ F60 : F8 00                           ldi     0
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 51 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 51 - 01/02/27 00:27:29
 
 
 (1)  498/ F62 : (MACRO)[309]            MNTX:   rtn
@@ -3211,7 +3211,7 @@
 (1)  534/ FA2 : FE                              shl
 (1)  535/ FA3 : 5A                              str     fa
 (1)  536/ FA4 : 2A                              dec     fa
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 52 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 52 - 01/02/27 00:27:29
 
 
 (1)  537/ FA5 : 0A                              ldn     fa
@@ -3274,7 +3274,7 @@
 (1)  563/ FE7 : (MACRO)[325]                    call    ADDI4
 (1)  563/ FE7 : D4                              sep     rcall
 (1)  563/ FE8 : 0B F9                           db      (ADDI4>>8)&0FFh, ADDI4&0FFh
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 53 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 53 - 01/02/27 00:27:29
 
 
 (1)  564/ FEA : (MACRO)[326]                    ldptr   fa,FS_T4B
@@ -3337,7 +3337,7 @@
 (1)  588/1027 : F8 35                           ldi     (FS_TD)&0FFh
 (1)  588/1029 : A8                              plo     F8
 (1)  588/102A : 9C                              ghi     FC
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 54 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 54 - 01/02/27 00:27:29
 
 
 (1)  588/102B : 58                              str     f8
@@ -3400,7 +3400,7 @@
 (1)  607/106C : 5B                              str     fb
 (1)  608/106D : (MACRO)[346]            FSL:    ldptr   fb,FS_TC
 (1)  608/106D : F8 F7                           ldi     (FS_TC)>>8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 55 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 55 - 01/02/27 00:27:29
 
 
 (1)  608/106F : BB                              phi     FB
@@ -3463,7 +3463,7 @@
 (1)  623/10B1 : (MACRO)[357]                    ldm     fc,FS_MAXC
 (1)  623/10B1 :  (MACRO-2)[358]                 ldptr   f8,FS_MAXC
 (1)  623/10B1 : F8 F7                           ldi     (FS_MAXC)>>8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 56 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 56 - 01/02/27 00:27:29
 
 
 (1)  623/10B3 : B8                              phi     F8
@@ -3526,7 +3526,7 @@
 (1)  639/10F0 : B8                              phi     F8
 (1)  639/10F1 : F8 46                           ldi     (FS_AC)&0FFh
 (1)  639/10F3 : A8                              plo     F8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 57 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 57 - 01/02/27 00:27:29
 
 
 (1)  639/10F4 : 48                              lda     f8
@@ -3589,7 +3589,7 @@
 (1)  656/1138 : A8                              plo     F8
 (1)  656/1139 : 48                              lda     f8
 (1)  656/113A : BC                              phi     FC
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 58 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 58 - 01/02/27 00:27:29
 
 
 (1)  656/113B : 08                              ldn     f8
@@ -3652,7 +3652,7 @@
 (1)  675/117A : B8                              phi     F8
 (1)  675/117B : F8 48                           ldi     (FS_AL)&0FFh
 (1)  675/117D : A8                              plo     F8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 59 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 59 - 01/02/27 00:27:29
 
 
 (1)  675/117E : 9C                              ghi     FC
@@ -3715,7 +3715,7 @@
 (1)  696/11B8 : F8 F7                           ldi     (FS_TD)>>8
 (1)  696/11BA : B8                              phi     F8
 (1)  696/11BB : F8 35                           ldi     (FS_TD)&0FFh
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 60 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 60 - 01/02/27 00:27:29
 
 
 (1)  696/11BD : A8                              plo     F8
@@ -3778,7 +3778,7 @@
 (1)  728/11FF : AA                              plo     fa
 (1)  729/1200 : F8 00                           ldi     0
 (1)  730/1202 : (MACRO)[404]                    rtn
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 61 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 61 - 01/02/27 00:27:29
 
 
 (1)  730/1202 : D5                              sep     rret
@@ -3841,7 +3841,7 @@
 (1)  760/1249 : 0B                              ldn     fb
 (1)  761/124A : FA 08                           ani     08h                     ; volume label or long name part
 (1)  762/124C : CA 12 BB                        lbnz    LKNX
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 62 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 62 - 01/02/27 00:27:29
 
 
 (1)  763/124F : (MACRO)[413]                    ldm     fd,FS_NAMEP
@@ -3904,7 +3904,7 @@
 (1)  787/1293 : 58                              str     f8
 (1)  788/1294 : C0 12 BB                        lbr     LKNX
 (1)  789/1297 : (MACRO)[421]            LKEND:  ldptr   fb,FS_FREEI
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 63 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 63 - 01/02/27 00:27:29
 
 
 (1)  789/1297 : F8 F7                           ldi     (FS_FREEI)>>8
@@ -3967,7 +3967,7 @@
 (1)  804/12D8 : FC 1A                           adi     26
 (1)  805/12DA : AB                              plo     fb
 (1)  806/12DB : 9A                              ghi     fa
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 64 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 64 - 01/02/27 00:27:29
 
 
 (1)  807/12DC : 7C 00                           adci    0
@@ -4030,7 +4030,7 @@
 (1)  832/1326 : 8C                              glo     FC
 (1)  832/1327 : 58                              str     f8
 (1)  833/1328 : (MACRO)[439]                    ldm     fc,FS_DC
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 65 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 65 - 01/02/27 00:27:29
 
 
 (1)  833/1328 :  (MACRO-2)[440]                 ldptr   f8,FS_DC
@@ -4093,7 +4093,7 @@
 (1)  853/1367 : F8 5D                           ldi     (FS_MAG)&0FFh
 (1)  853/1369 : AB                              plo     FB
 (1)  854/136A : 4B                              lda     fb
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 66 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 66 - 01/02/27 00:27:29
 
 
 (1)  855/136B : FB A5                           xri     0A5h
@@ -4156,7 +4156,7 @@
 (1)  889/13B7 : (MACRO)[456]                    ldptr   fb,FS_CH
 (1)  889/13B7 : F8 F7                           ldi     (FS_CH)>>8
 (1)  889/13B9 : BB                              phi     FB
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 67 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 67 - 01/02/27 00:27:29
 
 
 (1)  889/13BA : F8 28                           ldi     (FS_CH)&0FFh
@@ -4219,7 +4219,7 @@
 (1)  912/13F7 : BB                              phi     FB
 (1)  913/13F8 : 4B                              lda     fb
 (1)  914/13F9 : FA 01                           ani     1
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 68 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 68 - 01/02/27 00:27:29
 
 
 (1)  915/13FB : AD                              plo     fd
@@ -4282,7 +4282,7 @@
 (1)  935/1438 : 0B                              ldn     fb
 (1)  936/1439 : FA 01                           ani     1
 (1)  937/143B : CA 14 54                        lbnz    IPX
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 69 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 69 - 01/02/27 00:27:29
 
 
 (1)  938/143E : (MACRO)[475]                    fcbp    fb,FB_FL
@@ -4345,7 +4345,7 @@
 (1)  950/1477 : AB                              plo     FB
 (1)  950/1478 : 8B                              glo     FB
 (1)  950/1479 : FC 0D                           adi     FB_SIC
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 70 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 70 - 01/02/27 00:27:29
 
 
 (1)  950/147B : AB                              plo     FB
@@ -4408,7 +4408,7 @@
 (1)  971/14BC : F8 29                           ldi     (FS_FCBP)&0FFh
 (1)  971/14BE : A8                              plo     F8
 (1)  971/14BF : 48                              lda     f8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 71 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 71 - 01/02/27 00:27:29
 
 
 (1)  971/14C0 : BB                              phi     FB
@@ -4471,7 +4471,7 @@
 (1)  998/150B : (MACRO)[500]            LS1:    ldptr   fb,FS_SIC
 (1)  998/150B : F8 F7                           ldi     (FS_SIC)>>8
 (1)  998/150D : BB                              phi     FB
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 72 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 72 - 01/02/27 00:27:29
 
 
 (1)  998/150E : F8 53                           ldi     (FS_SIC)&0FFh
@@ -4534,7 +4534,7 @@
 (1) 1014/154D : BB                              phi     FB
 (1) 1014/154E : 08                              ldn     f8
 (1) 1014/154F : AB                              plo     FB
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 73 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 73 - 01/02/27 00:27:29
 
 
 (1) 1014/1550 : 8B                              glo     FB
@@ -4597,7 +4597,7 @@
 (1) 1032/158E : BB                              phi     FB
 (1) 1033/158F : 0B                              ldn     fb
 (1) 1034/1590 : FA 01                           ani     1
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 74 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 74 - 01/02/27 00:27:29
 
 
 (1) 1035/1592 : C2 15 98                        lbz     FO1
@@ -4660,7 +4660,7 @@
 (1) 1078/15DB : D4                              sep     rcall
 (1) 1078/15DC : 16 BE                           db      (FCBINIT>>8)&0FFh, FCBINIT&0FFh
 (1) 1079/15DE : F8 00                           ldi     0
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 75 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 75 - 01/02/27 00:27:29
 
 
 (1) 1080/15E0 : (MACRO)[528]                    rtn
@@ -4723,7 +4723,7 @@
 (1) 1103/1626 : D5                              sep     rret
 (1) 1104/1627 : (MACRO)[539]            FOW3:   stp     fc,FS_CUR
 (1) 1104/1627 :  (MACRO-2)[540]                 ldptr   f8,FS_CUR
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 76 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 76 - 01/02/27 00:27:29
 
 
 (1) 1104/1627 : F8 F7                           ldi     (FS_CUR)>>8
@@ -4786,7 +4786,7 @@
 (1) 1140/166F : AB                              plo     fb
 (1) 1141/1670 : 9A                              ghi     fa
 (1) 1142/1671 : 7C 00                           adci    0
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 77 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 77 - 01/02/27 00:27:29
 
 
 (1) 1143/1673 : BB                              phi     fb
@@ -4849,7 +4849,7 @@
 (1) 1171/16B5 : D5                              sep     rret
 (1) 1172/16B6 : F8 21                   SETDATE: ldi    21h
 (1) 1173/16B8 : 5B                              str     fb
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 78 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 78 - 01/02/27 00:27:29
 
 
 (1) 1174/16B9 : 1B                              inc     fb
@@ -4912,7 +4912,7 @@
 (1) 1208/16F6 : 1B                              inc     fb
 (1) 1209/16F7 : (MACRO)[560]                    stp     fb,FS_TA
 (1) 1209/16F7 :  (MACRO-2)[561]                 ldptr   f8,FS_TA
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 79 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 79 - 01/02/27 00:27:29
 
 
 (1) 1209/16F7 : F8 F7                           ldi     (FS_TA)>>8
@@ -4975,7 +4975,7 @@
 (1) 1224/172F : AB                              plo     FB
 (1) 1224/1730 : 8B                              glo     FB
 (1) 1224/1731 : FC 00                           adi     FB_FL
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 80 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 80 - 01/02/27 00:27:29
 
 
 (1) 1224/1733 : AB                              plo     FB
@@ -5038,7 +5038,7 @@
 (1) 1236/1777 : BB                              phi     FB
 (1) 1236/1778 : 08                              ldn     f8
 (1) 1236/1779 : AB                              plo     FB
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 81 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 81 - 01/02/27 00:27:29
 
 
 (1) 1236/177A : 8B                              glo     FB
@@ -5101,7 +5101,7 @@
 (1) 1259/17C2 : B8                              phi     F8
 (1) 1259/17C3 : F8 57                           ldi     (FS_RC)&0FFh
 (1) 1259/17C5 : A8                              plo     F8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 82 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 82 - 01/02/27 00:27:29
 
 
 (1) 1259/17C6 : 9C                              ghi     FC
@@ -5164,7 +5164,7 @@
 (1) 1279/1809 : 58                              str     f8
 (1) 1279/180A : 18                              inc     f8
 (1) 1279/180B : 8D                              glo     FD
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 83 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 83 - 01/02/27 00:27:29
 
 
 (1) 1279/180C : 58                              str     f8
@@ -5227,7 +5227,7 @@
 (1) 1293/184E : A8                              plo     F8
 (1) 1293/184F : 48                              lda     f8
 (1) 1293/1850 : BF                              phi     FZ
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 84 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 84 - 01/02/27 00:27:29
 
 
 (1) 1293/1851 : 08                              ldn     f8
@@ -5290,7 +5290,7 @@
 (1) 1316/1893 : CA 18 9C                        lbnz    PB2
 (1) 1317/1896 : (MACRO)[622]                    call    NEWSEC
 (1) 1317/1896 : D4                              sep     rcall
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 85 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 85 - 01/02/27 00:27:29
 
 
 (1) 1317/1897 : 19 18                           db      (NEWSEC>>8)&0FFh, NEWSEC&0FFh
@@ -5353,7 +5353,7 @@
 (1) 1327/18D4 : F8 29                           ldi     (FS_FCBP)&0FFh
 (1) 1327/18D6 : A8                              plo     F8
 (1) 1327/18D7 : 48                              lda     f8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 86 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 86 - 01/02/27 00:27:29
 
 
 (1) 1327/18D8 : BB                              phi     FB
@@ -5416,7 +5416,7 @@
 (1) 1352/1918 :   (MACRO-3)[649]                ldptr   f8,FS_FCBP
 (1) 1352/1918 : F8 F7                           ldi     (FS_FCBP)>>8
 (1) 1352/191A : B8                              phi     F8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 87 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 87 - 01/02/27 00:27:29
 
 
 (1) 1352/191B : F8 29                           ldi     (FS_FCBP)&0FFh
@@ -5479,7 +5479,7 @@
 (1) 1375/1961 :  (MACRO-2)[656]                 ldm     FB,FS_FCBP
 (1) 1375/1961 :   (MACRO-3)[657]                ldptr   f8,FS_FCBP
 (1) 1375/1961 : F8 F7                           ldi     (FS_FCBP)>>8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 88 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 88 - 01/02/27 00:27:29
 
 
 (1) 1375/1963 : B8                              phi     F8
@@ -5542,7 +5542,7 @@
 (1) 1391/19A5 : 08                              ldn     f8
 (1) 1391/19A6 : AB                              plo     FB
 (1) 1391/19A7 : 8B                              glo     FB
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 89 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 89 - 01/02/27 00:27:29
 
 
 (1) 1391/19A8 : FC 03                           adi     FB_CLU
@@ -5605,7 +5605,7 @@
 (1) 1406/19E6 : BB                              phi     FB
 (1) 1406/19E7 : F8 53                           ldi     (FS_SIC)&0FFh
 (1) 1406/19E9 : AB                              plo     FB
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 90 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 90 - 01/02/27 00:27:29
 
 
 (1) 1407/19EA : F8 00                           ldi     0
@@ -5668,7 +5668,7 @@
 (1) 1431/1A2D : 8B                              glo     FB
 (1) 1431/1A2E : FC 00                           adi     FB_FL
 (1) 1431/1A30 : AB                              plo     FB
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 91 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 91 - 01/02/27 00:27:29
 
 
 (1) 1431/1A31 : 9B                              ghi     FB
@@ -5731,7 +5731,7 @@
 (1) 1446/1A72 : 08                              ldn     f8
 (1) 1446/1A73 : AD                              plo     FD
 (1) 1447/1A74 : 4D                              lda     fd
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 92 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 92 - 01/02/27 00:27:29
 
 
 (1) 1448/1A75 : AC                              plo     fc
@@ -5794,7 +5794,7 @@
 (1) 1465/1AB1 :   (MACRO-3)[705]                ldptr   f8,FS_FCBP
 (1) 1465/1AB1 : F8 F7                           ldi     (FS_FCBP)>>8
 (1) 1465/1AB3 : B8                              phi     F8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 93 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 93 - 01/02/27 00:27:29
 
 
 (1) 1465/1AB4 : F8 29                           ldi     (FS_FCBP)&0FFh
@@ -5857,7 +5857,7 @@
 (1) 1483/1AFC : (MACRO)[712]                    fcbp    fa,FB_SIZE
 (1) 1483/1AFC :  (MACRO-2)[713]                 ldm     FA,FS_FCBP
 (1) 1483/1AFC :   (MACRO-3)[714]                ldptr   f8,FS_FCBP
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 94 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 94 - 01/02/27 00:27:29
 
 
 (1) 1483/1AFC : F8 F7                           ldi     (FS_FCBP)>>8
@@ -5920,7 +5920,7 @@
 (1) 1499/1B3E : F8 33                           ldi     (FS_TC)&0FFh
 (1) 1499/1B40 : A8                              plo     F8
 (1) 1499/1B41 : 48                              lda     f8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 95 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 95 - 01/02/27 00:27:29
 
 
 (1) 1499/1B42 : BD                              phi     FD
@@ -5983,7 +5983,7 @@
 (1) 1529/1B7B : F8 F7                           ldi     (FS_NAMEP)>>8
 (1) 1529/1B7D : B8                              phi     F8
 (1) 1529/1B7E : F8 26                           ldi     (FS_NAMEP)&0FFh
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 96 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 96 - 01/02/27 00:27:29
 
 
 (1) 1529/1B80 : A8                              plo     F8
@@ -6046,7 +6046,7 @@
 (1) 1547/1BC3 : 11 89                           db      (DIRGET>>8)&0FFh, DIRGET&0FFh
 (1) 1548/1BC5 : C2 1B D0                        lbz     DN2
 (1) 1549/1BC8 : FB 0A                           xri     E_DEND
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 97 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 97 - 01/02/27 00:27:29
 
 
 (1) 1550/1BCA : C2 1C 30                        lbz     DNEND
@@ -6109,7 +6109,7 @@
 (1) 1578/1C12 : 8A                              glo     fa
 (1) 1579/1C13 : FC 10                           adi     16
 (1) 1580/1C15 : AA                              plo     fa
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 98 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 98 - 01/02/27 00:27:29
 
 
 (1) 1581/1C16 : 9A                              ghi     fa
@@ -6172,7 +6172,7 @@
 (1) 1626/1C5E : AC                              plo     fc
 (1) 1627/1C5F : 4F                      FSN1:    lda     fz
 (1) 1628/1C60 : C2 1C 93                        lbz     FNOK
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 99 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fs.inc) - Page 99 - 01/02/27 00:27:29
 
 
 (1) 1629/1C63 : AD                              plo     fd
@@ -6235,7 +6235,7 @@
 (1)   12/1C9F :                         ;              E_EOF at the end, else a file error.
 (1)   13/1C9F :                         ;     FSOUTC   write the character D to channel R9.0.  D = error.  Unlike
 (1)   14/1C9F :                         ;              FSPUTC it keeps R8, RA-RD and RF.  Clobbers R9.
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 100 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 100 - 01/02/27 00:27:29
 
 
 (1)   15/1C9F :                         ; ============================================================================
@@ -6298,7 +6298,7 @@
 (1)   48/1CE8 : 8D                      GL2:    glo     fd
 (1)   49/1CE9 : FF 20                           smi     ' '
 (1)   50/1CEB : CB 1C BB                        lbnf    GL1
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 101 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 101 - 01/02/27 00:27:29
 
 
 (1)   51/1CEE : (MACRO)[767]                    ldptr   fb,LNS_LEN
@@ -6361,7 +6361,7 @@
 (1)   80/1D42 : BB                              phi     FB
 (1)   80/1D43 : F8 AB                           ldi     (LNS_ANY)&0FFh
 (1)   80/1D45 : AB                              plo     FB
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 102 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 102 - 01/02/27 00:27:29
 
 
 (1)   81/1D46 : 0B                              ldn     fb
@@ -6424,7 +6424,7 @@
 (1)  110/1D87 : CA 18 71                        lbnz    FPX
 (1)  111/1D8A : (MACRO)[785]                    fcbp    fb,FB_FL
 (1)  111/1D8A :  (MACRO-2)[786]                 ldm     FB,FS_FCBP
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 103 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 103 - 01/02/27 00:27:29
 
 
 (1)  111/1D8A :   (MACRO-3)[787]                ldptr   f8,FS_FCBP
@@ -6487,7 +6487,7 @@
 (1)  120/1DCD : 0C 17                           db      (CMP4>>8)&0FFh, CMP4&0FFh
 (1)  121/1DCF : FF 01                           smi     1
 (1)  122/1DD1 : CA 1D D5                        lbnz    FE_END
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 104 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 104 - 01/02/27 00:27:29
 
 
 (1)  123/1DD4 : (MACRO)[795]                    rtn                     ; D = 0
@@ -6550,7 +6550,7 @@
 (1)  176/1E0B : 72                              ldxa
 (1)  177/1E0C : BA                              phi     10
 (1)  178/1E0D : 72                              ldxa
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 105 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fsline.inc) - Page 105 - 01/02/27 00:27:29
 
 
 (1)  179/1E0E : A8                              plo     8
@@ -6613,7 +6613,7 @@
 (1)   44/1E3E : AA                              plo     10
 (1)   45/1E3F : (MACRO)[802]                    at      11,YS
 (1)   45/1E3F : F8 58                           ldi     (YS)&0FFh
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 106 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 106 - 01/02/27 00:27:29
 
 
 (1)   45/1E41 : AB                              plo     11
@@ -6676,7 +6676,7 @@
 (1)   85/1E85 : (MACRO)[812]                    at      10,XE
 (1)   85/1E85 : F8 51                           ldi     (XE)&0FFh
 (1)   85/1E87 : AA                              plo     10
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 107 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 107 - 01/02/27 00:27:29
 
 
 (1)   86/1E88 : (MACRO)[813]                    at      11,YE
@@ -6739,7 +6739,7 @@
 (1)  131/1ECA : 5A                              str     10
 (1)  132/1ECB : 2A                              dec     10
 (1)  133/1ECC : 2B                              dec     11
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 108 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 108 - 01/02/27 00:27:29
 
 
 (1)  134/1ECD : 0A                              ldn     10
@@ -6802,7 +6802,7 @@
 (1)  185/1F09 : 2A                              dec     10
 (1)  186/1F0A : 2B                              dec     11
 (1)  187/1F0B : 0A                              ldn     10
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 109 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 109 - 01/02/27 00:27:29
 
 
 (1)  188/1F0C : 77                              smb
@@ -6865,7 +6865,7 @@
 (1)  241/1F4C : 1A                              inc     10
 (1)  242/1F4D : F1                              or
 (1)  243/1F4E : 1A                              inc     10
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 110 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 110 - 01/02/27 00:27:29
 
 
 (1)  244/1F4F : F1                              or
@@ -6928,7 +6928,7 @@
 (1)  293/1F94 : 7C 00                           adci    0
 (1)  294/1F96 : 5A                              str     10
 (1)  295/1F97 : 2A                              dec     10
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 111 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 111 - 01/02/27 00:27:29
 
 
 (1)  296/1F98 : 0A                              ldn     10
@@ -6991,7 +6991,7 @@
 (1)  343/1FD9 : F8 50                           ldi     (XS)&0FFh
 (1)  343/1FDB : AB                              plo     11
 (1)  344/1FDC : F8 07                           ldi     7
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 112 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 112 - 01/02/27 00:27:29
 
 
 (1)  345/1FDE : AC                              plo     12
@@ -7054,7 +7054,7 @@
 (1)  386/201E : 0A                              ldn     10
 (1)  387/201F : F4                              add
 (1)  388/2020 : E2                              sex     rSP
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 113 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 113 - 01/02/27 00:27:29
 
 
 (1)  389/2021 : CB 20 2C                        lbnf    FM0
@@ -7117,7 +7117,7 @@
 (1)  434/206D : 0A                              ldn     10
 (1)  435/206E : F4                              add
 (1)  436/206F : 5A                              str     10
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 114 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 114 - 01/02/27 00:27:29
 
 
 (1)  437/2070 : 2A                              dec     10
@@ -7180,7 +7180,7 @@
 (1)  486/20AE : 0A                              ldn     10
 (1)  487/20AF : C2 1F EA                        lbz     FZERO
 (1)  488/20B2 : EB                              sex     11
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 115 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 115 - 01/02/27 00:27:29
 
 
 (1)  489/20B3 : F7                              sm                      ; XE - YE
@@ -7243,7 +7243,7 @@
 (1)  536/20FD : 2A                              dec     10
 (1)  537/20FE : 2B                              dec     11
 (1)  538/20FF : 0A                              ldn     10
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 116 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 116 - 01/02/27 00:27:29
 
 
 (1)  539/2100 : 7F 00                           smbi    0
@@ -7306,7 +7306,7 @@
 (1)  590/2141 : 7E                              shlc
 (1)  591/2142 : 5A                              str     10
 (1)  592/2143 : 2A                              dec     10
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 117 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fpmath.inc) - Page 117 - 01/02/27 00:27:29
 
 
 (1)  593/2144 : (MACRO)[862]                    at      10,MM+4
@@ -7369,7 +7369,7 @@
 (1)   29/21B8 : 1B                              inc     rb
 (1)   30/21B9 : 2C                              dec     rc
 (1)   31/21BA : 8C                              glo     rc
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 118 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 118 - 01/02/27 00:27:29
 
 
 (1)   32/21BB : CA 21 B6                        lbnz    M5L
@@ -7432,7 +7432,7 @@
 (1)   63/2202 : F8 FA                           ldi     (FP1)>>8
 (1)   63/2204 : BA                              phi     RA
 (1)   63/2205 : F8 40                           ldi     (FP1)&0FFh
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 119 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 119 - 01/02/27 00:27:29
 
 
 (1)   63/2207 : AA                              plo     RA
@@ -7495,7 +7495,7 @@
 (1)  114/2251 : AF                              plo     rf
 (1)  115/2252 : 9F                              ghi     rf
 (1)  116/2253 : 7E                              shlc
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 120 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 120 - 01/02/27 00:27:29
 
 
 (1)  117/2254 : BF                              phi     rf
@@ -7558,7 +7558,7 @@
 (1)  165/229D : 52                              str     rsp
 (1)  166/229E : 8C                              glo     rc
 (1)  167/229F : F5                              sd                      ; D = 144 - e = shifts
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 121 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 121 - 01/02/27 00:27:29
 
 
 (1)  168/22A0 : AC                              plo     rc
@@ -7621,7 +7621,7 @@
 (1)  207/22E6 : AB                              plo     RB
 (1)  208/22E7 : 0A                              ldn     ra
 (1)  209/22E8 : CA 22 F2                        lbnz    NFC1
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 122 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 122 - 01/02/27 00:27:29
 
 
 (1)  210/22EB : 0B                              ldn     rb
@@ -7684,7 +7684,7 @@
 (1)  267/2348 : 52                              str     rsp
 (1)  268/2349 : 0A                              ldn     ra
 (1)  269/234A : F7                              sm
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 123 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 123 - 01/02/27 00:27:29
 
 
 (1)  270/234B : CA 23 56                        lbnz    NFC6
@@ -7747,7 +7747,7 @@
 (1)  316/23A2 : C0 23 8F                        lbr     FINL
 (1)  317/23A5 : F8 00                   FINP:   ldi     0               ; build the mask of the low rc.0 bits in rd.0
 (1)  318/23A7 : AD                              plo     rd
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 124 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 124 - 01/02/27 00:27:29
 
 
 (1)  319/23A8 : 8D                      FPM:    glo     rd
@@ -7810,7 +7810,7 @@
 (1)  357/23F3 :                         ; ---- ATOF: parse a number at (R7): digits [. digits] [E [+-] digits] -> FP1, R7 advanced ----------
 (1)  358/23F3 :                         ;  Fast path: plain integers up to 65535 go through ITOF.  Anything else is accumulated in
 (1)  359/23F3 :                         ;  floating point as one integer, then scaled once by 10^n (exact up to 10^13).
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 125 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 125 - 01/02/27 00:27:29
 
 
 (1)  360/23F3 : 97                      ATOF:   ghi     r7
@@ -7873,7 +7873,7 @@
 (1)  413/243B : 9A                              ghi     ra
 (1)  414/243C : 7E                              shlc
 (1)  415/243D : BA                              phi     ra
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 126 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 126 - 01/02/27 00:27:29
 
 
 (1)  416/243E : C3 24 6B                        lbdf    AFSLOW
@@ -7936,7 +7936,7 @@
 (1)  461/248C : F8 00                           ldi     0
 (1)  462/248E : 5A                              str     ra
 (1)  463/248F : 07                      AS1:    ldn     r7              ; integer digits
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 127 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 127 - 01/02/27 00:27:29
 
 
 (1)  464/2490 : FF 30                           smi     '0'
@@ -7999,7 +7999,7 @@
 (1)  508/24EE : F8 F0                           ldi     (EXPV)>>8
 (1)  508/24F0 : BA                              phi     RA
 (1)  508/24F1 : F8 17                           ldi     (EXPV)&0FFh
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 128 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 128 - 01/02/27 00:27:29
 
 
 (1)  508/24F3 : AA                              plo     RA
@@ -8062,7 +8062,7 @@
 (1)  546/2541 : F8 18                           ldi     (NETV)&0FFh
 (1)  546/2543 : AA                              plo     RA
 (1)  547/2544 : 0A                              ldn     ra
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 129 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 129 - 01/02/27 00:27:29
 
 
 (1)  548/2545 : F4                              add
@@ -8125,7 +8125,7 @@
 (1)  571/258C : 21 BF                           db      (F1LD>>8)&0FFh, F1LD&0FFh
 (1)  572/258E : (MACRO)[920]            ASP1:   ldp     ra,IDX
 (1)  572/258E : F8 F0                           ldi     (IDX)>>8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 130 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 130 - 01/02/27 00:27:29
 
 
 (1)  572/2590 : BA                              phi     RA
@@ -8188,7 +8188,7 @@
 (1)  596/25D1 : AA                              plo     RA
 (1)  597/25D2 : 8D                              glo     rd
 (1)  598/25D3 : 5A                              str     ra
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 131 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 131 - 01/02/27 00:27:29
 
 
 (1)  599/25D4 : (MACRO)[934]                    ldp     rf,ACC
@@ -8251,7 +8251,7 @@
 (1)  626/2615 : AA                              plo     RA
 (1)  627/2616 : 0A                              ldn     ra
 (1)  628/2617 : FE                              shl
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 132 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 132 - 01/02/27 00:27:29
 
 
 (1)  629/2618 : FE                              shl
@@ -8314,7 +8314,7 @@
 (1)  681/2683 : C3 26 8C                        lbdf    D10Y
 (1)  682/2686 : FC 0A                           adi     10
 (1)  683/2688 : BC                              phi     rc
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 133 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 133 - 01/02/27 00:27:29
 
 
 (1)  684/2689 : C0 26 97                        lbr     D10C
@@ -8377,7 +8377,7 @@
 (1)  721/26D1 : AB                              plo     RB
 (1)  722/26D2 : 0A                              ldn     ra
 (1)  723/26D3 : F9 80                           ori     80h
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 134 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 134 - 01/02/27 00:27:29
 
 
 (1)  724/26D5 : 5B                              str     rb
@@ -8440,7 +8440,7 @@
 (1)  773/2712 : F8 40                           ldi     (FP1)&0FFh
 (1)  773/2714 : AA                              plo     RA
 (1)  774/2715 : 0A                              ldn     ra
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 135 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 135 - 01/02/27 00:27:29
 
 
 (1)  775/2716 : CA 27 23                        lbnz    NFO1
@@ -8503,7 +8503,7 @@
 (1)  812/276B : C0 28 53                        lbr     FODIG
 (1)  813/276E : (MACRO)[964]            FOGEN:  ldp     ra,KEXP         ; general path: scale into [1e8, 1e9), k = power of ten removed
 (1)  813/276E : F8 F0                           ldi     (KEXP)>>8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 136 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 136 - 01/02/27 00:27:29
 
 
 (1)  813/2770 : BA                              phi     RA
@@ -8566,7 +8566,7 @@
 (1)  848/27B7 : (MACRO)[973]            FDP2:   ldp     ra,IDX
 (1)  848/27B7 : F8 F0                           ldi     (IDX)>>8
 (1)  848/27B9 : BA                              phi     RA
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 137 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 137 - 01/02/27 00:27:29
 
 
 (1)  848/27BA : F8 16                           ldi     (IDX)&0FFh
@@ -8629,7 +8629,7 @@
 (1)  884/2801 : 20 0C                           db      (FMUL>>8)&0FFh, FMUL&0FFh
 (1)  885/2803 : C0 27 CF                        lbr     FMP1
 (1)  886/2806 : (MACRO)[982]            FMP2:   ldp     ra,IDX
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 138 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 138 - 01/02/27 00:27:29
 
 
 (1)  886/2806 : F8 F0                           ldi     (IDX)>>8
@@ -8692,7 +8692,7 @@
 (1)  916/2850 : FC 08                           adi     8
 (1)  917/2852 : 5A                              str     ra              ; E = k + 8
 (1)  918/2853 : (MACRO)[991]            FODIG:  ldp     ra,IDX          ; 9 digits, least significant first
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 139 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 139 - 01/02/27 00:27:29
 
 
 (1)  918/2853 : F8 F0                           ldi     (IDX)>>8
@@ -8755,7 +8755,7 @@
 (1)  958/28A9 : AD                              plo     rd
 (1)  959/28AA : 0B                      FOL1:   ldn     rb
 (1)  960/28AB : FB 30                           xri     '0'
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 140 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 140 - 01/02/27 00:27:29
 
 
 (1)  961/28AD : CA 28 B5                        lbnz    FOL2
@@ -8818,7 +8818,7 @@
 (1) 1006/28FF : 8C                      EMF:    glo     rc
 (1) 1007/2900 : C2 29 6F                        lbz     EMEND
 (1) 1008/2903 : 4B                              lda     rb
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 141 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 141 - 01/02/27 00:27:29
 
 
 (1) 1009/2904 : 5A                              str     ra
@@ -8881,7 +8881,7 @@
 (1) 1066/295A : 8C                      EMS4:   glo     rc
 (1) 1067/295B : FF 0A                           smi     10
 (1) 1068/295D : CB 29 65                        lbnf    EMS5
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 142 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(numlib.inc) - Page 142 - 01/02/27 00:27:29
 
 
 (1) 1069/2960 : AC                              plo     rc
@@ -8944,7 +8944,7 @@
 (1)   21/29A7 : CA 2B BD                        lbnz    FERR
 (1)   22/29AA : (MACRO)[1005]                   ldptr   10,SDBUF+1FEh
 (1)   22/29AA : F8 F9                           ldi     (SDBUF+1FEH)>>8
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 143 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 143 - 01/02/27 00:27:29
 
 
 (1)   22/29AC : BA                              phi     10
@@ -9007,7 +9007,7 @@
 (1)   56/29FF : F8 FA                           ldi     (FSPC)>>8
 (1)   56/2A01 : BB                              phi     11
 (1)   56/2A02 : F8 30                           ldi     (FSPC)&0FFh
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 144 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 144 - 01/02/27 00:27:29
 
 
 (1)   56/2A04 : AB                              plo     11
@@ -9070,7 +9070,7 @@
 (1)  101/2A47 : 2D                              dec     13
 (1)  102/2A48 : 8D                              glo     13
 (1)  103/2A49 : CA 2A 41                        lbnz    FB4
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 145 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 145 - 01/02/27 00:27:29
 
 
 (1)  104/2A4C : 9F                              ghi     15
@@ -9133,7 +9133,7 @@
 (1)  141/2A91 : 0B                              ldn     11              ; attribute: not a directory or label
 (1)  142/2A92 : FA 18                           ani     18h
 (1)  143/2A94 : C2 2A BF                        lbz     FFOUND
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 146 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 146 - 01/02/27 00:27:29
 
 
 (1)  144/2A97 : E2                      FD3:    sex     rSP
@@ -9196,7 +9196,7 @@
 (1)  191/2AE5 : 8C                              glo     12
 (1)  192/2AE6 : FC FF                           adi     0FFh
 (1)  193/2AE8 : 9C                              ghi     12
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 147 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 147 - 01/02/27 00:27:29
 
 
 (1)  194/2AE9 : 7C 01                           adci    1
@@ -9259,7 +9259,7 @@
 (1)  229/2B2B : 2B DD                           db      (CPYLBA>>8)&0FFh, CPYLBA&0FFh
 (1)  230/2B2D : 38                              db      SDLBAW&0FFh
 (1)  231/2B2E : (MACRO)[1035]           FC2:    ldptr   10,FDST
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 148 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 148 - 01/02/27 00:27:29
 
 
 (1)  231/2B2E : F8 FA                           ldi     (FDST)>>8
@@ -9322,7 +9322,7 @@
 (1)  263/2B76 : (MACRO)[1043]                   call    ADD16
 (1)  263/2B76 : D4                              sep     rcall
 (1)  263/2B77 : 2B EB                           db      (ADD16>>8)&0FFh, ADD16&0FFh
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 149 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 149 - 01/02/27 00:27:29
 
 
 (1)  264/2B79 : 38                              db      SDLBAW&0FFh
@@ -9385,7 +9385,7 @@
 (1)  309/2BCE : A8                              plo     8
 (1)  310/2BCF : 46                              lda     rLNK
 (1)  311/2BD0 : A9                              plo     9
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 150 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm(fat16.inc) - Page 150 - 01/02/27 00:27:29
 
 
 (1)  312/2BD1 : F8 04                   CP4:    ldi     4
@@ -9440,7 +9440,7 @@
      426/2C06 :                                 error   "boot ROM does not fit below 3800h"
      427/2C06 : [425]                           endif
      428/2C06 :                                 end
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 151 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 151 - 01/02/27 00:27:29
 
 
   Symbol Table (* = unused):
@@ -9496,14 +9496,14 @@
  CV0 :                          657 C |  CVBAD :                        672 C |
  CVDIG :                        66F C |  CVT :                          649 C |
  D10C :                        2697 C |  D10L :                        266A C |
- D10Y :                        268C C | *DATE :                  "01/01/27" - |
+ D10Y :                        268C C | *DATE :                  "01/02/27" - |
 *DBUF :                       0F200 - | *DCH :                        0F0A3 - |
  DE1 :                         12F7 C |  DE2 :                         130B C |
  DE3 :                         1317 C |  DE9 :                         1354 C |
  DELENT :                      12D7 C |  DG1 :                         11C5 C |
  DGEND :                       1203 C |  DGT :                        0F019 - |
  DIGS :                       0F009 - |  DIGT :                        2181 C |
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 152 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 152 - 01/02/27 00:27:29
 
 
  DIRGET :                      1189 C |  DIV10 :                       2664 C |
@@ -9566,7 +9566,7 @@
  FDST :                       0FA34 - |  FE1 :                         2BA6 C |
  FE2 :                         2BAB C |  FE3 :                         2BB0 C |
  FE4 :                         2BB6 C |  FE5 :                         2BBB C |
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 153 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 153 - 01/02/27 00:27:29
 
 
  FERR :                        2BBD C | *FERRV :                      0F06F - |
@@ -9629,7 +9629,7 @@
  FS_FAT :                     0F704 - |  FS_FCB0 :                    0F760 - |
  FS_FCBP :                    0F729 - |  FS_FREEI :                   0F724 - |
  FS_FSZ :                     0F713 - |  FS_HINT :                    0F720 - |
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 154 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 154 - 01/02/27 00:27:29
 
 
  FS_MAG :                     0F75D - |  FS_MAXC :                    0F717 - |
@@ -9692,7 +9692,7 @@
  LD :                           41A C |  LD1 :                          5DF C |
 *LENV :                       0F06A - |  LEOL :                         460 C |
  LERR :                         62C C |  LESC :                         459 C |
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 155 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 155 - 01/02/27 00:27:29
 
 
  LF :                            0A - |  LH :                           40C C |
@@ -9755,7 +9755,7 @@
  OS_DIV10 :                     181 - |  OS_F1LD :                      15A - |
  OS_F1ST :                      160 - |  OS_F1TO2 :                     163 - |
  OS_F2LD :                      15D - |  OS_FADD :                      14B - |
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 156 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 156 - 01/02/27 00:27:29
 
 
  OS_FCMP :                      175 - |  OS_FDIV :                      154 - |
@@ -9818,7 +9818,7 @@
  SDHCS :                      0FA0E - |  SDINC :                        93C C |
  SDINIT :                       9A8 C |  SDIX :                         95E C |
  SDK1 :                         734 C |  SDLBA :                      0FA00 - |
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 157 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 157 - 01/02/27 00:27:29
 
 
  SDLBAW :                     0FA38 - |  SDN1 :                         92D C |
@@ -9851,7 +9851,7 @@
  SUB4 :                        0BD7 C |  SVARS :                      0EB00 - |
  SWP :                           0C - |  SY1 :                          2B0 C |
  SY2 :                          2B1 C |  SYNC :                         2AD C |
-*TBUF :                       0F180 - | *TIME :                  "04:29:35" - |
+*TBUF :                       0F180 - | *TIME :                  "00:27:29" - |
  TMPF :                       0F038 - | *TMPW :                       0F04D - |
 *TOKV :                       0F06D - | *TRAMP :                      0F070 - |
 *TRUE :                           1 - | *TSP :                        0EEC6 - |
@@ -9869,7 +9869,7 @@
     800 symbols
      98 unused symbols
 
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 158 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 158 - 01/02/27 00:27:29
 
 
   Defined Macros:
@@ -9884,7 +9884,7 @@ STP                                   | WBIT
 
      12 macros
 
- AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 159 - 01/01/27 04:29:35
+ AS V1.42 Beta [Bld 306] - Source File bootrom.asm - Page 159 - 01/02/27 00:27:29
 
 
   Code Pages:

@@ -98,3 +98,5 @@ keep room for them.
 | 2026-12-31 | documentation D2: documents gathered in `doc/`, indexed from `README.md` | unchanged | comments and documents only |
 | 2026-12-31 | documentation D3: `doc/basic.md` rewritten from the source; `basic/t/docs.js` runs its examples and checks keywords and error messages; fixed a check in `t/rom.js` that could not fail | unchanged | emulator only |
 | 2026-12-31 | documentation D4: documents checked against source and GAL files; duplicates replaced by links; ATtiny 8 MHz claim and old SD speed estimate removed | unchanged | comments and documents only |
+| 2026-12-31 | documentation D5: `scripts/checkdocs.py` added to `basic/build.sh`; two figures it caught corrected (program space 14.5K, file system 4.2K) | unchanged | emulator only |
+| 2027-01-01 | `doc/basic.md` rewritten to read as a guide: every example says what it shows and prints labelled results; `t/docs.js` accepts the "You type" / "It prints" labels | unchanged | emulator only |

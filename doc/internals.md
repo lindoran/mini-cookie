@@ -58,7 +58,7 @@ The hardware address map is in [memory-map.md](memory-map.md). All addresses her
 | FD00-FDFF | expression stack (5 byte values) |
 | FE00-FFFF | CPU stack |
 
-Program and arrays share 4000-79FF (14.8K), in bank 0 of chip B; BASIC selects bank 0 at cold and warm start.
+Program and arrays share 4000-79FF (14.5K), in bank 0 of chip B; BASIC selects bank 0 at cold and warm start.
 If a line being entered needs space that arrays occupy, all variables and arrays are cleared and the line is stored.
 Strings have their own space, so a large `DIM` no longer takes any from them (a string array's descriptors are in
 the program window, its text is in the string heap).

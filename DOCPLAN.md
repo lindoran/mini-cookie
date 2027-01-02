@@ -3,7 +3,7 @@
 Goal: each fact is written in one place, a reader can find it from `README.md`, and no name or sentence describes an
 earlier design.
 
-**Status:** D1-D4 done (2026-12-31). D5 is next. No hardware is assembled; everything is emulation.
+**Status:** D1-D5 done (2026-12-31). The plan is complete; moving the ROM sources to `rom/` remains optional. No hardware is assembled; everything is emulation.
 
 ## 1. What was wrong (checked 2026-12-31, before D1)
 
@@ -62,7 +62,7 @@ source comments mention.
 Remove duplicates in favour of links. Mark what is unconfirmed without the real board.
 *Done when:* each address and size is stated in one document.
 
-**D5. Keep it true.** Add `scripts/checkdocs.py` (links, keyword coverage, sizes against the built binaries) to
+**D5. Keep it true (done).** Add `scripts/checkdocs.py` (links, keyword coverage, sizes against the built binaries) to
 `basic/build.sh`, and a line in `WORKPLAN.md` that a step is not done until its documents are.
 
 **Later, optional.** Move ROM sources to `rom/`. This changes code paths and build scripts, so it is not part of the

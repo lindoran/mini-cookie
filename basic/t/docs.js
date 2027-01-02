@@ -6,7 +6,8 @@ const doc = read('../../doc/basic.md'), asm = read('../basic.asm');
 cp.execSync(`rm -f doc.img && truncate -s 16M doc.img && mkfs.fat -F 16 -s 2 doc.img && mcopy -i doc.img ${__dirname}/../basic.bin ::BASIC.BIN`, { cwd: '/tmp' });
 const card = fs.readFileSync('/tmp/doc.img');
 const tidy = s => s.replace(/[ \t]+$/gm, '').replace(/\n+$/, '');
-const re = /```basic\n([\s\S]*?)```\n(?:```input\n([\s\S]*?)```\n)?```output\n([\s\S]*?)```/g;
+// a basic block, then optionally "You type:" and an input block, then "It prints:" and an output block
+const re = /```basic\n([\s\S]*?)```\n\s*(?:You type:\s*```input\n([\s\S]*?)```\n\s*)?It prints:\s*```output\n([\s\S]*?)```/g;
 let m, n = 0;
 while ((m = re.exec(doc))) {
   const lines = m[1].split('\n').filter(Boolean), input = (m[2] || '').split('\n').filter(Boolean);
