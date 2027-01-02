@@ -17,7 +17,7 @@
 ;  SD workspace is BASIC's own, all above the loaded image.
 ;============================================================================
 INIMAGE equ     1               ; we are the includer of the library sources
-        include "../basic/defs.inc"
+        include "../defs.inc"
         include "../memlayout.inc"
         include "../osapi.inc"
 
@@ -97,7 +97,7 @@ osent   macro   at,target
         osent   OS_FSEOF,FSEOF
         osent   OS_FSOUTC,FSOUTC
 
-        include "../basic/console.inc"  ; SCRT, CONOUT, SYNC, CONPUTS, CONHEX2
+        include "console.inc"  ; SCRT, CONOUT, SYNC, CONPUTS, CONHEX2
 
 ; ---- reset and autobaud (one page: short, cycle counted branches) ----------
         align   256

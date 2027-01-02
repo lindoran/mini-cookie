@@ -1,8 +1,8 @@
 // node testfp.js  -- runs the FP routines in the boot ROM on random operands, checks against exact BigInt arithmetic
-const { MC, layout: M } = require('./stackwater.js'), fs = require('fs');
-const ROM = fs.readFileSync(__dirname + '/bootrom.bin'), IMG = fs.readFileSync(__dirname + '/../basic/basic.bin');
-const lst = fs.readFileSync(__dirname + '/../basic/basic.lst', 'utf8');
-const romlst = fs.readFileSync(__dirname + '/bootrom.lst', 'utf8');
+const { MC, layout: M } = require('../../emulator/stackwater.js'), fs = require('fs');
+const ROM = fs.readFileSync(__dirname + '/../bootrom.bin'), IMG = fs.readFileSync(__dirname + '/../../basic/basic.bin');
+const lst = fs.readFileSync(__dirname + '/../../basic/basic.lst', 'utf8');
+const romlst = fs.readFileSync(__dirname + '/../bootrom.lst', 'utf8');
 const sym = (n, l = lst) => parseInt(l.match(new RegExp('[ *]' + n + ' :\\s+([0-9A-F]+) '))[1], 16);
 const m = MC(ROM, () => {}, { map: 'mini', sd: {} }); m.reset(); IMG.forEach((v, i) => m.poke(M.BASORG + i, v));
 const ops = { add: 'FADD', sub: 'FSUB', mul: 'FMUL', div: 'FDIV' }, stat = {};
@@ -44,3 +44,4 @@ for (const op in ops) {
   if (worst > 1) fails++;
 }
 console.table(stat); console.log(fails ? 'FAIL ' + fails : 'all within 1 ulp');
+process.exitCode = fails ? 1 : 0;

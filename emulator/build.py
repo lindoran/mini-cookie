@@ -22,7 +22,7 @@ def card():
 
 page = read('tpl.html')
 code = ''.join(read(n).split("if (typeof module")[0] for n in ('core.js', 'asm.js'))
-with open('bootrom.bin', 'rb') as f:
+with open('../rom/bootrom.bin', 'rb') as f:
     rom = base64.b64encode(f.read()).decode()
 for mark, text in (('/*CORE*/', code), ('/*ROM*/', rom), ('/*CARD*/', card())):
     assert page.count(mark) == 1, 'template needs exactly one ' + mark

@@ -1,7 +1,7 @@
 // node testserial.js -- serial timing of the boot ROM and BASIC.  RXD is driven bit-exactly (core.js setRaw)
-// with no regard for what the CPU is doing, like a real terminal.  Needs bootrom.bin and ../basic/basic.bin.
-const { basicMC: MC, layout: M } = require('./stackwater.js'), fs = require('fs');
-const ROM = fs.readFileSync(__dirname + '/bootrom.bin'), IMG = fs.readFileSync(__dirname + '/../basic/basic.bin');
+// with no regard for what the CPU is doing, like a real terminal.  Needs bootrom.bin and ../../basic/basic.bin.
+const { basicMC: MC, layout: M } = require('../../emulator/stackwater.js'), fs = require('fs');
+const ROM = fs.readFileSync(__dirname + '/../bootrom.bin'), IMG = fs.readFileSync(__dirname + '/../../basic/basic.bin');
 const CLK = 4e6 / 8;                                   // machine cycles per second
 let fails = 0;
 const chk = (n, ok, x) => { if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (ok || x === undefined ? '' : '  ' + JSON.stringify(x))); };

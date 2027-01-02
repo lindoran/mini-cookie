@@ -163,7 +163,7 @@ CMD0 and CMD8 need correct CRCs (shown above); after that the card ignores CRC u
 
 ### Speed
 
-Emulator cycle counts (4 MHz, `emulator/sdtest.asm`, not a hardware measurement): a general byte routine like the one
+Emulator cycle counts (4 MHz, `diag/sdtest.asm`, not a hardware measurement): a general byte routine like the one
 above takes about 584 ms per 512-byte block (0.9 KiB/s). With the data phase done by an unrolled read-only loop
 (`OUT`, `OUT`, `SHL`, `BN1` per bit, MOSI held high) a block takes about 106 ms (4.7 KiB/s), so the estimate above is
 needed for that read speed. `sdtest.asm` has no unrolled write loop, so there is no write figure for it. The ROM driver's

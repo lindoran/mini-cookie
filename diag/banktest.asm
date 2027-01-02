@@ -163,5 +163,5 @@ SETB:   str     2
 FIXV:   db      0
 FAILS:  db      0
 
-        include "../basic/console.inc"
+        include "../rom/console.inc"
         end

@@ -1,6 +1,6 @@
 // test harness: the real boot ROM on the mini-cookie map; the BASIC image is poked into RAM and entered directly
 const { basicMC: MC, layout: M } = require('../../emulator/stackwater.js'), fs = require('fs');
-const rom = fs.readFileSync(__dirname + '/../../emulator/bootrom.bin');
+const rom = fs.readFileSync(__dirname + '/../../rom/bootrom.bin');
 function mk(baud = 4800, sd) {
   const o = [];
   const m = MC(rom, b => o.push(b), { map: 'mini', sd: { sdhc: true } });

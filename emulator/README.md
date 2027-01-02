@@ -39,37 +39,20 @@ finds nothing driving the bus: it reads `FF` and stores `FF` at `M(R(X))`.
 Reset (the page's Reset button, `reset()` in the API) clears the bank register and sets the SD port to CS deasserted,
 SCK low, MOSI high. RAM and the card's own state are kept. `EF1` is the card's MISO: `B1` branches when MISO is 1.
 
-The older 8K map is still in `core.js` as `map: 'rom8k'`; no software here runs on it. The ROM image is `bootrom.bin`.
+The older 8K map is still in `core.js` as `map: 'rom8k'`; no software here runs on it. The ROM image is `../rom/bootrom.bin`.
 
 RAM is initialized when the emulator is created. A reset does not clear RAM, matching the intended behavior of the hardware reset.
 
 ## CPU and hardware emulation
 
-The CPU implementation is in `core.js`.
-
-It models the CDP1802 registers and processor state, including:
-
-- Sixteen 16-bit registers, R0–RF.
-- D data register.
-- DF data flag.
-- P and X register selectors.
-- T register.
-- Interrupt enable state.
-- Q output.
-- EF input flags.
-- CPU execution and cycle counting.
-
-The serial interface is implemented as a peer connected to the processor's Q and EF3 signals.
-
-The `mini` map has two output ports (`OUT 5`, `OUT 7`) and `EF1`; see the memory map above and the SD card section below. The older maps have no I/O ports.
-
-This is a practical functional emulator intended to run the boot ROM, BASIC and user programs. It is not intended to model every electrical detail or timing characteristic of a physical 1802 system.
+`core.js` models the 1802's registers, flags, interrupt enable, `Q`, the `EF` inputs and cycle counts. The serial
+console is a peer on `Q` and `EF3`. It is a functional model, good enough to run the boot ROM, BASIC and your programs;
+it does not model electrical behaviour or detailed timing.
 
 ## Serial
 
 Q is TXD (idle high), EF3 is the inverted RXD. The boot ROM takes its bit time from the first Enter. A HEX file needs a
-line delay of at least 20 ms. At 600 baud use CR line endings only. `testserial.js` prints the character delay that
-echoed (typed or pasted) input needs at each rate.
+line delay of at least 20 ms. At 600 baud use CR line endings only.
 
 ## SD card
 
@@ -132,27 +115,21 @@ Register names use the conventional `R0` through `RF` notation.
 
 | File | Description |
 |---|---|
-| `bootrom.asm`, `.bin`, `.lst` | The boot ROM (see `../doc/boot.md`) |
-| `sdrom.inc`, `fs.inc`, `fsline.inc`, `fat16.inc` | SD driver, FAT16 files and text lines (used by BASIC too); `BASIC.BIN` loader |
-| `fpmath.inc`, `numlib.inc` | Floating point, number conversion (in the ROM, used by BASIC) |
 | `core.js`, `asm.js`, `stackwater.js` | CPU, card and serial model; assembler; stack measurement |
 | `tpl.html`, `build.py`, `mc1802.html` | Page source, builder, built page (`mc1802-8k.html` only forwards to it) |
-| `banktest.*`, `sdtest.*`, `testlib.inc` | Board tests for the memory map and SD port |
 
 ## Building and testing
 
-Needs `asl`, `p2bin`, `p2hex`, Node, `python3`, `dosfstools` and `mtools`.
+`../build.sh` builds everything and runs every test; the tools it needs are listed at the top of it. For the emulator
+alone:
 
 ```sh
-../basic/build.sh          # BASIC and boot ROM, their tests
-python3 build.py           # the web page (after build.sh)
-node testmini.js           # bank register, SD model, banktest and sdtest
-node testserial.js         # serial timing and break
-node testfp.js             # floating point in the boot ROM
-node testfs.js             # file layer in the boot ROM
+python3 build.py           # the web page, after the ROM and BASIC are built
+node testmini.js           # bank register, SD model, and the board tests in ../diag/
 ```
 
-`banktest` and `sdtest`: `asl -L -cpu 1802 x.asm && p2bin x.p x.bin -l 0 && p2hex x.p x.hex -F Intel`.
+The boot ROM and its tests are described in [../rom/README.md](../rom/README.md). The board tests are assembled by
+`../build.sh diag`.
 
 ## Limitations
 
@@ -163,4 +140,4 @@ node testfs.js             # file layer in the boot ROM
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Copyright (c) 2026 David Collins.
+MIT, see [LICENSE](../LICENSE). Copyright (c) 2026 David Collins.

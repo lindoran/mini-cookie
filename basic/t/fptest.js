@@ -1,6 +1,6 @@
 // number and floating point routines of the boot ROM, called from stubs
 const L = require('./lib.js'), fs = require('fs');
-const img = fs.readFileSync(__dirname + '/../basic.bin'), S = L.syms(__dirname + '/../../emulator/bootrom.lst');
+const img = fs.readFileSync(__dirname + '/../basic.bin'), S = L.syms(__dirname + '/../../rom/bootrom.lst');
 const t = L.boot(img); let fails = 0;
 const CONOUT = parseInt(fs.readFileSync(__dirname + '/../../osapi.inc', 'latin1').match(/^OS_CONOUT\s+equ\s+([0-9A-F]+)h/m)[1], 16);
 [0xC0, CONOUT >> 8, CONOUT & 255].forEach((b, i) => t.m.poke(L.M.NUMOUT + i, b));   // NUMOUT

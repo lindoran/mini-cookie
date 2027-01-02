@@ -585,5 +585,5 @@ TRIES:  db      0
 FAILS:  db      0
 
         org     9100h
-        include "../basic/console.inc"
+        include "../rom/console.inc"
         end

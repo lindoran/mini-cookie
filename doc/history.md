@@ -100,3 +100,7 @@ keep room for them.
 | 2026-12-31 | documentation D4: documents checked against source and GAL files; duplicates replaced by links; ATtiny 8 MHz claim and old SD speed estimate removed | unchanged | comments and documents only |
 | 2026-12-31 | documentation D5: `scripts/checkdocs.py` added to `basic/build.sh`; two figures it caught corrected (program space 14.5K, file system 4.2K) | unchanged | emulator only |
 | 2027-01-01 | `doc/basic.md` rewritten to read as a guide: every example says what it shows and prints labelled results; `t/docs.js` accepts the "You type" / "It prints" labels | unchanged | emulator only |
+| 2027-01-02 | ROMPLAN R1: root `build.sh`; `testfp.js` now exits with an error on failure and `fptest.js` is no longer piped into `tail` | unchanged | full run passed from a fresh clone, emulator only |
+| 2027-01-02 | ROMPLAN R2: boot ROM sources in `rom/`, its tests in `rom/t/`, `defs.inc` in the root | unchanged, byte for byte | full run passed, emulator only |
+| 2027-01-02 | ROMPLAN R3: board tests in `diag/`; duplicate `emulator/LICENSE` removed | unchanged, byte for byte | full run passed, emulator only |
+| 2027-01-02 | ROMPLAN R4: `rom/README.md` added, `emulator/README.md` trimmed, `checkdocs.py` fails on file names that do not exist | unchanged, byte for byte | full run passed, emulator only |

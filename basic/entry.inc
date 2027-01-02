@@ -14,7 +14,7 @@
 ;  The entries below keep: R2 (stack, X), R3-R6 (SCRT), R7, RE.0 (bit time).
 ;  R1 counts keys seen while sending.  Assume everything else is clobbered
 ;  unless the routine's own source says otherwise (console.inc,
-;  ../emulator/sdrom.inc, fpmath.inc, fs.inc).
+;  ../rom/sdrom.inc, fpmath.inc, fs.inc).
 ;  Free RAM for code: USERML..USEREND (../memlayout.inc).
 E_COLD      equ 8000h   ; cold start: clears the program
 E_WARM      equ 8003h   ; warm start: keeps the program, closes files

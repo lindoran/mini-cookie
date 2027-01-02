@@ -74,7 +74,7 @@ no `A13` pin, so `2000-37FF` would just repeat `0000-17FF`. Use a 16 KB or large
   lower 16 KB of the chip is ever selected.
 - `/CE` = `/ROMCE`, `/OE` = `/MRD`, as before.
 
-The ROM image is `emulator/bootrom.bin` (boot only, see [boot.md](boot.md)). It is 14,336 bytes (`0000-37FF`, padded with `FF`). Program it at address 0 of
+The ROM image is `rom/bootrom.bin` (boot only, see [boot.md](boot.md)). It is 14,336 bytes (`0000-37FF`, padded with `FF`). Program it at address 0 of
 the chip. The rest of the chip image reads `FF`. How much of it is used, and the
 jump table in it, are in [internals.md](internals.md).
 
@@ -280,7 +280,7 @@ Still open, because they depend on your parts and wiring:
 
 `emulator/core.js` map `'mini'` models ROM `0000-37FF` (erased, `FF`, beyond the image), the `/XSEL` window
 `3800-3FFF` as open bus, chip B paged by `OUT 5` (32, 64 or 128 KiB parts), chip A, and the SD port on `OUT 7` / `EF1`.
-`emulator/testmini.js` checks the ROM edge with marker bytes and runs `banktest` and `sdtest` through the boot ROM's
+`emulator/testmini.js` checks the ROM edge with marker bytes and runs `diag/banktest` and `diag/sdtest` through the boot ROM's
 HEX loader. This is the emulator agreeing with this document, not with hardware.
 
 To run either, once a board is built: reset with no bootable card, press Enter, and send `banktest.hex` or `sdtest.hex`.

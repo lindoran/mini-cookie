@@ -1,6 +1,6 @@
 # Booting from the SD card
 
-## Boot ROM (`../emulator/bootrom.asm`)
+## Boot ROM (`../rom/bootrom.asm`)
 
 Reset, then press Enter (sets the baud rate). The ROM loads `BASIC.BIN` from the root of a FAT16 card to `8000`
 (limit 27135 bytes) and runs it. On failure it prints one of `NO SD CARD`, `CARD IS NOT FORMATTED`,

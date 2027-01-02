@@ -1,4 +1,4 @@
-# mini-cookie file layer (`emulator/fs.inc`)
+# mini-cookie file layer (`rom/fs.inc`)
 
 FAT16 on the SD card, read and write, built on the SD driver (`SDREAD` / `SDWRITE`). It is in the boot ROM; BASIC (`LOAD SAVE FILES KILL BLOAD BSAVE`)
 is the first user, through the ROM jump table (`osapi.inc`); machine code under BASIC reaches it through BASIC's entry table
@@ -39,7 +39,7 @@ Every call mounts the card by itself the first time. All calls clobber R8-RD and
 Errors in D: 01 card/SD error (detail in `FS_ERR`), 02 not FAT16, 03 file not found, 04 bad channel, 05 channel already open,
 06 disk full, 07 root directory full, 08 end of file, 09 channel not open, 0B bad name, 0C wrong mode, 0D damaged chain.
 
-ROM jump table only (`osapi.inc`, `emulator/fsline.inc`): `FSGETLN` reads a line, `FSEOF` tests for the end,
+ROM jump table only (`osapi.inc`, `rom/fsline.inc`): `FSGETLN` reads a line, `FSEOF` tests for the end,
 `FSOUTC` writes a character and keeps the caller's registers.
 
 ## RAM (chip A, fixed)
@@ -55,7 +55,7 @@ RAM is random at power-up; the first call clears the state (two magic bytes at F
 Cost: about 4.2K of ROM and 1.2K of RAM.
 
 ## Tests
-`emulator/testfs.js` builds real FAT16 images with `mkfs.fat` / `mtools`, runs the ROM in the emulator, and checks the card
+`rom/t/testfs.js` builds real FAT16 images with `mkfs.fat` / `mtools`, runs the ROM in the emulator, and checks the card
 afterwards with `mcopy` and `fsck.fat -n` (needs `dosfstools` and `mtools`; takes a few minutes). It covers read and write at
 sizes from 0 to 20000 bytes on 1, 4 and 8 sectors per cluster, superfloppy and partitioned cards, SDSC and SDHC, overwrite,
 delete and reuse, two channels, disk full, directory full, FAT12 / FAT32 / blank cards refused. `basic/t/files.js` does the same

@@ -1,4 +1,4 @@
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 1 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 1 - 01/02/27 17:22:23
 
 
        1/   0 :                         ; ============================================================================
@@ -21,8 +21,8 @@
       18/   0 :                         ;  Everything else is scratch across calls.
       19/   0 :                         ; ============================================================================
       20/   0 : =1H                     INIMAGE equ     1
-      21/   0 :                                 include "defs.inc"
-(1)    1/   0 :                         ; defs.inc - registers and SCRT macros shared by the BASIC sources
+      21/   0 :                                 include "../defs.inc"
+(1)    1/   0 :                         ; defs.inc - registers and SCRT macros shared by the ROM, BASIC and the board tests
 (1)    2/   0 :                                 cpu     1802
 (1)    3/   0 : =0H                     r0      equ     0
 (1)    4/   0 : =1H                     r1      equ     1
@@ -61,7 +61,7 @@
 (1)   37/   0 :                         
 (1)   38/   0 :                         ; call op with RF = addr (number library copy routines)
 (1)   39/   0 :                         fop     macro   op,addr
- AS V1.42 Beta [Bld 306] - Source File basic.asm(defs.inc) - Page 2 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(defs.inc) - Page 2 - 01/02/27 17:22:23
 
 
 (1)   40/   0 :                                 ldp     rf,addr
@@ -70,7 +70,7 @@
 (1)   43/   0 :                         
       22/   0 :                                 include "../memlayout.inc"
 (1)    1/   0 :                         ; ============================================================================
-(1)    2/   0 :                         ;  memlayout.inc - every RAM address used by the ROM (emulator/bootrom.asm and
+(1)    2/   0 :                         ;  memlayout.inc - every RAM address used by the ROM (rom/bootrom.asm and
 (1)    3/   0 :                         ;  includes) and by BASIC (basic/). Change addresses here and nowhere else.
 (1)    4/   0 :                         ;  Not here: ROM entry points, field offsets and
 (1)    5/   0 :                         ;  sizes, and the stand-alone test programs.
@@ -124,7 +124,7 @@
 (1)   53/   0 : =0F72FH                 FS_T4B  equ     FSW+2Fh         ; 4
 (1)   54/   0 : =0F733H                 FS_TC   equ     FSW+33h         ; 2
 (1)   55/   0 : =0F735H                 FS_TD   equ     FSW+35h         ; 2
- AS V1.42 Beta [Bld 306] - Source File basic.asm(memlayout.inc) - Page 3 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(memlayout.inc) - Page 3 - 01/02/27 17:22:23
 
 
 (1)   56/   0 : =0F737H                 FS_NB   equ     FSW+37h         ; 12 name buffer (BASIC writes it too)
@@ -187,7 +187,7 @@
 (1)  113/   0 : =0F06AH                 LENV    equ     BS+2Ah
 (1)  114/   0 : =0F06BH                 RELM    equ     BS+2Bh
 (1)  115/   0 : =0F06CH                 POWN    equ     BS+2Ch
- AS V1.42 Beta [Bld 306] - Source File basic.asm(memlayout.inc) - Page 4 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(memlayout.inc) - Page 4 - 01/02/27 17:22:23
 
 
 (1)  116/   0 : =0F06DH                 TOKV    equ     BS+2Dh
@@ -250,7 +250,7 @@
 (1)  173/   0 : =0FA31H                 FCLU    equ     FW+17           ; 2 bytes, big endian
 (1)  174/   0 : =0FA33H                 FSEC    equ     FW+19           ; sectors still to load
 (1)  175/   0 : =0FA34H                 FDST    equ     FW+20           ; 2 bytes
- AS V1.42 Beta [Bld 306] - Source File basic.asm(memlayout.inc) - Page 5 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(memlayout.inc) - Page 5 - 01/02/27 17:22:23
 
 
 (1)  176/   0 : =0FA36H                 FCNT    equ     FW+22           ; root sectors left / sectors left in cluster
@@ -303,7 +303,7 @@
       23/   0 :                                 include "../osapi.inc"
 (1)    1/   0 :                         ; ============================================================================
 (1)    2/   0 :                         ;  osapi.inc - the OS interface in the boot ROM.  Included by
-(1)    3/   0 :                         ;  emulator/bootrom.asm, which builds the table (and checks every address), and
+(1)    3/   0 :                         ;  rom/bootrom.asm, which builds the table (and checks every address), and
 (1)    4/   0 :                         ;  by basic/basic.asm, which calls through it.
 (1)    5/   0 :                         ;
 (1)    6/   0 :                         ;  0100  'M' 'C'   signature
@@ -313,10 +313,10 @@
 (1)   10/   0 :                         ;
 (1)   11/   0 :                         ;  OS_SCALL and OS_SRET are the SCRT call and return: load them into R4 and R5.
 (1)   12/   0 :                         ;  The others are SCRT calls; registers and errors are described in
- AS V1.42 Beta [Bld 306] - Source File basic.asm(osapi.inc) - Page 6 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(osapi.inc) - Page 6 - 01/02/27 17:22:23
 
 
-(1)   13/   0 :                         ;  basic/console.inc, emulator/sdrom.inc, fs.inc, fpmath.inc, numlib.inc and fsline.inc.
+(1)   13/   0 :                         ;  rom/console.inc, sdrom.inc, fs.inc, fpmath.inc, numlib.inc and fsline.inc.
 (1)   14/   0 :                         ;  Version 1: console, SD, files.  Version 2: floating point and numbers.
 (1)   15/   0 :                         ;  Version 3: line input, end of file, register-keeping character output.
 (1)   16/   0 :                         ;  FOUT prints through NUMOUT (memlayout.inc): the caller sets it to LBR <print D>.
@@ -376,7 +376,7 @@
 (1)   70/   0 :                         ; ---- file layer error codes (D) ---------------------------------------------
 (1)   71/   0 : =1H                     E_DISK  equ     01h
 (1)   72/   0 : =2H                     E_FMT   equ     02h
- AS V1.42 Beta [Bld 306] - Source File basic.asm(osapi.inc) - Page 7 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(osapi.inc) - Page 7 - 01/02/27 17:22:23
 
 
 (1)   73/   0 : =3H                     E_NOFILE equ    03h
@@ -439,7 +439,7 @@
 (1)   45/   0 : =18AH                   FSOUTC      equ     OS_FSOUTC
 (1)   46/   0 :                         
       25/   0 :                                 include "entry.inc"
- AS V1.42 Beta [Bld 306] - Source File basic.asm(entry.inc) - Page 8 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(entry.inc) - Page 8 - 01/02/27 17:22:23
 
 
 (1)    1/   0 :                         ;  entry.inc - fixed entry points of the BASIC image, for BLOADed machine code.
@@ -458,7 +458,7 @@
 (1)   14/   0 :                         ;  The entries below keep: R2 (stack, X), R3-R6 (SCRT), R7, RE.0 (bit time).
 (1)   15/   0 :                         ;  R1 counts keys seen while sending.  Assume everything else is clobbered
 (1)   16/   0 :                         ;  unless the routine's own source says otherwise (console.inc,
-(1)   17/   0 :                         ;  ../emulator/sdrom.inc, fpmath.inc, fs.inc).
+(1)   17/   0 :                         ;  ../rom/sdrom.inc, fpmath.inc, fs.inc).
 (1)   18/   0 :                         ;  Free RAM for code: USERML..USEREND (../memlayout.inc).
 (1)   19/   0 : =8000H                  E_COLD      equ 8000h   ; cold start: clears the program
 (1)   20/   0 : =8003H                  E_WARM      equ 8003h   ; warm start: keeps the program, closes files
@@ -502,7 +502,7 @@
       37/   0 : =86H                    T_THEN  equ     86h
       38/   0 : =87H                    T_GOTO  equ     87h
       39/   0 : =88H                    T_GOSUB equ     88h
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 9 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 9 - 01/02/27 17:22:23
 
 
       40/   0 : =89H                    T_RETURN equ    89h
@@ -565,7 +565,7 @@
       97/   0 :                                 phi     dst
       98/   0 :                                 ldn     r8
       99/   0 :                                 plo     dst
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 10 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 10 - 01/02/27 17:22:23
 
 
      100/   0 :                                 endm
@@ -628,7 +628,7 @@
      125/8015 : C0 01 18                        lbr     CONHEX2
      126/8018 : (MACRO)[8]                      ent     E_SDINIT,SDINIT
      126/8018 : =>FALSE                         if      $<>E_SDINIT
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 11 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 11 - 01/02/27 17:22:23
 
 
      126/8018 :                                 error   "entry table moved"
@@ -691,7 +691,7 @@
      137/8039 : C0 01 3F                        lbr     FSDELETE
      138/803C : (MACRO)[20]                     ent     E_FSDIRFIRST,FSDIRFIRST
      138/803C : =>FALSE                         if      $<>E_FSDIRFIRST
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 12 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 12 - 01/02/27 17:22:23
 
 
      138/803C :                                 error   "entry table moved"
@@ -751,10 +751,10 @@
      162/8056 : A8                              plo     R8
      163/8057 : 48                      OLD1:   lda     r8
      164/8058 : 32 9B                           bz      OLD2
-     165/805A :                                 include "conout.inc"
+     165/805A :                                 include "../rom/conout.inc"
 (1)    1/805A :                         ; conout.inc - send the character in D: the body of CONOUT, without the return.
 (1)    2/805A :                         ; Cycle counted, short branches: include it once, inside one page.  Clobbers D, R9;
- AS V1.42 Beta [Bld 306] - Source File basic.asm(conout.inc) - Page 13 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(conout.inc) - Page 13 - 01/02/27 17:22:23
 
 
 (1)    3/805A :                         ; counts received activity in R1.  console.inc (ROM) makes CONOUT from it; basic.asm
@@ -817,7 +817,7 @@
      173/80C2 :                         ; ---- output ---------------------------------------------------------------------------
      174/80C2 :                         ;  OUTC preserves everything except D, R8, R9 (FOUT relies on that).
      175/80C2 : A8                      OUTC:   plo     r8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 14 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 14 - 01/02/27 17:22:23
 
 
      176/80C3 : (MACRO)[28]                     ldp     r9,OUTMODE
@@ -880,7 +880,7 @@
      212/810D : D5                              sep     rret
      213/810E : (MACRO)[36]             OFILE:  ldp     r9,OUTCH        ; the character goes to a file
      213/810E : F8 F0                           ldi     (OUTCH)>>8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 15 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 15 - 01/02/27 17:22:23
 
 
      213/8110 : B9                              phi     R9
@@ -943,7 +943,7 @@
      243/8157 : F8 05                           ldi     (N32)&0FFh
      243/8159 : AA                              plo     RA
      244/815A : F8 00                           ldi     0
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 16 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 16 - 01/02/27 17:22:23
 
 
      245/815C : 5A                              str     ra
@@ -1006,7 +1006,7 @@
      288/81A9 : 0D 0A 3F 49 4C 4C 45 47         db      CR,LF,"?ILLEGAL QUANTITY",0
          81B1 : 41 4C 20 51 55 41 4E 54
          81B9 : 49 54 59 00            
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 17 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 17 - 01/02/27 17:22:23
 
 
      289/81BD : C0 82 5E                        lbr     ERRTAIL
@@ -1069,7 +1069,7 @@
      314/826A :  (MACRO-2)[63]                  ldp     r8,CURL
      314/826A : F8 F0                           ldi     (CURL)>>8
      314/826C : B8                              phi     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 18 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 18 - 01/02/27 17:22:23
 
 
      314/826D : F8 42                           ldi     (CURL)&0FFh
@@ -1132,7 +1132,7 @@
      344/82B5 : 82 A7                           db      (SKIP>>8)&0FFh, SKIP&0FFh
      345/82B7 : 52                              str     rsp
      346/82B8 : 8C                              glo     rc
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 19 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 19 - 01/02/27 17:22:23
 
 
      347/82B9 : F3                              xor
@@ -1195,7 +1195,7 @@
      403/82FC : 9A                              ghi     ra
      404/82FD : 7C 00                           adci    0
      405/82FF : BF                              phi     rf
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 20 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 20 - 01/02/27 17:22:23
 
 
      406/8300 : 17                              inc     r7
@@ -1258,7 +1258,7 @@
      455/8353 : 07                              ldn     r7
      456/8354 : FB 24                           xri     '$'
      457/8356 : CA 83 74                        lbnz    GVNUM
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 21 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 21 - 01/02/27 17:22:23
 
 
      458/8359 : 17                              inc     r7
@@ -1321,7 +1321,7 @@
      510/8392 : FC 00                           adi     VARS&0FFh
      511/8394 : AF                              plo     rf
      512/8395 : 9F                              ghi     rf
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 22 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 22 - 01/02/27 17:22:23
 
 
      513/8396 : 7C 7A                           adci    VARS>>8
@@ -1384,7 +1384,7 @@
      562/83D8 : BA                              phi     RA
      562/83D9 : F8 00                           ldi     (PROG)&0FFh
      562/83DB : AA                              plo     RA
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 23 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 23 - 01/02/27 17:22:23
 
 
      563/83DC : 0A                      FL1:    ldn     ra
@@ -1447,7 +1447,7 @@
      612/8428 : 88                              glo     r8
      613/8429 : FB 08                           xri     8
      614/842B : C2 84 66                        lbz     GLBS
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 24 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 24 - 01/02/27 17:22:23
 
 
      615/842E : 88                              glo     r8
@@ -1510,7 +1510,7 @@
      656/8485 : (MACRO)[98]             GLESC:  ldp     ra,LNLEN
      656/8485 : F8 F0                           ldi     (LNLEN)>>8
      656/8487 : BA                              phi     RA
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 25 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 25 - 01/02/27 17:22:23
 
 
      656/8488 : F8 68                           ldi     (LNLEN)&0FFh
@@ -1573,7 +1573,7 @@
      708/84E7 : 5B                              str     rb
      709/84E8 : 1B                              inc     rb
      710/84E9 : 1A                              inc     ra
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 26 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 26 - 01/02/27 17:22:23
 
 
      711/84EA : C0 84 A1                        lbr     TZ0
@@ -1636,7 +1636,7 @@
      764/8545 : 9C                              ghi     rc
      765/8546 : BA                              phi     ra
      766/8547 : 8C                              glo     rc
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 27 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 27 - 01/02/27 17:22:23
 
 
      767/8548 : AA                              plo     ra
@@ -1699,7 +1699,7 @@
      822/85C8 : 54 CF                           db      "T",'O'+80h
      823/85CA : 53 54 45 D0                     db      "STE",'P'+80h
      824/85CE : 41 4E C4                        db      "AN",'D'+80h
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 28 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 28 - 01/02/27 17:22:23
 
 
      825/85D1 : 4F D2                           db      "O",'R'+80h
@@ -1762,7 +1762,7 @@
      878/867A : FA 7F                           ani     7Fh
      879/867C : (MACRO)[104]                    call    OUTC
      879/867C : D4                              sep     rcall
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 29 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 29 - 01/02/27 17:22:23
 
 
      879/867D : 80 C2                           db      (OUTC>>8)&0FFh, OUTC&0FFh
@@ -1825,7 +1825,7 @@
      897/86B8 : F8 F0                           ldi     (ESPV)>>8
      897/86BA : B8                              phi     R8
      897/86BB : F8 46                           ldi     (ESPV)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 30 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 30 - 01/02/27 17:22:23
 
 
      897/86BD : A8                              plo     R8
@@ -1888,7 +1888,7 @@
      929/8707 : F8 C4                           ldi     (FRE)&0FFh
      929/8709 : A8                              plo     R8
      929/870A : 9F                              ghi     RF
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 31 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 31 - 01/02/27 17:22:23
 
 
      929/870B : 58                              str     r8
@@ -1951,7 +1951,7 @@
      945/8742 : CA 80 51                        lbnz    OLDROM
      945/8745 : 48                              lda     r8
      945/8746 : FB 43                           xri     OSSIG2
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 32 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 32 - 01/02/27 17:22:23
 
 
      945/8748 : CA 80 51                        lbnz    OLDROM
@@ -2014,7 +2014,7 @@
      965/8793 : 5A                              str     ra
      966/8794 : 1A                              inc     ra
      967/8795 : F8 D6                           ldi     0D6h
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 33 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 33 - 01/02/27 17:22:23
 
 
      968/8797 : 5A                              str     ra
@@ -2077,7 +2077,7 @@
      994/87F4 : 87 32                           db      (BANK0>>8)&0FFh, BANK0&0FFh
      995/87F6 : (MACRO)[149]                    ldp     rcall,OS_SCALL
      995/87F6 : F8 01                           ldi     (OS_SCALL)>>8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 34 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 34 - 01/02/27 17:22:23
 
 
      995/87F8 : B4                              phi     RCALL
@@ -2140,7 +2140,7 @@
     1012/883B : B8                              phi     R8
     1012/883C : F8 42                           ldi     (CURL)&0FFh
     1012/883E : A8                              plo     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 35 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 35 - 01/02/27 17:22:23
 
 
     1013/883F : F8 00                           ldi     0
@@ -2203,7 +2203,7 @@
     1037/8886 : B8                              phi     R8
     1037/8887 : F8 48                           ldi     (LINENO)&0FFh
     1037/8889 : A8                              plo     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 36 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 36 - 01/02/27 17:22:23
 
 
     1037/888A : 9F                              ghi     RF
@@ -2266,7 +2266,7 @@
     1067/88C8 : (MACRO)[181]                    lw      rd,PEND
     1067/88C8 :  (MACRO-2)[182]                 ldp     r8,PEND
     1067/88C8 : F8 F0                           ldi     (PEND)>>8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 37 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 37 - 01/02/27 17:22:23
 
 
     1067/88CA : B8                              phi     R8
@@ -2329,7 +2329,7 @@
     1097/8908 : 9D                              ghi     RD
     1097/8909 : 58                              str     r8
     1097/890A : 18                              inc     r8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 38 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 38 - 01/02/27 17:22:23
 
 
     1097/890B : 8D                              glo     RD
@@ -2392,7 +2392,7 @@
     1127/8952 : A8                              plo     R8
     1127/8953 : 48                              lda     r8
     1127/8954 : BA                              phi     RA
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 39 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 39 - 01/02/27 17:22:23
 
 
     1127/8955 : 08                              ldn     r8
@@ -2455,7 +2455,7 @@
     1151/8997 : A8                              plo     R8
     1151/8998 : 48                              lda     r8
     1151/8999 : BB                              phi     RB
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 40 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 40 - 01/02/27 17:22:23
 
 
     1151/899A : 08                              ldn     r8
@@ -2518,7 +2518,7 @@
     1196/89D9 : AA                              plo     RA
     1197/89DA : (MACRO)[208]                    ldp     r8,LINENO
     1197/89DA : F8 F0                           ldi     (LINENO)>>8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 41 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 41 - 01/02/27 17:22:23
 
 
     1197/89DC : B8                              phi     R8
@@ -2581,7 +2581,7 @@
     1223/8A1C : 18                              inc     r8
     1223/8A1D : 8D                              glo     RD
     1223/8A1E : 58                              str     r8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 42 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 42 - 01/02/27 17:22:23
 
 
     1224/8A1F : (MACRO)[216]            EDRET:  rtn
@@ -2644,7 +2644,7 @@
     1268/8A76 : C0 F0 70                        lbr     TRAMP
     1269/8A79 : (MACRO)[221]            XEOL:   lw      ra,CURL
     1269/8A79 :  (MACRO-2)[222]                 ldp     r8,CURL
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 43 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 43 - 01/02/27 17:22:23
 
 
     1269/8A79 : F8 F0                           ldi     (CURL)>>8
@@ -2707,7 +2707,7 @@
     1298/8ABF : FC 03                           adi     3
     1299/8AC1 : A7                              plo     r7
     1300/8AC2 : 9A                              ghi     ra
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 44 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 44 - 01/02/27 17:22:23
 
 
     1301/8AC3 : 7C 00                           adci    0
@@ -2770,7 +2770,7 @@
     1328/8B6A : C0 8A 20                        lbr     XNEXT
     1329/8B6D : (MACRO)[234]            CONCLS: call    CONPUTS
     1329/8B6D : D4                              sep     rcall
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 45 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 45 - 01/02/27 17:22:23
 
 
     1329/8B6E : 01 15                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
@@ -2833,7 +2833,7 @@
     1360/8BBB : A8                              plo     R8
     1360/8BBC : 9A                              ghi     RA
     1360/8BBD : 58                              str     r8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 46 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 46 - 01/02/27 17:22:23
 
 
     1360/8BBE : 18                              inc     r8
@@ -2896,7 +2896,7 @@
     1382/8C00 : A8                              plo     R8
     1382/8C01 : 48                              lda     r8
     1382/8C02 : BF                              phi     RF
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 47 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 47 - 01/02/27 17:22:23
 
 
     1382/8C03 : 08                              ldn     r8
@@ -2959,7 +2959,7 @@
     1405/8C46 : FF 0A                           smi     10
     1406/8C48 : C3 81 90                        lbdf    SYNERR
     1407/8C4B : (MACRO)[270]                    call    PARSEW
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 48 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 48 - 01/02/27 17:22:23
 
 
     1407/8C4B : D4                              sep     rcall
@@ -3022,7 +3022,7 @@
     1428/8C8F : 9F                              ghi     rf
     1429/8C90 : FF FD                           smi     (CSTK>>8)+2
     1430/8C92 : C3 82 3C                        lbdf    OMERR
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 49 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 49 - 01/02/27 17:22:23
 
 
     1431/8C95 : (MACRO)[280]                    lw      ra,CURL
@@ -3085,7 +3085,7 @@
     1451/8CD0 : AF                              plo     RF
     1452/8CD1 : 9F                      DR1:    ghi     rf
     1453/8CD2 : FB FB                           xri     CSTK>>8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 50 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 50 - 01/02/27 17:22:23
 
 
     1454/8CD4 : CA 8C DB                        lbnz    DR2
@@ -3148,7 +3148,7 @@
     1487/8D1B : BA                              phi     RA
     1487/8D1C : F8 40                           ldi     (FP1)&0FFh
     1487/8D1E : AA                              plo     RA
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 51 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 51 - 01/02/27 17:22:23
 
 
     1488/8D1F : 0A                              ldn     ra
@@ -3211,7 +3211,7 @@
     1537/8D83 : 9F 63                           db      (NEEDNUM>>8)&0FFh, NEEDNUM&0FFh
     1538/8D85 : (MACRO)[298]                    sw      rf,VADR
     1538/8D85 :  (MACRO-2)[299]                 ldp     r8,VADR
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 52 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 52 - 01/02/27 17:22:23
 
 
     1538/8D85 : F8 F0                           ldi     (VADR)>>8
@@ -3274,7 +3274,7 @@
     1555/8DC8 : F8 D8                           ldi     (CONE)&0FFh
     1555/8DCA : AF                              plo     RF
     1556/8DCB : (MACRO)[312]                    call    F1LD
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 53 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 53 - 01/02/27 17:22:23
 
 
     1556/8DCB : D4                              sep     rcall
@@ -3337,7 +3337,7 @@
     1577/8E09 : B8                              phi     R8
     1577/8E0A : F8 42                           ldi     (CURL)&0FFh
     1577/8E0C : A8                              plo     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 54 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 54 - 01/02/27 17:22:23
 
 
     1577/8E0D : 48                              lda     r8
@@ -3400,7 +3400,7 @@
     1608/8E4F : B8                              phi     R8
     1608/8E50 : F8 60                           ldi     (VADR2)&0FFh
     1608/8E52 : A8                              plo     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 55 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 55 - 01/02/27 17:22:23
 
 
     1608/8E53 : 9F                              ghi     RF
@@ -3463,7 +3463,7 @@
     1643/8EA0 : 2F                      NX4B:   dec     rf
     1644/8EA1 : (MACRO)[336]            NX5:    sw      rf,EPTR
     1644/8EA1 :  (MACRO-2)[337]                 ldp     r8,EPTR
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 56 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 56 - 01/02/27 17:22:23
 
 
     1644/8EA1 : F8 F0                           ldi     (EPTR)>>8
@@ -3526,7 +3526,7 @@
     1660/8EDE : (MACRO)[347]                    call    F2LD
     1660/8EDE : D4                              sep     rcall
     1660/8EDF : 01 5D                           db      (F2LD>>8)&0FFh, F2LD&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 57 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 57 - 01/02/27 17:22:23
 
 
     1661/8EE1 : (MACRO)[348]                    call    FADD
@@ -3589,7 +3589,7 @@
     1684/8F28 : 7C 00                           adci    0
     1685/8F2A : BF                              phi     rf
     1686/8F2B : 4F                              lda     rf
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 58 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 58 - 01/02/27 17:22:23
 
 
     1687/8F2C : BA                              phi     ra
@@ -3652,7 +3652,7 @@
     1707/8F6C : 82 A7                           db      (SKIP>>8)&0FFh, SKIP&0FFh
     1708/8F6E : FB 23                           xri     '#'
     1709/8F70 : CA 8F 90                        lbnz    DI1
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 59 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 59 - 01/02/27 17:22:23
 
 
     1710/8F73 : (MACRO)[367]                    call    CHNUM           ; INPUT#n,var[,var]: one line of the file each
@@ -3715,7 +3715,7 @@
     1736/8FBA : F8 F0                           ldi     (INFLG)>>8
     1736/8FBC : B8                              phi     R8
     1736/8FBD : F8 A2                           ldi     (INFLG)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 60 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 60 - 01/02/27 17:22:23
 
 
     1736/8FBF : A8                              plo     R8
@@ -3778,7 +3778,7 @@
     1770/900C :  (MACRO-2)[387]                 ldp     r8,SAVR7
     1770/900C : F8 F0                           ldi     (SAVR7)>>8
     1770/900E : B8                              phi     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 61 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 61 - 01/02/27 17:22:23
 
 
     1770/900F : F8 5E                           ldi     (SAVR7)&0FFh
@@ -3841,7 +3841,7 @@
     1787/9051 : F8 01                           ldi     1
     1788/9053 : BA                              phi     ra
     1789/9054 : (MACRO)[398]                    call    RDGET
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 62 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 62 - 01/02/27 17:22:23
 
 
     1789/9054 : D4                              sep     rcall
@@ -3904,7 +3904,7 @@
     1822/909F : 5A                              str     ra
     1823/90A0 : (MACRO)[407]                    ldp     ra,FERRV
     1823/90A0 : F8 F0                           ldi     (FERRV)>>8
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 63 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 63 - 01/02/27 17:22:23
 
 
     1823/90A2 : BA                              phi     RA
@@ -3967,7 +3967,7 @@
     1858/90FA : C0 91 00                        lbr     PRD
     1859/90FD : (MACRO)[416]            PRS:    call    PRTOP
     1859/90FD : D4                              sep     rcall
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 64 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 64 - 01/02/27 17:22:23
 
 
     1859/90FE : A2 20                           db      (PRTOP>>8)&0FFh, PRTOP&0FFh
@@ -4030,7 +4030,7 @@
     1890/914D : CA 81 A6                        lbnz    ILLQ
     1891/9150 : 9F                              ghi     rf
     1892/9151 : CA 81 A6                        lbnz    ILLQ            ; 0..255 (negative numbers have a high byte)
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 65 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 65 - 01/02/27 17:22:23
 
 
     1893/9154 : (MACRO)[426]            PRT1:   ldp     ra,COL
@@ -4093,7 +4093,7 @@
     1921/919F : F8 F0                           ldi     (FERRV)>>8
     1921/91A1 : BA                              phi     RA
     1921/91A2 : F8 6F                           ldi     (FERRV)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 66 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 66 - 01/02/27 17:22:23
 
 
     1921/91A4 : AA                              plo     RA
@@ -4156,7 +4156,7 @@
     1948/91EC : (MACRO)[443]                    ldp     ra,LSTHI
     1948/91EC : F8 F0                           ldi     (LSTHI)>>8
     1948/91EE : BA                              phi     RA
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 67 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 67 - 01/02/27 17:22:23
 
 
     1948/91EF : F8 64                           ldi     (LSTHI)&0FFh
@@ -4219,7 +4219,7 @@
     1971/9236 : F8 62                           ldi     (LSTLO)&0FFh
     1971/9238 : A8                              plo     R8
     1972/9239 : (MACRO)[453]                    call    CMPM
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 68 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 68 - 01/02/27 17:22:23
 
 
     1972/9239 : D4                              sep     rcall
@@ -4282,7 +4282,7 @@
     2000/9284 : 58                              str     r8
     2000/9285 : 18                              inc     r8
     2000/9286 : 8A                              glo     RA
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 69 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 69 - 01/02/27 17:22:23
 
 
     2000/9287 : 58                              str     r8
@@ -4345,7 +4345,7 @@
     2026/92C3 : 08                              ldn     r8
     2026/92C4 : AB                              plo     RB
     2027/92C5 : 9B                              ghi     rb
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 70 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 70 - 01/02/27 17:22:23
 
 
     2028/92C6 : FF FE                           smi     (ESTK>>8)+1
@@ -4408,7 +4408,7 @@
     2046/9304 : F8 40                           ldi     (FP1)&0FFh
     2046/9306 : AB                              plo     RB
     2047/9307 : C0 01 57                        lbr     MOV5
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 71 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 71 - 01/02/27 17:22:23
 
 
     2048/930A :                         
@@ -4471,7 +4471,7 @@
     2066/934B : AD                              plo     RD
     2067/934C : 8D                              glo     rd
     2068/934D : 52                              str     rsp
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 72 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 72 - 01/02/27 17:22:23
 
 
     2069/934E : 8F                              glo     rf
@@ -4534,7 +4534,7 @@
     2095/938C : CA 81 A6                        lbnz    ILLQ
     2096/938F : (MACRO)[509]                    lw      rd,TMPW
     2096/938F :  (MACRO-2)[510]                 ldp     r8,TMPW
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 73 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 73 - 01/02/27 17:22:23
 
 
     2096/938F : F8 F0                           ldi     (TMPW)>>8
@@ -4597,7 +4597,7 @@
     2129/93D3 : F8 00                           ldi     0
     2130/93D5 : 5A                              str     ra
     2131/93D6 : (MACRO)[519]            ER1:    call    SKIP
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 74 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 74 - 01/02/27 17:22:23
 
 
     2131/93D6 : D4                              sep     rcall
@@ -4660,7 +4660,7 @@
     2167/9429 : C0 94 3E                        lbr     ERCMP
     2168/942C : (MACRO)[527]            ERNUM:  call    PUSHF
     2168/942C : D4                              sep     rcall
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 75 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 75 - 01/02/27 17:22:23
 
 
     2168/942D : 92 BB                           db      (PUSHF>>8)&0FFh, PUSHF&0FFh
@@ -4723,7 +4723,7 @@
     2202/947F : 08                              ldn     r8
     2203/9480 : C2 94 96                        lbz     EA2N
     2204/9483 : 07                              ldn     r7
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 76 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 76 - 01/02/27 17:22:23
 
 
     2205/9484 : FB 2B                           xri     '+'
@@ -4786,7 +4786,7 @@
     2237/94CD : 07                      EM2:    ldn     r7
     2238/94CE : 73                              stxd
     2239/94CF : 17                              inc     r7
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 77 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 77 - 01/02/27 17:22:23
 
 
     2240/94D0 : (MACRO)[551]                    call    NEEDNUM
@@ -4849,7 +4849,7 @@
     2270/9519 : (MACRO)[564]                    call    EUN
     2270/9519 : D4                              sep     rcall
     2270/951A : 95 00                           db      (EUN>>8)&0FFh, EUN&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 78 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 78 - 01/02/27 17:22:23
 
 
     2271/951C : C0 9F 63                        lbr     NEEDNUM
@@ -4912,7 +4912,7 @@
     2287/9558 :  (MACRO-2)[583]                 ldp     rf,POWY
     2287/9558 : F8 F0                           ldi     (POWY)>>8
     2287/955A : BF                              phi     RF
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 79 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 79 - 01/02/27 17:22:23
 
 
     2287/955B : F8 99                           ldi     (POWY)&0FFh
@@ -4975,7 +4975,7 @@
     2310/95A0 : F8 F0                           ldi     (TMPF)>>8
     2310/95A2 : BF                              phi     RF
     2310/95A3 : F8 38                           ldi     (TMPF)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 80 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 80 - 01/02/27 17:22:23
 
 
     2310/95A5 : AF                              plo     RF
@@ -5038,7 +5038,7 @@
     2328/95EB : F8 D8                           ldi     (CONE)&0FFh
     2328/95ED : AF                              plo     RF
     2328/95EE :  (MACRO-2)[611]                 call    F1LD
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 81 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 81 - 01/02/27 17:22:23
 
 
     2328/95EE : D4                              sep     rcall
@@ -5101,7 +5101,7 @@
     2367/9649 : C2 AA 3A                        lbz     FNUSR
     2368/964C : 07                              ldn     r7
     2369/964D : FF B3                           smi     T_SIN
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 82 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 82 - 01/02/27 17:22:23
 
 
     2370/964F : C3 96 66                        lbdf    EPF2
@@ -5164,7 +5164,7 @@
     2421/96B5 : FB B7                           xri     T_EXP
     2422/96B7 : C2 9C 71                        lbz     FNEXP
     2423/96BA : 8C                              glo     rc
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 83 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 83 - 01/02/27 17:22:23
 
 
     2424/96BB : FB B8                           xri     T_EOF
@@ -5227,7 +5227,7 @@
     2449/9702 : D5                              sep     rret
     2450/9703 : (MACRO)[633]            FNPEEK: call    FTOI
     2450/9703 : D4                              sep     rcall
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 84 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 84 - 01/02/27 17:22:23
 
 
     2450/9704 : 01 72                           db      (FTOI>>8)&0FFh, FTOI&0FFh
@@ -5290,7 +5290,7 @@
 (1)   39/9750 : F8 01                           ldi     1
 (1)   40/9752 : BD                              phi     rd
 (1)   41/9753 : (MACRO)[639]            ON2:    call    SKIP            ; read the whole list: GOSUB returns after it
- AS V1.42 Beta [Bld 306] - Source File basic.asm(flow.inc) - Page 85 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(flow.inc) - Page 85 - 01/02/27 17:22:23
 
 
 (1)   41/9753 : D4                              sep     rcall
@@ -5353,7 +5353,7 @@
 (1)   20/979C : 5A                              str     ra
 (1)   21/979D : (MACRO)[646]                    ldp     ra,POWN
 (1)   21/979D : F8 F0                           ldi     (POWN)>>8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(math.inc) - Page 86 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(math.inc) - Page 86 - 01/02/27 17:22:23
 
 
 (1)   21/979F : BA                              phi     RA
@@ -5416,7 +5416,7 @@
 (1)   40/97E1 : FF 01                           smi     1
 (1)   41/97E3 : 5A                              str     ra
 (1)   42/97E4 : CA 97 A6                        lbnz    SQR1
- AS V1.42 Beta [Bld 306] - Source File basic.asm(math.inc) - Page 87 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(math.inc) - Page 87 - 01/02/27 17:22:23
 
 
 (1)   43/97E7 : (MACRO)[659]            SQRX:   rtn
@@ -5479,7 +5479,7 @@
 (1)   75/9823 : 98 72                           db      (XSHIFT>>8)&0FFh, XSHIFT&0FFh
 (1)   76/9825 : (MACRO)[668]            RNDVAL: ldp     ra,RNDSEED        ; FP1 = state / 2^32
 (1)   76/9825 : F8 F0                           ldi     (RNDSEED)>>8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(math.inc) - Page 88 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(math.inc) - Page 88 - 01/02/27 17:22:23
 
 
 (1)   76/9827 : BA                              phi     RA
@@ -5542,7 +5542,7 @@
 (1)  115/986E : FA 7F                           ani     7Fh
 (1)  116/9870 : 5A                              str     ra
 (1)  117/9871 : (MACRO)[673]                    rtn
- AS V1.42 Beta [Bld 306] - Source File basic.asm(math.inc) - Page 89 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(math.inc) - Page 89 - 01/02/27 17:22:23
 
 
 (1)  117/9871 : D5                              sep     rret
@@ -5605,7 +5605,7 @@
 (1)  158/98AF : 5A                              str     ra
 (1)  159/98B0 : 1A                              inc     ra
 (1)  160/98B1 : 0A                              ldn     ra
- AS V1.42 Beta [Bld 306] - Source File basic.asm(math.inc) - Page 90 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(math.inc) - Page 90 - 01/02/27 17:22:23
 
 
 (1)  161/98B2 : 76                              shrc
@@ -5668,7 +5668,7 @@
 (1)  200/98F5 :                         
     2460/98F5 :                                 include "trans.inc"
 (1)    1/98F5 :                         ; trans.inc - SIN COS ATN LOG EXP and the general case of ^.  Argument and result in FP1.
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 91 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 91 - 01/02/27 17:22:23
 
 
 (1)    2/98F5 :                         ; Each reduces the argument to a small range and uses a short series there.
@@ -5731,7 +5731,7 @@
 (1)   22/992B : F8 F0                           ldi     (MPTR)>>8
 (1)   22/992D : B8                              phi     R8
 (1)   22/992E : F8 90                           ldi     (MPTR)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 92 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 92 - 01/02/27 17:22:23
 
 
 (1)   22/9930 : A8                              plo     R8
@@ -5794,7 +5794,7 @@
 (1)   36/996A : D4                              sep     rcall
 (1)   36/996B : 01 60                           db      (F1ST>>8)&0FFh, F1ST&0FFh
 (1)   37/996D : (MACRO)[712]                    lw      rf,TMPW
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 93 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 93 - 01/02/27 17:22:23
 
 
 (1)   37/996D :  (MACRO-2)[713]                 ldp     r8,TMPW
@@ -5857,7 +5857,7 @@
 (1)   47/99A7 : (MACRO)[726]                    call    REDSUB
 (1)   47/99A7 : D4                              sep     rcall
 (1)   47/99A8 : 99 C8                           db      (REDSUB>>8)&0FFh, REDSUB&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 94 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 94 - 01/02/27 17:22:23
 
 
 (1)   48/99AA : (MACRO)[727]                    fop     F1LD,MN
@@ -5920,7 +5920,7 @@
 (1)   63/99E4 :                         
 (1)   64/99E4 :                         ; SIN, COS: n = nearest multiple of pi/2, r = x - n*pi/2, quadrant n mod 4 (+1 for COS)
 (1)   65/99E4 : F8 00                   FNSIN:  ldi     0
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 95 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 95 - 01/02/27 17:22:23
 
 
 (1)   66/99E6 : C0 99 EB                        lbr     TRIG
@@ -5983,7 +5983,7 @@
 (1)   82/9A26 : BF                              phi     RF
 (1)   82/9A27 : F8 8B                           ldi     (MN)&0FFh
 (1)   82/9A29 : AF                              plo     RF
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 96 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 96 - 01/02/27 17:22:23
 
 
 (1)   82/9A2A :  (MACRO-2)[759]                 call    F1ST
@@ -6046,7 +6046,7 @@
 (1)   92/9A63 : D4                              sep     rcall
 (1)   92/9A64 : 01 5A                           db      (F1LD>>8)&0FFh, F1LD&0FFh
 (1)   93/9A66 : (MACRO)[778]                    call    FSUB
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 97 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 97 - 01/02/27 17:22:23
 
 
 (1)   93/9A66 : D4                              sep     rcall
@@ -6109,7 +6109,7 @@
 (1)  110/9AA6 : D4                              sep     rcall
 (1)  110/9AA7 : 01 60                           db      (F1ST>>8)&0FFh, F1ST&0FFh
 (1)  111/9AA9 : (MACRO)[794]                    ldp     rf,PCOS
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 98 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 98 - 01/02/27 17:22:23
 
 
 (1)  111/9AA9 : F8 9E                           ldi     (PCOS)>>8
@@ -6172,7 +6172,7 @@
 (1)  136/9AEC : 0A                              ldn     ra
 (1)  137/9AED : F9 01                           ori     1
 (1)  138/9AEF : 5A                              str     ra
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 99 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 99 - 01/02/27 17:22:23
 
 
 (1)  139/9AF0 : (MACRO)[805]                    call    F1TO2
@@ -6235,7 +6235,7 @@
 (1)  152/9B2D : 01 4B                           db      (FADD>>8)&0FFh, FADD&0FFh
 (1)  153/9B2F : (MACRO)[822]                    fop     F1ST,MY
 (1)  153/9B2F :  (MACRO-2)[823]                 ldp     rf,MY
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 100 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 100 - 01/02/27 17:22:23
 
 
 (1)  153/9B2F : F8 F0                           ldi     (MY)>>8
@@ -6298,7 +6298,7 @@
 (1)  162/9B6B : (MACRO)[841]                    call    ODDPOLY
 (1)  162/9B6B : D4                              sep     rcall
 (1)  162/9B6C : 99 4A                           db      (ODDPOLY>>8)&0FFh, ODDPOLY&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 101 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 101 - 01/02/27 17:22:23
 
 
 (1)  163/9B6E : (MACRO)[842]                    ldp     ra,MFL
@@ -6361,7 +6361,7 @@
 (1)  183/9BAF : BA                              phi     RA
 (1)  183/9BB0 : F8 40                           ldi     (FP1)&0FFh
 (1)  183/9BB2 : AA                              plo     RA
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 102 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 102 - 01/02/27 17:22:23
 
 
 (1)  184/9BB3 : 0A                              ldn     ra
@@ -6424,7 +6424,7 @@
 (1)  208/9BF9 : D4                              sep     rcall
 (1)  208/9BFA : 01 60                           db      (F1ST>>8)&0FFh, F1ST&0FFh
 (1)  209/9BFC : (MACRO)[867]                    fop     F2LD,CONE
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 103 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 103 - 01/02/27 17:22:23
 
 
 (1)  209/9BFC :  (MACRO-2)[868]                 ldp     rf,CONE
@@ -6487,7 +6487,7 @@
 (1)  218/9C35 : F8 9E                           ldi     (PLOG)>>8
 (1)  218/9C37 : BF                              phi     RF
 (1)  218/9C38 : F8 A7                           ldi     (PLOG)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 104 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 104 - 01/02/27 17:22:23
 
 
 (1)  218/9C3A : AF                              plo     RF
@@ -6550,7 +6550,7 @@
 (1)  237/9C78 : FF 88                           smi     128+8           ; |x| >= 128: certainly out of range
 (1)  238/9C7A : CB 9C 86                        lbnf    EX1
 (1)  239/9C7D : 1A                              inc     ra
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 105 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 105 - 01/02/27 17:22:23
 
 
 (1)  240/9C7E : 0A                              ldn     ra
@@ -6613,7 +6613,7 @@
 (1)  253/9CBC : (MACRO)[918]                    ldp     rf,PEXP
 (1)  253/9CBC : F8 9E                           ldi     (PEXP)>>8
 (1)  253/9CBE : BF                              phi     RF
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 106 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 106 - 01/02/27 17:22:23
 
 
 (1)  253/9CBF : F8 C6                           ldi     (PEXP)&0FFh
@@ -6676,7 +6676,7 @@
 (1)  261/9CF8 : F8 FA                           ldi     (FP1)>>8
 (1)  261/9CFA : BA                              phi     RA
 (1)  261/9CFB : F8 40                           ldi     (FP1)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 107 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 107 - 01/02/27 17:22:23
 
 
 (1)  261/9CFD : AA                              plo     RA
@@ -6739,7 +6739,7 @@
 (1)  297/9D49 : F8 99                           ldi     (POWY)&0FFh
 (1)  297/9D4B : AF                              plo     RF
 (1)  297/9D4C :  (MACRO-2)[942]                 call    F1LD
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 108 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 108 - 01/02/27 17:22:23
 
 
 (1)  297/9D4C : D4                              sep     rcall
@@ -6802,7 +6802,7 @@
 (1)  309/9D88 : (MACRO)[961]                    fop     F1LD,POWY
 (1)  309/9D88 :  (MACRO-2)[962]                 ldp     rf,POWY
 (1)  309/9D88 : F8 F0                           ldi     (POWY)>>8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 109 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 109 - 01/02/27 17:22:23
 
 
 (1)  309/9D8A : BF                              phi     RF
@@ -6865,7 +6865,7 @@
 (1)  325/9DCC : BA                              phi     RA
 (1)  325/9DCD : F8 94                           ldi     (POWX)&0FFh
 (1)  325/9DCF : AA                              plo     RA
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 110 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 110 - 01/02/27 17:22:23
 
 
 (1)  326/9DD0 : 0A                              ldn     ra
@@ -6928,7 +6928,7 @@
 (1)  376/9E84 : 7D 1D 89 D8 9E                  db      07Dh,01Dh,089h,0D8h,09Eh
 (1)  377/9E89 : 7D BA 2E 8B A3                  db      07Dh,0BAh,02Eh,08Bh,0A3h
 (1)  378/9E8E : 7D 63 8E 38 E4                  db      07Dh,063h,08Eh,038h,0E4h
- AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 111 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(trans.inc) - Page 111 - 01/02/27 17:22:23
 
 
 (1)  379/9E93 : 7E 92 49 24 92                  db      07Eh,092h,049h,024h,092h
@@ -6991,7 +6991,7 @@
          9F51 : 4C 41 20 54 4F 4F 20 43
          9F59 : 4F 4D 50 4C 45 58 00   
 (1)   20/9F60 : C0 82 5E                        lbr     ERRTAIL
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 112 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 112 - 01/02/27 17:22:23
 
 
 (1)   21/9F63 :                         
@@ -7054,7 +7054,7 @@
 (1)   47/9F9E : F8 EE                           ldi     (TSP)>>8
 (1)   47/9FA0 : B8                              phi     R8
 (1)   47/9FA1 : F8 C6                           ldi     (TSP)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 113 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 113 - 01/02/27 17:22:23
 
 
 (1)   47/9FA3 : A8                              plo     R8
@@ -7117,7 +7117,7 @@
 (1)   78/9FDF : C3 9F 29                        lbdf    OSERR
 (1)   79/9FE2 : (MACRO)[1006]           NT1:    lw      rf,FRE
 (1)   79/9FE2 :  (MACRO-2)[1007]                ldp     r8,FRE
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 114 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 114 - 01/02/27 17:22:23
 
 
 (1)   79/9FE2 : F8 EE                           ldi     (FRE)>>8
@@ -7180,7 +7180,7 @@
 (1)  110/A01D : 7C 00                           adci    0
 (1)  111/A01F : BF                              phi     rf
 (1)  112/A020 : (MACRO)[1012]                   sw      rf,FRE
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 115 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 115 - 01/02/27 17:22:23
 
 
 (1)  112/A020 :  (MACRO-2)[1013]                ldp     r8,FRE
@@ -7243,7 +7243,7 @@
 (1)  146/A05F : (MACRO)[1018]                   rtn
 (1)  146/A05F : D5                              sep     rret
 (1)  147/A060 :                         
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 116 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 116 - 01/02/27 17:22:23
 
 
 (1)  148/A060 :                         ; GC: slide the live blocks down.  Keeps RC.0 and R7.
@@ -7306,7 +7306,7 @@
 (1)  179/A09F : 9A                              ghi     ra
 (1)  180/A0A0 : 77                              smb
 (1)  181/A0A1 : CB A0 BC                        lbnf    GCOWN
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 117 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 117 - 01/02/27 17:22:23
 
 
 (1)  182/A0A4 : C0 A0 ED                        lbr     GCDEAD
@@ -7369,7 +7369,7 @@
 (1)  230/A0E9 : 2C                              dec     rc
 (1)  231/A0EA : C0 A0 E2                        lbr     GCC
 (1)  232/A0ED : 8C                      GCDEAD: glo     rc
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 118 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 118 - 01/02/27 17:22:23
 
 
 (1)  233/A0EE : 52                              str     rsp
@@ -7432,7 +7432,7 @@
 (1)  273/A127 : B8                              phi     R8
 (1)  273/A128 : F8 4B                           ldi     (VADR)&0FFh
 (1)  273/A12A : A8                              plo     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 119 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 119 - 01/02/27 17:22:23
 
 
 (1)  273/A12B : 48                              lda     r8
@@ -7495,7 +7495,7 @@
 (1)  319/A16F : 5B                              str     rb
 (1)  320/A170 : 1B                              inc     rb
 (1)  321/A171 : 2C                              dec     rc
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 120 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 120 - 01/02/27 17:22:23
 
 
 (1)  322/A172 : C0 A1 6A                        lbr     SL3
@@ -7558,7 +7558,7 @@
 (1)  358/A1B3 : F8 C6                           ldi     (TSP)&0FFh
 (1)  358/A1B5 : A8                              plo     R8
 (1)  358/A1B6 : 48                              lda     r8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 121 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 121 - 01/02/27 17:22:23
 
 
 (1)  358/A1B7 : BD                              phi     RD
@@ -7621,7 +7621,7 @@
 (1)  388/A1F3 : (MACRO)[1056]                   call    LOADS           ; RA = b, RC.0 = len b
 (1)  388/A1F3 : D4                              sep     rcall
 (1)  388/A1F4 : 9F B8                           db      (LOADS>>8)&0FFh, LOADS&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 122 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 122 - 01/02/27 17:22:23
 
 
 (1)  389/A1F6 : (MACRO)[1057]                   call    POPS
@@ -7684,7 +7684,7 @@
 (1)  428/A23C : F8 C8                           ldi     (SSTART)&0FFh
 (1)  428/A23E : A8                              plo     R8
 (1)  429/A23F : 08                              ldn     r8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 123 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 123 - 01/02/27 17:22:23
 
 
 (1)  430/A240 : 52                              str     rsp
@@ -7747,7 +7747,7 @@
 (1)  462/A283 : AC                              plo     rc
 (1)  463/A284 : (MACRO)[1074]                   call    MEMDN
 (1)  463/A284 : D4                              sep     rcall
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 124 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 124 - 01/02/27 17:22:23
 
 
 (1)  463/A285 : 83 B5                           db      (MEMDN>>8)&0FFh, MEMDN&0FFh
@@ -7810,7 +7810,7 @@
 (1)  508/A2D9 : 9F 6E                           db      (NEEDSTR>>8)&0FFh, NEEDSTR&0FFh
 (1)  509/A2DB : F8 29                           ldi     ')'
 (1)  510/A2DD : C0 82 B3                        lbr     EXPCH
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 125 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 125 - 01/02/27 17:22:23
 
 
 (1)  511/A2E0 : (MACRO)[1081]           SARGC:  call    EVAL            ; "string,"
@@ -7873,7 +7873,7 @@
 (1)  546/A325 : D4                              sep     rcall
 (1)  546/A326 : A2 EB                           db      (BYTEARG>>8)&0FFh, BYTEARG&0FFh
 (1)  547/A328 : 73                              stxd
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 126 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 126 - 01/02/27 17:22:23
 
 
 (1)  548/A329 : F8 29                           ldi     ')'
@@ -7936,7 +7936,7 @@
 (1)  575/A36D : B8                              phi     R8
 (1)  575/A36E : F8 6E                           ldi     (OUTMODE)&0FFh
 (1)  575/A370 : A8                              plo     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 127 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 127 - 01/02/27 17:22:23
 
 
 (1)  576/A371 : 8C                              glo     rc
@@ -7999,7 +7999,7 @@
 (1)  603/A3B0 : 72                              ldxa
 (1)  604/A3B1 : A7                              plo     r7
 (1)  605/A3B2 : F0                              ldx
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 128 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 128 - 01/02/27 17:22:23
 
 
 (1)  606/A3B3 : B7                              phi     r7
@@ -8062,7 +8062,7 @@
 (1)  633/A3F1 : F8 C9                           ldi     (SCNT)&0FFh
 (1)  633/A3F3 : A8                              plo     R8
 (1)  634/A3F4 : 08                              ldn     r8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 129 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 129 - 01/02/27 17:22:23
 
 
 (1)  635/A3F5 : 52                              str     rsp
@@ -8125,7 +8125,7 @@
 (1)  670/A440 :                         ; NUMAT: FP1 = the signed number at R7 (0 if there is none); R7 is left after it
 (1)  671/A440 : (MACRO)[1134]           NUMAT:  call    SKIP
 (1)  671/A440 : D4                              sep     rcall
- AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 130 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(strings.inc) - Page 130 - 01/02/27 17:22:23
 
 
 (1)  671/A441 : 82 A7                           db      (SKIP>>8)&0FFh, SKIP&0FFh
@@ -8188,7 +8188,7 @@
          A49F : 27 44 20 41 52 52 41 59
          A4A7 : 00                     
 (1)   13/A4A8 : C0 82 5E                        lbr     ERRTAIL
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 131 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 131 - 01/02/27 17:22:23
 
 
 (1)   14/A4AB :                         
@@ -8251,7 +8251,7 @@
 (1)   44/A4F0 : F8 EE                           ldi     (ANDIM)>>8
 (1)   44/A4F2 : B8                              phi     R8
 (1)   44/A4F3 : F8 F1                           ldi     (ANDIM)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 132 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 132 - 01/02/27 17:22:23
 
 
 (1)   44/A4F5 : A8                              plo     R8
@@ -8314,7 +8314,7 @@
 (1)   91/A537 : AC                              plo     rc
 (1)   92/A538 : (MACRO)[1157]                   ldp     r8,VTYPE
 (1)   92/A538 : F8 EE                           ldi     (VTYPE)>>8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 133 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 133 - 01/02/27 17:22:23
 
 
 (1)   92/A53A : B8                              phi     R8
@@ -8377,7 +8377,7 @@
 (1)  137/A576 : B8                              phi     R8
 (1)  137/A577 : F8 CE                           ldi     (AID)&0FFh
 (1)  137/A579 : A8                              plo     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 134 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 134 - 01/02/27 17:22:23
 
 
 (1)  137/A57A : 9F                              ghi     RF
@@ -8440,7 +8440,7 @@
 (1)  173/A5C1 : A8                              plo     R8
 (1)  174/A5C2 : 8C                              glo     rc
 (1)  175/A5C3 : 58                              str     r8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 135 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 135 - 01/02/27 17:22:23
 
 
 (1)  176/A5C4 : (MACRO)[1170]                   ldp     ra,IDXBUF
@@ -8503,7 +8503,7 @@
 (1)  210/A600 : F3                              xor
 (1)  211/A601 : CA A6 11                        lbnz    ARFA2
 (1)  212/A604 : 8A                              glo     ra
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 136 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 136 - 01/02/27 17:22:23
 
 
 (1)  213/A605 : 52                              str     rsp
@@ -8566,7 +8566,7 @@
 (1)  268/A646 : AF                              plo     rf
 (1)  269/A647 : 9D                              ghi     rd
 (1)  270/A648 : 52                              str     rsp
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 137 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 137 - 01/02/27 17:22:23
 
 
 (1)  271/A649 : 9F                              ghi     rf
@@ -8629,7 +8629,7 @@
 (1)  311/A68F : 5B                              str     rb
 (1)  312/A690 : 1B                              inc     rb
 (1)  313/A691 : (MACRO)[1183]                   call    MUL16
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 138 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 138 - 01/02/27 17:22:23
 
 
 (1)  313/A691 : D4                              sep     rcall
@@ -8692,7 +8692,7 @@
 (1)  342/A6DA : A8                              plo     R8
 (1)  342/A6DB : 9F                              ghi     RF
 (1)  342/A6DC : 58                              str     r8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 139 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 139 - 01/02/27 17:22:23
 
 
 (1)  342/A6DD : 18                              inc     r8
@@ -8755,7 +8755,7 @@
 (1)  370/A71B : (MACRO)[1198]                   ldp     r9,ANDIM
 (1)  370/A71B : F8 EE                           ldi     (ANDIM)>>8
 (1)  370/A71D : B9                              phi     R9
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 140 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 140 - 01/02/27 17:22:23
 
 
 (1)  370/A71E : F8 F1                           ldi     (ANDIM)&0FFh
@@ -8818,7 +8818,7 @@
 (1)  394/A758 : 9D                              ghi     rd
 (1)  395/A759 : 52                              str     rsp
 (1)  396/A75A : 9A                              ghi     ra
- AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 141 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(arrays.inc) - Page 141 - 01/02/27 17:22:23
 
 
 (1)  397/A75B : 77                              smb
@@ -8881,7 +8881,7 @@
 (1)   20/A7A3 : 18                              inc     r8
 (1)   21/A7A4 : 58                              str     r8
 (1)   22/A7A5 : (MACRO)[1212]                   rtn
- AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 142 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 142 - 01/02/27 17:22:23
 
 
 (1)   22/A7A5 : D5                              sep     rret
@@ -8944,7 +8944,7 @@
 (1)   57/A7F0 : 87                              glo     r7
 (1)   58/A7F1 : AF                              plo     rf
 (1)   59/A7F2 : F8 00                           ldi     0
- AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 143 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 143 - 01/02/27 17:22:23
 
 
 (1)   60/A7F4 : AD                              plo     rd
@@ -9007,7 +9007,7 @@
 (1)   98/A844 : AF                              plo     RF
 (1)   99/A845 : (MACRO)[1227]                   call    F1ST
 (1)   99/A845 : D4                              sep     rcall
- AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 144 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 144 - 01/02/27 17:22:23
 
 
 (1)   99/A846 : 01 60                           db      (F1ST>>8)&0FFh, F1ST&0FFh
@@ -9070,7 +9070,7 @@
 (1)  125/A88B : B8                              phi     R8
 (1)  125/A88C : F8 42                           ldi     (CURL)&0FFh
 (1)  125/A88E : A8                              plo     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 145 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 145 - 01/02/27 17:22:23
 
 
 (1)  125/A88F : 9A                              ghi     RA
@@ -9133,7 +9133,7 @@
 (1)  153/A8D6 : FB AA                           xri     T_DATA
 (1)  154/A8D8 : C2 A9 1E                        lbz     DSFOUND
 (1)  155/A8DB : 8C                              glo     rc
- AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 146 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 146 - 01/02/27 17:22:23
 
 
 (1)  156/A8DC : FB 8B                           xri     T_REM
@@ -9196,7 +9196,7 @@
 (1)  191/A925 : CB A9 47                        lbnf    RS1
 (1)  192/A928 : FF 0A                           smi     10
 (1)  193/A92A : C3 A9 47                        lbdf    RS1
- AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 147 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(data.inc) - Page 147 - 01/02/27 17:22:23
 
 
 (1)  194/A92D : (MACRO)[1251]                   call    PARSEW
@@ -9259,7 +9259,7 @@
 (1)   23/A973 : D5                              sep     rret
 (1)   24/A974 :                         
 (1)   25/A974 : F8 22                   DOOPEN: ldi     '"'
- AS V1.42 Beta [Bld 306] - Source File basic.asm(files.inc) - Page 148 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(files.inc) - Page 148 - 01/02/27 17:22:23
 
 
 (1)   26/A976 : (MACRO)[1261]                   call    EXPCH
@@ -9322,7 +9322,7 @@
 (1)   57/A9BE : B8                              phi     R8
 (1)   57/A9BF : F8 A5                           ldi     (OMODE)&0FFh
 (1)   57/A9C1 : A8                              plo     R8
- AS V1.42 Beta [Bld 306] - Source File basic.asm(files.inc) - Page 149 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(files.inc) - Page 149 - 01/02/27 17:22:23
 
 
 (1)   58/A9C2 : 08                              ldn     r8
@@ -9385,7 +9385,7 @@
 (1)   95/AA11 : FB 09                           xri     9
 (1)   96/AA13 : C0 AA C2                        lbr     FILERR
 (1)   97/AA16 : (MACRO)[1281]           CLOK:   rtn
- AS V1.42 Beta [Bld 306] - Source File basic.asm(files.inc) - Page 150 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(files.inc) - Page 150 - 01/02/27 17:22:23
 
 
 (1)   97/AA16 : D5                              sep     rret
@@ -9448,7 +9448,7 @@
 (1)   24/AA59 : 8F                              glo     rf
 (1)   25/AA5A : 73                              stxd
 (1)   26/AA5B : (MACRO)[1291]                   call    SKIP
- AS V1.42 Beta [Bld 306] - Source File basic.asm(mcode.inc) - Page 151 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(mcode.inc) - Page 151 - 01/02/27 17:22:23
 
 
 (1)   26/AA5B : D4                              sep     rcall
@@ -9511,7 +9511,7 @@
 (1)   72/AAA9 : F0 70                           db      (TRAMP>>8)&0FFh, TRAMP&0FFh
 (1)   73/AAAB : 60                              irx
 (1)   74/AAAC : 72                              ldxa
- AS V1.42 Beta [Bld 306] - Source File basic.asm(mcode.inc) - Page 152 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm(mcode.inc) - Page 152 - 01/02/27 17:22:23
 
 
 (1)   75/AAAD : A1                              plo     r1
@@ -9525,7 +9525,7 @@
 (1)   82/AAB4 : D5                              sep     rret
 (1)   83/AAB5 :                         
     2466/AAB5 :                         
-    2467/AAB5 :                         ; ---- file statements (ROM file layer, see emulator/fs.inc) ------------------------------------------------
+    2467/AAB5 :                         ; ---- file statements (ROM file layer, see ../rom/fs.inc) ------------------------------------------------
     2468/AAB5 : F8 00                   CLOSEALL: ldi   0
     2469/AAB7 : AA                              plo     ra
     2470/AAB8 : (MACRO)[1297]                   call    FSCLOSE
@@ -9574,7 +9574,7 @@
     2494/AAEF : (MACRO)[1304]                   call    CONPUTS
     2494/AAEF : D4                              sep     rcall
     2494/AAF0 : 01 15                           db      (CONPUTS>>8)&0FFh, CONPUTS&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 153 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 153 - 01/02/27 17:22:23
 
 
     2495/AAF2 : 0D 0A 3F 46 49 4C 45 20         db      CR,LF,"?FILE ERROR ",0
@@ -9637,7 +9637,7 @@
     2528/AB63 : 1B                              inc     rb
     2529/AB64 : 1C                              inc     rc
     2530/AB65 : C0 AB 50                        lbr     GF1
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 154 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 154 - 01/02/27 17:22:23
 
 
     2531/AB68 : F8 00                   GF9:    ldi     0
@@ -9700,7 +9700,7 @@
     2566/ABB2 : F8 F0                           ldi     (LNLEN)>>8
     2566/ABB4 : B8                              phi     R8
     2566/ABB5 : F8 68                           ldi     (LNLEN)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 155 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 155 - 01/02/27 17:22:23
 
 
     2566/ABB7 : A8                              plo     R8
@@ -9763,7 +9763,7 @@
     2603/ABFF : (MACRO)[1330]                   ldp     r7,IBUF
     2603/ABFF : F8 F1                           ldi     (IBUF)>>8
     2603/AC01 : B7                              phi     R7
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 156 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 156 - 01/02/27 17:22:23
 
 
     2603/AC02 : F8 00                           ldi     (IBUF)&0FFh
@@ -9826,7 +9826,7 @@
     2633/AC51 : 1A                              inc     ra
     2634/AC52 : 5A                              str     ra
     2635/AC53 : 1A                              inc     ra
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 157 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 157 - 01/02/27 17:22:23
 
 
     2636/AC54 : F8 FF                           ldi     0FFh
@@ -9889,7 +9889,7 @@
     2668/ACA5 : F8 F2                           ldi     (DBUF)>>8
     2668/ACA7 : BB                              phi     RB
     2668/ACA8 : F8 00                           ldi     (DBUF)&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 158 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 158 - 01/02/27 17:22:23
 
 
     2668/ACAA : AB                              plo     RB
@@ -9952,7 +9952,7 @@
     2705/ACFB : (MACRO)[1358]                   call    PRTN
     2705/ACFB : D4                              sep     rcall
     2705/ACFC : 81 65                           db      (PRTN>>8)&0FFh, PRTN&0FFh
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 159 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 159 - 01/02/27 17:22:23
 
 
     2706/ACFE : (MACRO)[1359]           DF7:    call    NEWLN
@@ -10015,7 +10015,7 @@
     2728/AD42 : AC                              plo     rc
     2729/AD43 : F8 00                           ldi     0
     2730/AD45 : AA                              plo     ra
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 160 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 160 - 01/02/27 17:22:23
 
 
     2731/AD46 : (MACRO)[1370]                   call    FSREAD
@@ -10078,7 +10078,7 @@
     2753/AD91 : 58                              str     r8
     2753/AD92 : 18                              inc     r8
     2753/AD93 : 8F                              glo     RF
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 161 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 161 - 01/02/27 17:22:23
 
 
     2753/AD94 : 58                              str     r8
@@ -10141,10 +10141,10 @@
     2782/ADDD : [2780]                          endif
     2783/ADDD :                         
     2784/ADDD :                                 end
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 162 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 162 - 01/02/27 17:22:23
 
 
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 163 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 163 - 01/02/27 17:22:23
 
 
   Symbol Table (* = unused):
@@ -10207,7 +10207,7 @@
  DOGOSUB :                     8C6A C |  DOGOTO :                      8C3E C |
  DOIF :                        8D16 C |  DOINPUT :                     8F62 C |
  DOKILL :                     0AC7B C |  DOLET :                       8BCC C |
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 164 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 164 - 01/02/27 17:22:23
 
 
  DOLIST :                      91AC C |  DOLOAD :                     0ABD3 C |
@@ -10270,7 +10270,7 @@
  E_FSDIRFIRST :                803C - |  E_FSDIRNEXT :                 803F - |
  E_FSGETC :                    802A - |  E_FSMOUNT :                   8024 - |
  E_FSNAME :                    8042 - |  E_FSOPEN :                    8027 - |
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 165 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 165 - 01/02/27 17:22:23
 
 
  E_FSPUTC :                    802D - |  E_FSREAD :                    8030 - |
@@ -10333,7 +10333,7 @@
 *FS_FSZ :                     0F713 - | *FS_HINT :                    0F720 - |
  FS_MAG :                     0F75D - | *FS_MAXC :                    0F717 - |
 *FS_MBL :                     0F71C - | *FS_MBV :                     0F71B - |
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 166 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 166 - 01/02/27 17:22:23
 
 
 *FS_MNT :                     0F719 - | *FS_MODE :                    0F743 - |
@@ -10396,7 +10396,7 @@
 *LNS_MODE :                   0F0A9 - | *LNS_PTR :                    0F0AC - |
  LOADF :                      0ABD9 C |  LOADS :                       9FB8 C |
  LONGERR :                     9F10 C |  LSTHI :                      0F064 - |
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 167 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 167 - 01/02/27 17:22:23
 
 
  LSTLO :                      0F062 - |  LSTX :                        92BA C |
@@ -10459,7 +10459,7 @@
  OS_FSEOF :                     187 - |  OS_FSGETC :                    130 - |
  OS_FSGETLN :                   184 - |  OS_FSMOUNT :                   12A - |
  OS_FSNAME :                    148 - |  OS_FSOPEN :                    12D - |
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 168 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 168 - 01/02/27 17:22:23
 
 
  OS_FSOUTC :                    18A - |  OS_FSPUTC :                    133 - |
@@ -10522,7 +10522,7 @@
  RUNINIT :                     86A1 C |  SARG :                       0A2D5 C |
  SARGC :                      0A2E0 C |  SASSIGN :                    0A122 C |
  SAVR7 :                      0F05E - | *SAVTP :                      0F01B - |
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 169 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 169 - 01/02/27 17:22:23
 
 
  SB1 :                        0A58C C |  SB2 :                        0A5B4 C |
@@ -10557,7 +10557,7 @@
  SVARS :                      0EB00 - |  SYNC :                         11B - |
  SYNERR :                      8190 C |  TBM :                         912F C |
  TBUF :                       0F180 - |  TBZ :                         9123 C |
-*TIME :                  "00:27:29" - |  TMERR :                       9EF9 C |
+*TIME :                  "17:22:23" - |  TMERR :                       9EF9 C |
  TMPF :                       0F038 - |  TMPW :                       0F04D - |
  TOKENIZE :                    84A1 C |  TOKV :                       0F06D - |
  TOP :                         9F9E C |  TRAMP :                      0F070 - |
@@ -10585,7 +10585,7 @@
  T_EOF :                        0B8 - |  T_EXP :                        0B7 - |
 *T_FILES :                       9D - | *T_FOR :                         81 - |
  T_GOSUB :                       88 - |  T_GOTO :                        87 - |
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 170 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 170 - 01/02/27 17:22:23
 
 
  T_IF :                          85 - | *T_INPUT :                       83 - |
@@ -10634,7 +10634,7 @@
     915 symbols
     147 unused symbols
 
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 171 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 171 - 01/02/27 17:22:23
 
 
   Defined Macros:
@@ -10647,7 +10647,7 @@ RTN                                   | SW
 
       8 macros
 
- AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 172 - 01/02/27 00:27:29
+ AS V1.42 Beta [Bld 306] - Source File basic.asm - Page 172 - 01/02/27 17:22:23
 
 
   Code Pages:
@@ -10657,7 +10657,7 @@ STANDARD (0 changed characters)
 
 1 code page
 
-0.03 seconds assembly time
+0.04 seconds assembly time
 
    5440 lines source file
    9612 lines incl. macro expansions

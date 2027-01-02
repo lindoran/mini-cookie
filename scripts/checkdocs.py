@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check the documents against what was built.  Run after basic/build.sh has assembled (build.sh does).
 
-Checks: Markdown links and anchors; every document reachable from README.md; and each size or address the
+Checks: Markdown links and anchors; every document reachable from README.md; that files named in the documents
+exist; and each size or address the
 documents state, recomputed from the binaries, listings and include files.  A sentence that is expected and
 not found is a failure: if you reword one, update its pattern here.  (Keyword and error message coverage of
 doc/basic.md is basic/t/docs.js.)  Standard library only.
@@ -44,6 +45,42 @@ for doc in docs:
     if doc != ROOT / "README.md":
         check("README.md does not link", doc in from_readme, doc.relative_to(ROOT).as_posix())
 
+# ---- file names in the documents ----------------------------------------------
+# Every file or folder a document names in `code` (or in a shell block) must exist: a path from the document's folder
+# or from the root, a bare name anywhere in the repository.  Names with a capital extension are files on the SD card.
+RECORDS = {"doc/history.md", "DOCPLAN.md", "ROMPLAN.md"}          # they describe the repository as it was
+ELSEWHERE = {"mc1802-8k.basic.asm"}                               # a browser storage key, not a file
+EXT = r"\.(?:asm|inc|js|py|sh|pld|jed|pin|md|bin|hex|lst|html|ino|pdf|txt)"
+names = {p.name for p in ROOT.rglob("*") if ".git" not in p.parts}
+
+def exists(doc, token):
+    for base in (doc.parent, ROOT):
+        if "*" in token:
+            if any(base.glob(token)):
+                return True
+        elif (base / token).exists():
+            return True
+    if "/" not in token:
+        return any(pathlib.PurePath(n).match(token) for n in names)
+    return False
+
+for doc in docs:
+    name = doc.relative_to(ROOT).as_posix()
+    if name in RECORDS:
+        continue
+    body = text(name)
+    fences = re.findall(r"(?ms)^```(\w*)\n(.*?)^```", body)
+    spans = re.findall(r"`([^`\n]+)`", re.sub(r"(?ms)^```.*?^```", "", body))
+    spans += [line.split("#")[0] for lang, block in fences if lang in ("", "sh", "bash") for line in block.split("\n")]
+    for span in spans:
+        span = re.sub(r"[a-z]+://\S+", "", span)                               # not URLs
+        if "/" in span and re.search(EXT + r"$", span) and exists(doc, span):   # a path with a space in it
+            continue
+        for token in re.findall(rf"(?<![\w*$<-])((?:[\w.*-]+/)*[\w*-][\w.*-]*{EXT}\b|(?:\.\./)+[\w-]+/|(?:rom|basic|emulator|diag|doc|scripts|GAL|Arduino|schematics)/(?:[\w-]+/)*)(?![\w/])", span):
+            if token in ELSEWHERE or re.search(r"\.[A-Z]+$", token):
+                continue
+            check(f"{name}: names a file that does not exist", exists(doc, token), token)
+
 # ---- what was built ----------------------------------------------------------
 def equ(name, source="memlayout.inc"):
     m = re.search(rf"(?m)^{name}\s+equ\s+([0-9A-Fa-f]+)(h?)\b", text(source))
@@ -64,7 +101,7 @@ def include_size(listing, inc):
     sys.exit(f'checkdocs: include "{inc}" not found in {listing}')
 
 image = len((ROOT / "basic/basic.bin").read_bytes())
-rom_file = (ROOT / "emulator/bootrom.bin").read_bytes()
+rom_file = (ROOT / "rom/bootrom.bin").read_bytes()
 rom = len(rom_file.rstrip(b"\xff"))
 base, strtop, prog, arytop = equ("BASORG"), equ("STRTOP"), equ("PROG"), equ("ARYTOP")
 strings = (base + image + 255) & ~255
@@ -96,7 +133,7 @@ claim(I, r"Program and arrays share 4000-([0-9A-F]{4}) \(([\d.]+)K\)", hx(arytop
 claim("doc/memory-map.md", r"It is ([\d,]+) bytes \(`0000-37FF`", len(rom_file))
 claim("doc/boot.md", r"\(limit (\d+) bytes\)", load_limit)
 claim("doc/filesystem.md", r"about ([\d.]+)K of ROM and ([\d.]+)K of RAM",
-      include_size("emulator/bootrom.lst", "fs.inc") / 1024, (equ("FSW") + 0x60 + 2 * 32 - equ("FSBUF0")) / 1024)      # RAM: through the two channel blocks
+      include_size("rom/bootrom.lst", "fs.inc") / 1024, (equ("FSW") + 0x60 + 2 * 32 - equ("FSBUF0")) / 1024)      # RAM: through the two channel blocks
 claim("WORKPLAN.md", r"`basic/trans\.inc`[^|\n]*? is (\d+) bytes", include_size("basic/basic.lst", "trans.inc"))
 
 # the file layer's calls, as machine code sees them

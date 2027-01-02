@@ -1,11 +1,11 @@
 // node testfs.js  -- the FAT16 file layer in the boot ROM, against real mkfs.fat images, checked with
 // fsck.fat and mtools.  Routines are reached through BASIC's entry table (basic/entry.inc).
-const { basicMC: MC, layout: M } = require('./stackwater.js'), fs = require('fs'), cp = require('child_process');
-const ROM = fs.readFileSync(__dirname + '/bootrom.bin'), IMG = fs.readFileSync(__dirname + '/../basic/basic.bin');
+const { basicMC: MC, layout: M } = require('../../emulator/stackwater.js'), fs = require('fs'), cp = require('child_process');
+const ROM = fs.readFileSync(__dirname + '/../bootrom.bin'), IMG = fs.readFileSync(__dirname + '/../../basic/basic.bin');
 const sh = c => cp.execSync(c, { cwd: '/tmp', stdio: 'pipe' }).toString();
 let fails = 0, passes = 0;
 const V = {};
-for (const m of fs.readFileSync(__dirname + '/../basic/entry.inc', 'latin1').matchAll(/^E_FS(\w+)\s+equ\s+([0-9A-F]+)h/gm)) V[m[1].replace('DELETE', 'DEL').replace('DIRFIRST', 'DIRF').replace('DIRNEXT', 'DIRN')] = parseInt(m[2], 16);
+for (const m of fs.readFileSync(__dirname + '/../../basic/entry.inc', 'latin1').matchAll(/^E_FS(\w+)\s+equ\s+([0-9A-F]+)h/gm)) V[m[1].replace('DELETE', 'DEL').replace('DIRFIRST', 'DIRF').replace('DIRNEXT', 'DIRN')] = parseInt(m[2], 16);
 const E = { DISK: 1, FMT: 2, NOFILE: 3, CHAN: 4, OPEN: 5, FULL: 6, DFULL: 7, EOF: 8, NOTOP: 9 };
 const pat = (n, s = 1) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] = (i * 7 + (i >> 8) * 13 + s) & 255; return b; };
 function check(name, ok, extra) { if (ok) passes++; else { fails++; console.log('FAIL ' + name + (extra ? '  ' + extra : '')); } }

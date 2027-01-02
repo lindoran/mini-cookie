@@ -34,7 +34,7 @@ A fix in a ROM routine means reprogramming the ROM.
 
 ## Console
 
-`CONOUT`, `CONIN`, `CONBRK`, `CONCLR` in `../basic/console.inc`, part of the ROM. A display and keyboard driver replaces that file.
+`CONOUT`, `CONIN`, `CONBRK`, `CONCLR` in `../rom/console.inc`, part of the ROM. A display and keyboard driver replaces that file.
 
 ## RAM used by BASIC
 
@@ -65,7 +65,7 @@ the program window, its text is in the string heap).
 
 ## SD driver
 
-`../emulator/sdrom.inc` is in the boot ROM only; the boot loader and BASIC use the same copy. BASIC calls it through
+`../rom/sdrom.inc` is in the boot ROM only; the boot loader and BASIC use the same copy. BASIC calls it through
 the jump table at `0100` (`../osapi.inc`). Machine code loaded under BASIC can keep using BASIC's entry table
 (`../basic/entry.inc`): `E_SDINIT`, `E_SDREAD`, `E_SDWRITE`, `E_SDINC`, which pass on to the ROM.
 

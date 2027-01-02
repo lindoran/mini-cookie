@@ -1,7 +1,7 @@
 // node testboot.js  -- bootrom.bin: power-on to BASIC from real mkfs.fat card images, and every failure message.
-// Emulator only; needs ../basic/basic.bin, mkfs.fat and mtools.
-const { basicMC: MC, layout: M } = require('./stackwater.js'), fs = require('fs'), cp = require('child_process');
-const ROM = fs.readFileSync(__dirname + '/bootrom.bin'), BASIC = fs.readFileSync(__dirname + '/../basic/basic.bin');
+// Emulator only; needs ../../basic/basic.bin, mkfs.fat and mtools.
+const { basicMC: MC, layout: M } = require('../../emulator/stackwater.js'), fs = require('fs'), cp = require('child_process');
+const ROM = fs.readFileSync(__dirname + '/../bootrom.bin'), BASIC = fs.readFileSync(__dirname + '/../../basic/basic.bin');
 let fails = 0;
 const sh = c => cp.execSync(c, { cwd: '/tmp' });
 const chk = (n, ok, x) => { if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (ok ? '' : '  ' + JSON.stringify(x))); };

@@ -1,5 +1,5 @@
 ; ============================================================================
-;  memlayout.inc - every RAM address used by the ROM (emulator/bootrom.asm and
+;  memlayout.inc - every RAM address used by the ROM (rom/bootrom.asm and
 ;  includes) and by BASIC (basic/). Change addresses here and nowhere else.
 ;  Not here: ROM entry points, field offsets and
 ;  sizes, and the stand-alone test programs.

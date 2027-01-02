@@ -1,13 +1,14 @@
 // node testmini.js  -- mini-cookie map: bank register (OUT 5), SD port (OUT 7 / EF1) and the SD card model.
 //  1. raw machine-code checks of port decode, reset and chip B size
 //  2. SD card protocol checks, driven bit by bit through the same OUT 7 interface the CPU uses
-//  3. banktest.bin and sdtest.bin run for real through the boot ROM (assemble them with asl first: see README)
+//  3. banktest.bin and sdtest.bin run for real through the boot ROM (in ../diag; ../build.sh diag assembles them)
 const { MC, SDCard } = require('./stackwater.js'), fs = require('fs');
 let fails = 0;
 const chk = (name, ok, detail) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '   ' + (detail === undefined ? '' : detail))); if (!ok) fails++; };
 const hx = (v, n) => v.toString(16).toUpperCase().padStart(n || 2, '0');
 const eq = (name, got, want) => chk(name, got === want, 'got ' + got + ', want ' + want);
-const ROM = fs.readFileSync(__dirname + '/bootrom.bin');
+const DIAG = __dirname + '/../diag/';
+const ROM = fs.readFileSync(__dirname + '/../rom/bootrom.bin');
 
 // reference CRC16-CCITT (XMODEM), table driven: deliberately not the card model's bitwise code
 const T16 = Array.from({ length: 256 }, (_, i) => { let c = i << 8; for (let k = 0; k < 8; k++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; return c; });
@@ -186,18 +187,18 @@ function onCpu(name, img, sdOpts) {
   const type = s => { for (const ch of s) m.key(ch.charCodeAt(0)); settle(m); };
   type('\r'); if (img) m.sd.insert(img);
   const k = m.o.length;
-  for (const line of fs.readFileSync(__dirname + '/' + name + '.hex', 'latin1').split(/\r?\n/).filter(Boolean)) type(line + '\r');
+  for (const line of fs.readFileSync(DIAG + name + '.hex', 'latin1').split(/\r?\n/).filter(Boolean)) type(line + '\r');
   return { m, text: Buffer.from(m.o.slice(k)).toString('latin1') };
 }
-const have = f => fs.existsSync(__dirname + '/' + f);
-if (!have('banktest.hex') || !have('sdtest.hex')) { chk('banktest.hex / sdtest.hex present (assemble with asl, see README)', false); }
+const have = f => fs.existsSync(DIAG + f);
+if (!have('banktest.hex') || !have('sdtest.hex')) { chk('banktest.hex / sdtest.hex present (in ../diag: run ../build.sh diag)', false); }
 else {
   const b = onCpu('banktest');
   const bl = b.text.split('\r\n').filter(l => /^(ok|FAIL) /.test(l));
   chk('banktest: ' + bl.length + ' checks ran', bl.length === 14, b.text);
   chk('banktest: no FAIL lines, FAILS=00', !/FAIL /.test(b.text) && /FAILS=00/.test(b.text), b.text);
 
-  const lst = fs.readFileSync(__dirname + '/sdtest.lst', 'latin1'), A = n => sym(lst, n);
+  const lst = fs.readFileSync(DIAG + 'sdtest.lst', 'latin1'), A = n => sym(lst, n);
   const img = pattern(16), orig = Uint8Array.from(img), s = onCpu('sdtest', img);
   const sl = s.text.split('\r\n').filter(l => /^(ok|FAIL) /.test(l));
   chk('sdtest: ' + sl.length + ' checks ran', sl.length === 17, s.text);

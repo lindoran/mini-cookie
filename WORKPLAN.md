@@ -11,13 +11,13 @@ This file is the hand-off between work sessions. One session does one step. Read
 **Before changing anything**
 - Build and run all tests. Stop if the baseline fails.
 - `asl`, `p2bin`, `p2hex` on `PATH`, `AS_MSGPATH=<asl>/include/asl`. Node and `python3`; `dosfstools` and `mtools`.
-- `basic/build.sh` builds BASIC and the boot ROM and runs `emulator/testboot.js` and `basic/t/`. Then, one at a time,
-  `emulator/testmini.js`, `testserial.js` (1 min), `testfp.js`, `testfs.js`. `emulator/build.py` rebuilds the page.
+- `./build.sh` builds the ROM, BASIC, the board tests and the web page and runs every test. It takes several minutes;
+  `./build.sh basic` and the other stage names listed in it run one part.
 
 **Before finishing**
 - All tests pass, or the failures are listed in the log in `doc/history.md`.
 - **A step is not done until its documents are.** Update them in the same session; `basic/build.sh` ends with
-  `scripts/checkdocs.py`, which checks links and the sizes and addresses the documents state.
+  `scripts/checkdocs.py`, which checks links, file names, and the sizes and addresses the documents state.
 - Record image size, ROM size, and deepest CPU and temporary-string stack use. The tests print `stack high water:` lines
   (`emulator/stackwater.js`); record the largest of each.
 - Update the status table and decisions, and add a line to the log in `doc/history.md`. Deliver the whole repo as a zip; commit it before the next session.

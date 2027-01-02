@@ -18,7 +18,7 @@
 ;  Everything else is scratch across calls.
 ; ============================================================================
 INIMAGE equ     1
-        include "defs.inc"
+        include "../defs.inc"
         include "../memlayout.inc"
         include "../osapi.inc"
         include "rom.inc"
@@ -162,7 +162,7 @@ romchk  macro
 OLDROM: ldp     r8,OLDMSG
 OLD1:   lda     r8
         bz      OLD2
-        include "conout.inc"
+        include "../rom/conout.inc"
         br      OLD1
 OLD2:   br      OLD2
 OLDMSG: db      CR,LF,"BASIC.BIN NEEDS A NEWER BOOT ROM",CR,LF,0
@@ -2464,7 +2464,7 @@ FNPEEK: call    FTOI
         include "files.inc"
         include "mcode.inc"
 
-; ---- file statements (ROM file layer, see emulator/fs.inc) ------------------------------------------------
+; ---- file statements (ROM file layer, see ../rom/fs.inc) ------------------------------------------------
 CLOSEALL: ldi   0
         plo     ra
         call    FSCLOSE

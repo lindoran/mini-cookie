@@ -1,6 +1,6 @@
 ; ============================================================================
 ;  osapi.inc - the OS interface in the boot ROM.  Included by
-;  emulator/bootrom.asm, which builds the table (and checks every address), and
+;  rom/bootrom.asm, which builds the table (and checks every address), and
 ;  by basic/basic.asm, which calls through it.
 ;
 ;  0100  'M' 'C'   signature
@@ -10,7 +10,7 @@
 ;
 ;  OS_SCALL and OS_SRET are the SCRT call and return: load them into R4 and R5.
 ;  The others are SCRT calls; registers and errors are described in
-;  basic/console.inc, emulator/sdrom.inc, fs.inc, fpmath.inc, numlib.inc and fsline.inc.
+;  rom/console.inc, sdrom.inc, fs.inc, fpmath.inc, numlib.inc and fsline.inc.
 ;  Version 1: console, SD, files.  Version 2: floating point and numbers.
 ;  Version 3: line input, end of file, register-keeping character output.
 ;  FOUT prints through NUMOUT (memlayout.inc): the caller sets it to LBR <print D>.

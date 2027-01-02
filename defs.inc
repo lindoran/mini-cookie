@@ -1,4 +1,4 @@
-; defs.inc - registers and SCRT macros shared by the BASIC sources
+; defs.inc - registers and SCRT macros shared by the ROM, BASIC and the board tests
         cpu     1802
 r0      equ     0
 r1      equ     1

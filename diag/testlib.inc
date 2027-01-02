@@ -5,7 +5,7 @@
 ;  8000 (chip A, never banked) and starts by itself.  The console routines are
 ;  the program's own copy (console.inc), so no ROM addresses are used.
 ; ============================================================================
-        include "../basic/defs.inc"
+        include "../defs.inc"
 
 PUTC    equ     CONOUT
 PHEX2   equ     CONHEX2

@@ -6,6 +6,11 @@ Mini Cookie is a COSMAC 1802 computer design for the 1/2 ElectroCookie breadboar
 
 **Status: no hardware has been assembled yet. Everything runs, and has been tested, only in the emulator.**
 
+## Building
+
+`./build.sh` builds the boot ROM, BASIC, the board tests and the web page, and runs every test. The tools it needs are
+listed at the top of the script.
+
 ## Documentation
 
 | Document | What is in it |
@@ -16,9 +21,10 @@ Mini Cookie is a COSMAC 1802 computer design for the 1/2 ElectroCookie breadboar
 | [doc/boot.md](doc/boot.md) | Boot sequence, error messages, HEX recovery |
 | [doc/filesystem.md](doc/filesystem.md) | FAT16 file layer and its calls |
 | [doc/sd-interface.md](doc/sd-interface.md) | SD card wiring, GAL, bring-up |
+| [rom/README.md](rom/README.md) | Boot ROM sources and tests |
 | [emulator/README.md](emulator/README.md) | Using and testing the emulator |
 | [Arduino/README.md](Arduino/README.md) | ATtiny85 clock and reset firmware |
-| [WORKPLAN.md](WORKPLAN.md), [DOCPLAN.md](DOCPLAN.md) | Open work, decisions, documentation plan |
+| [WORKPLAN.md](WORKPLAN.md), [DOCPLAN.md](DOCPLAN.md), [ROMPLAN.md](ROMPLAN.md) | Open work, decisions, documentation plan |
 | [doc/history.md](doc/history.md) | Finished steps and session log |
 | [doc/cdp1802.pdf](doc/cdp1802.pdf) | CPU data sheet |
 
